@@ -1,0 +1,9 @@
+{
+  "appId": "com.theflighttech.swarasense",
+  "appName": "SwaraSense",
+  "webDir": "dist",
+  "android": {
+    "backgroundColor": "#300f0c",
+    "allowMixedContent": false
+  }
+}

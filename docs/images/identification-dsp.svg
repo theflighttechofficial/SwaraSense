@@ -1,0 +1,124 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 330" width="1120" height="330" role="img" aria-label="On-Device Raga Identification DSP Pipeline">
+  <defs>
+    <linearGradient id="dspBg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#fbf9f8"/>
+      <stop offset="100%" stop-color="#f1ecea"/>
+    </linearGradient>
+    <filter id="ds" x="-4%" y="-4%" width="108%" height="114%">
+      <feDropShadow dx="0" dy="3" stdDeviation="5" flood-color="#280a05" flood-opacity="0.08"/>
+    </filter>
+    <marker id="arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 0 1 L 8 5 L 0 9 z" fill="#0c7c7a"/>
+    </marker>
+  </defs>
+
+  <rect width="1120" height="330" rx="18" fill="url(#dspBg)" stroke="#e8e0dd" stroke-width="2"/>
+  <text x="32" y="38" font-family="Segoe UI, system-ui, sans-serif" font-size="18" font-weight="700" fill="#1e1514">On-Device Raga Identification DSP Pipeline</text>
+  <text x="1088" y="38" text-anchor="end" font-family="Consolas, monospace" font-size="12" fill="#63534f">Web Worker · FFT + Harmonic Salience + Joint Scoring</text>
+
+  <!-- Step 1 -->
+  <g filter="url(#ds)">
+    <rect x="28" y="60" width="194" height="240" rx="12" fill="#ffffff" stroke="#e8e0dd" stroke-width="1.5"/>
+    <rect x="28" y="60" width="194" height="32" rx="12" fill="#8c1d18"/>
+    <rect x="28" y="80" width="194" height="12" fill="#8c1d18"/>
+    <text x="42" y="81" font-family="Segoe UI, system-ui, sans-serif" font-size="13" font-weight="700" fill="#ffffff">1. Audio &amp; FFT</text>
+  </g>
+  <g font-family="Segoe UI, system-ui, sans-serif" font-size="11.5" fill="#1e1514">
+    <text x="42" y="114" font-weight="700">Input Sources</text>
+    <text x="42" y="130" fill="#63534f">MP3/M4A/WAV/OGG/FLAC,</text>
+    <text x="42" y="145" fill="#63534f">video, mic, or demo synth</text>
+    <text x="42" y="172" font-weight="700">Analysis Window</text>
+    <text x="42" y="188" fill="#63534f">User waveform selection</text>
+    <text x="42" y="203" fill="#63534f">or 60s / 2.5m / 7m depth</text>
+    <text x="42" y="230" font-weight="700">Spectral Framing</text>
+    <text x="42" y="246" fill="#63534f">16 kHz mono resample,</text>
+    <text x="42" y="261" fill="#63534f">Hann-windowed dual FFT,</text>
+    <text x="42" y="276" fill="#63534f">hop 32 / 20 / 12 ms</text>
+  </g>
+
+  <!-- Step 2 -->
+  <g filter="url(#ds)">
+    <rect x="246" y="60" width="194" height="240" rx="12" fill="#ffffff" stroke="#e8e0dd" stroke-width="1.5"/>
+    <rect x="246" y="60" width="194" height="32" rx="12" fill="#0c7c7a"/>
+    <rect x="246" y="80" width="194" height="12" fill="#0c7c7a"/>
+    <text x="260" y="81" font-family="Segoe UI, system-ui, sans-serif" font-size="13" font-weight="700" fill="#ffffff">2. Salience Melody</text>
+  </g>
+  <g font-family="Segoe UI, system-ui, sans-serif" font-size="11.5" fill="#1e1514">
+    <text x="260" y="114" font-weight="700">600-Bin Salience Grid</text>
+    <text x="260" y="130" fill="#63534f">10-cent spacing over 5</text>
+    <text x="260" y="145" fill="#63534f">octaves from 55 Hz (A1)</text>
+    <text x="260" y="172" font-weight="700">Harmonic Summation</text>
+    <text x="260" y="188" fill="#63534f">8 partials (α=0.8), cos²</text>
+    <text x="260" y="203" fill="#63534f">kernel &amp; sub-octave check</text>
+    <text x="260" y="230" font-weight="700">Contour Cleanup</text>
+    <text x="260" y="246" fill="#63534f">Voicing gate, 0.6s median</text>
+    <text x="260" y="261" fill="#63534f">octave repair, 3-pt smooth</text>
+    <text x="260" y="276" fill="#63534f">&amp; spectral-flux BPM</text>
+  </g>
+
+  <!-- Step 3 -->
+  <g filter="url(#ds)">
+    <rect x="464" y="60" width="194" height="240" rx="12" fill="#ffffff" stroke="#e8e0dd" stroke-width="1.5"/>
+    <rect x="464" y="60" width="194" height="32" rx="12" fill="#a87200"/>
+    <rect x="464" y="80" width="194" height="12" fill="#a87200"/>
+    <text x="478" y="81" font-family="Segoe UI, system-ui, sans-serif" font-size="13" font-weight="700" fill="#ffffff">3. Tuning &amp; Features</text>
+  </g>
+  <g font-family="Segoe UI, system-ui, sans-serif" font-size="11.5" fill="#1e1514">
+    <text x="478" y="114" font-weight="700">Circular Tuning Offset</text>
+    <text x="478" y="130" fill="#63534f">Estimates A440 deviation</text>
+    <text x="478" y="145" fill="#63534f">in (-50, +50] cents</text>
+    <text x="478" y="172" font-weight="700">6 Pitch-Class Profiles</text>
+    <text x="478" y="188" fill="#63534f">pcdMel, pcdStable, pcdPoly,</text>
+    <text x="478" y="203" fill="#63534f">pcdBass, pcdLong, pcdEnd</text>
+    <text x="478" y="230" font-weight="700">Directional Transitions</text>
+    <text x="478" y="246" fill="#63534f">Note segmentation yields</text>
+    <text x="478" y="261" fill="#63534f">stepwise asc &amp; desc</text>
+    <text x="478" y="276" fill="#63534f">usage vectors (≤5 st)</text>
+  </g>
+
+  <!-- Step 4 -->
+  <g filter="url(#ds)">
+    <rect x="682" y="60" width="194" height="240" rx="12" fill="#ffffff" stroke="#e8e0dd" stroke-width="1.5"/>
+    <rect x="682" y="60" width="194" height="32" rx="12" fill="#7a3fa0"/>
+    <rect x="682" y="80" width="194" height="12" fill="#7a3fa0"/>
+    <text x="696" y="81" font-family="Segoe UI, system-ui, sans-serif" font-size="13" font-weight="700" fill="#ffffff">4. Joint Ranking</text>
+  </g>
+  <g font-family="Segoe UI, system-ui, sans-serif" font-size="11.5" fill="#1e1514">
+    <text x="696" y="114" font-weight="700">137 Ragas × 12 Sa Keys</text>
+    <text x="696" y="130" fill="#63534f">Evaluates up to 1,644</text>
+    <text x="696" y="145" fill="#63534f">(raga, tonic) hypotheses</text>
+    <text x="696" y="172" font-weight="700">4-Term Log-Likelihood</text>
+    <text x="696" y="188" fill="#63534f">• Swara profile cross-entropy</text>
+    <text x="696" y="203" fill="#63534f">• Aro/Avaro direction fit</text>
+    <text x="696" y="218" fill="#63534f">• Sa + Pa/Ma drone evidence</text>
+    <text x="696" y="233" fill="#63534f">• Common-raga prior</text>
+    <text x="696" y="261" font-weight="700">Softmax Calibration</text>
+    <text x="696" y="276" fill="#63534f">Aggregates probs per raga</text>
+  </g>
+
+  <!-- Step 5 -->
+  <g filter="url(#ds)">
+    <rect x="900" y="60" width="192" height="240" rx="12" fill="#ffffff" stroke="#e8e0dd" stroke-width="1.5"/>
+    <rect x="900" y="60" width="192" height="32" rx="12" fill="#1e1514"/>
+    <rect x="900" y="80" width="192" height="12" fill="#1e1514"/>
+    <text x="914" y="81" font-family="Segoe UI, system-ui, sans-serif" font-size="13" font-weight="700" fill="#ffffff">5. Output &amp; Action</text>
+  </g>
+  <g font-family="Segoe UI, system-ui, sans-serif" font-size="11.5" fill="#1e1514">
+    <text x="914" y="114" font-weight="700">Top Candidates &amp; Sa</text>
+    <text x="914" y="130" fill="#63534f">Ranked ragas with % prob,</text>
+    <text x="914" y="145" fill="#63534f">Sa Hz, kattai &amp; ~BPM</text>
+    <text x="914" y="172" font-weight="700">Visual Diagnostics</text>
+    <text x="914" y="188" fill="#63534f">Kolam profile overlay,</text>
+    <text x="914" y="203" fill="#63534f">12-bin histogram &amp; contour</text>
+    <text x="914" y="230" font-weight="700">Instant Next Step</text>
+    <text x="914" y="246" fill="#63534f">Swara sketch to Compose,</text>
+    <text x="914" y="261" fill="#63534f">or 1-tap Create similar song</text>
+    <text x="914" y="276" font-weight="600" fill="#8c1d18">25/26 top-1 · 26/26 top-3</text>
+  </g>
+
+  <!-- Arrows -->
+  <line x1="222" y1="180" x2="242" y2="180" stroke="#0c7c7a" stroke-width="2" marker-end="url(#arr)"/>
+  <line x1="440" y1="180" x2="460" y2="180" stroke="#0c7c7a" stroke-width="2" marker-end="url(#arr)"/>
+  <line x1="658" y1="180" x2="678" y2="180" stroke="#0c7c7a" stroke-width="2" marker-end="url(#arr)"/>
+  <line x1="876" y1="180" x2="896" y2="180" stroke="#0c7c7a" stroke-width="2" marker-end="url(#arr)"/>
+</svg>
