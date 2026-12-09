@@ -4,9 +4,9 @@ import { gamakaCurve, CURVE_RATE } from '../generate/gamaka';
 import { getInstrument } from './voices';
 import { TALAS } from '../generate/rhythm';
 
-const PPQ = 480;
+export const PPQ = 480;
 
-function vlq(n: number): number[] {
+export function vlq(n: number): number[] {
   let v = Math.max(0, Math.round(n));
   const bytes = [v & 0x7f];
   v >>= 7;
@@ -17,9 +17,9 @@ function vlq(n: number): number[] {
   return bytes;
 }
 
-type MEv = { tick: number; data: number[]; order: number };
+export type MEv = { tick: number; data: number[]; order: number };
 
-function trackChunk(events: MEv[], name: string): number[] {
+export function trackChunk(events: MEv[], name: string): number[] {
   events.sort((a, b) => a.tick - b.tick || a.order - b.order);
   const body: number[] = [];
   const nameBytes = Array.from(new TextEncoder().encode(name));
@@ -33,7 +33,7 @@ function trackChunk(events: MEv[], name: string): number[] {
   return [0x4d, 0x54, 0x72, 0x6b, (body.length >>> 24) & 255, (body.length >>> 16) & 255, (body.length >>> 8) & 255, body.length & 255, ...body];
 }
 
-const DRUM_MAP: Record<string, number[]> = {
+export const DRUM_MAP: Record<string, number[]> = {
   thom: [36], gumki: [64], tha: [37], ka: [37], ke: [37], nam: [62], dhi: [63], chapu: [60], dhin: [36, 62],
   gha: [76], gha_low: [77], kanjira: [54], na: [62], tin: [63], tun: [61], ge: [35], ge_bend: [64],
   dha: [35, 62], dhinT: [35, 63], thavil_bass: [36], thavil_stick: [37], parai: [65], parai_low: [66],

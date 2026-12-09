@@ -1,0 +1,73 @@
+// Flatten a Studio project into a time-sorted event list for the scheduler and offline renderer.
+import type { Project, StudioHit, StudioNote, Track } from './model';
+import { performNotes } from './instruments/guitar';
+import { meterOf, tempoOf } from './tempo';
+
+export type StudioEv =
+  | { t: number; kind: 'note'; track: string; n: StudioNote; d: number }
+  | { t: number; kind: 'hit'; track: string; h: StudioHit }
+  | { t: number; kind: 'audio'; track: string; region: string; d: number }
+  | { t: number; kind: 'click'; accent: boolean };
+
+/** Which tracks are audible given mute/solo. */
+export function audibleTracks(p: Project): Set<string> {
+  const anySolo = p.tracks.some((t) => t.mix.solo);
+  return new Set(p.tracks.filter((t) => !t.mix.mute && (!anySolo || t.mix.solo)).map((t) => t.id));
+}
+
+function trackEvents(tr: Track, out: StudioEv[], bpmAt: (beat: number) => number) {
+  for (const r of tr.regions) {
+    const end = r.start + r.length;
+    // guitar tracks strum and re-voice chords here; every other track gets its stored notes unchanged
+    if (r.notes) for (const n of performNotes(tr, r, bpmAt)) {
+      const t = r.start + n.t;
+      if (n.t < 0 || t >= end - 1e-6) continue; // notes outside the region are hidden, not deleted
+      out.push({ t, kind: 'note', track: tr.id, n, d: Math.min(n.d, end - t) });
+    }
+    if (r.hits) for (const h of r.hits) {
+      const t = r.start + h.t;
+      if (h.t < 0 || t >= end - 1e-6) continue;
+      out.push({ t, kind: 'hit', track: tr.id, h });
+    }
+    if (r.audio) out.push({ t: r.start, kind: 'audio', track: tr.id, region: r.id, d: r.length });
+  }
+}
+
+/**
+ * All events, sorted. Mute/solo is applied by the mixer (gain), not here, so solo changes are instant;
+ * pass `onlyTrack` to compile a single track (stems).
+ */
+export function compileEvents(p: Project, opts: { onlyTrack?: string; metronome?: boolean; until?: number } = {}): StudioEv[] {
+  const out: StudioEv[] = [];
+  const T = tempoOf(p);
+  const bpmAt = (b: number) => T.bpmAt(b);
+  for (const tr of p.tracks) if (!opts.onlyTrack || tr.id === opts.onlyTrack) trackEvents(tr, out, bpmAt);
+  if (opts.metronome) {
+    const end = opts.until ?? Math.max(p.lengthBeats, ...out.map((e) => e.t + 1));
+    // one click per denominator unit, accented on each downbeat, following time-signature changes
+    for (const c of meterOf(p).ticks(end)) out.push({ t: c.t, kind: 'click', accent: c.accent });
+  }
+  out.sort((a, b) => a.t - b.t);
+  return out;
+}
+
+/** Song end: last event end, rounded up to a whole bar (of whatever meter is in force there). */
+export function projectEnd(p: Project): number {
+  const M = meterOf(p);
+  let end = 0;
+  for (const tr of p.tracks) for (const r of tr.regions) end = Math.max(end, r.start + r.length);
+  const b = M.barAt(end);
+  const rounded = end > b.beat + 1e-9 ? b.beat + b.beats : b.beat;
+  return Math.max(M.barStart(1), rounded);
+}
+
+/** Value of an automation lane at beat t (linear between points; before/after holds the end values). */
+export function autoValue(points: { t: number; v: number }[], t: number, fallback: number): number {
+  if (!points.length) return fallback;
+  if (t <= points[0].t) return points[0].v;
+  for (let i = 1; i < points.length; i++) {
+    const a = points[i - 1], b = points[i];
+    if (t <= b.t) return b.t === a.t ? b.v : a.v + ((b.v - a.v) * (t - a.t)) / (b.t - a.t);
+  }
+  return points[points.length - 1].v;
+}

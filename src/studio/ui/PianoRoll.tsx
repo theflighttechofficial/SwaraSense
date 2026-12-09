@@ -1,0 +1,491 @@
+// Region editors: piano roll (instrument), step grid (drums) and clip editor (audio).
+import { useMemo, useRef, useState, type PointerEvent as RPE } from 'react';
+import { Magnet, Wand2, Shuffle, ArrowUp, ArrowDown, Music, Ghost, Trash2, CopyPlus, Scissors } from 'lucide-react';
+import { getRaga, labelFor } from '../../theory/ragas';
+import { NOTE_NAMES } from '../../theory/swaras';
+import { Grammar } from '../../generate/grammar';
+import { parseNotation } from '../../generate/notation';
+import { STROKE_NAMES } from '../../engine/drums';
+import { studioEngine } from '../engine';
+import { classicStroke } from '../instruments/host';
+import { getKit, padFor } from '../instruments/kits';
+import { STRUM_MODES, TUNINGS, VOICINGS } from '../instruments/guitar';
+import { secondsBetween, type Project, type Region, type StudioHit, type StudioNote, type Track } from '../model';
+import { useStudio, updateRegion, findRegion, snapBeat, snapStep, splitRegionAt, duplicateRegion, updateTrack } from '../store';
+import { quantize, transpose, humanize, snapToRaga, chordNotes, inRaga, nearestRagaPitch, notesInBox, legato, setVelocity } from '../edit';
+import { usePosition } from './hooks';
+
+const KEY_H = 14;
+const LOW = 24, HIGH = 108;
+
+export function RegionEditor() {
+  const project = useStudio((s) => s.project);
+  const selRegion = useStudio((s) => s.selRegion);
+  const f = findRegion(project, selRegion);
+  if (!f) {
+    return <div className="st-empty-ed">Select a region on the timeline to edit it here. Double-click an empty spot on a track to draw a new region.</div>;
+  }
+  return (
+    <div className="st-editor">
+      <RegionBar track={f.track} region={f.region} project={project} />
+      {f.region.audio ? <AudioEditor track={f.track} region={f.region} project={project} />
+        : f.track.kind === 'drums' ? <DrumGrid track={f.track} region={f.region} project={project} />
+        : <PianoRoll track={f.track} region={f.region} project={project} />}
+    </div>
+  );
+}
+
+function RegionBar({ track, region, project }: { track: Track; region: Region; project: Project }) {
+  const { edit, select } = useStudio();
+  return (
+    <div className="st-rbar">
+      <span className="st-swatch" style={{ background: track.color }} />
+      <input className="st-rtitle" value={region.name} placeholder={track.name} aria-label="Region name"
+        onChange={(e) => edit('Rename region', (p) => updateRegion(p, track.id, region.id, (r) => ({ ...r, name: e.target.value })), `rname-${region.id}`)} />
+      <span className="muted">starts bar {Math.floor(region.start / (project.timeSig.num * 4 / project.timeSig.den)) + 1} · {region.length.toFixed(2)} beats</span>
+      <span className="st-sp" />
+      <button className="st-mini" title="Split at the playhead (S)" onClick={() => {
+        const parts = splitRegionAt(project, region, studioEngine.position);
+        if (!parts) return;
+        edit('Split region', (p) => updateTrack(p, track.id, (t) => ({ ...t, regions: t.regions.flatMap((r) => (r.id === region.id ? parts : [r])) })));
+      }}><Scissors size={13} /> Split</button>
+      <button className="st-mini" title="Duplicate after itself (Ctrl+D)" onClick={() => {
+        const d = duplicateRegion(region, region.start + region.length);
+        edit('Duplicate region', (p) => updateTrack(p, track.id, (t) => ({ ...t, regions: [...t.regions, d] })));
+        select(track.id, d.id);
+      }}><CopyPlus size={13} /> Duplicate</button>
+      <button className="st-mini danger" title="Delete region" onClick={() => {
+        edit('Delete region', (p) => updateTrack(p, track.id, (t) => ({ ...t, regions: t.regions.filter((r) => r.id !== region.id) })));
+        select(track.id, null);
+      }}><Trash2 size={13} /> Delete</button>
+    </div>
+  );
+}
+
+// ------------------------------------------------------------------------------------------------ piano roll
+
+type NDrag =
+  | { kind: 'move'; x0: number; y0: number; orig: StudioNote[]; ids: number[]; moved: boolean }
+  | { kind: 'resize'; x0: number; orig: StudioNote[]; ids: number[] }
+  | { kind: 'box'; t0: number; p0: number; t1: number; p1: number; add: boolean }
+  | { kind: 'vel'; ids: number[] };
+
+function PianoRoll({ track, region, project }: { track: Track; region: Region; project: Project }) {
+  const { snap, selNotes, setSelNotes, edit } = useStudio();
+  const pos = usePosition();
+  const notes = region.notes ?? [];
+  const raga = getRaga(project.ragaId);
+  const [ragaSnap, setRagaSnap] = useState(true);
+  const [ghosts, setGhosts] = useState(true);
+  const [zoomX, setZoomX] = useState(64);
+  const [qStrength, setQStrength] = useState(1);
+  const [swing, setSwing] = useState(0);
+  const [swaraText, setSwaraText] = useState('');
+  const [swaraErr, setSwaraErr] = useState('');
+  const [lastLen, setLastLen] = useState(0);
+  const [showSwara, setShowSwara] = useState(false);
+  const velRef = useRef<HTMLDivElement>(null);
+  const gridRef = useRef<HTMLDivElement>(null);
+  const drag = useRef<NDrag | null>(null);
+  const [box, setBox] = useState<{ t0: number; p0: number; t1: number; p1: number } | null>(null);
+  const step = snapStep(project, snap);
+  const width = Math.max(region.length, 4) * zoomX;
+  const key = `notes-${region.id}`;
+
+  const setNotes = (label: string, fn: (ns: StudioNote[]) => StudioNote[], merge?: string) =>
+    edit(label, (p) => updateRegion(p, track.id, region.id, (r) => ({ ...r, notes: fn(r.notes ?? []) })), merge);
+
+  const at = (e: { clientX: number; clientY: number }) => {
+    const r = gridRef.current!.getBoundingClientRect();
+    return { t: (e.clientX - r.left) / zoomX, p: HIGH - Math.floor((e.clientY - r.top) / KEY_H) };
+  };
+  const fit = (p: number) => (ragaSnap ? nearestRagaPitch(p, project.ragaId, project.tonicMidi) : p);
+  const targets = (i: number) => (selNotes.includes(i) ? selNotes : [i]);
+
+  const ghostNotes = useMemo(() => {
+    if (!ghosts) return [];
+    const out: { t: number; d: number; p: number; c: string }[] = [];
+    const a = region.start, b = region.start + region.length;
+    for (const t of project.tracks) {
+      if (t.id === track.id || t.kind !== 'instrument' || t.instrument === 'tanpura') continue;
+      for (const r of t.regions) {
+        if (r.start >= b || r.start + r.length <= a || !r.notes) continue;
+        for (const n of r.notes) {
+          const abs = r.start + n.t;
+          if (abs >= a && abs < b && n.t < r.length) out.push({ t: abs - a, d: n.d, p: n.p, c: t.color });
+        }
+      }
+    }
+    return out.slice(0, 1500);
+  }, [ghosts, project.tracks, region.start, region.length, track.id]);
+
+  const onGridDown = (e: RPE) => {
+    if (e.button !== 0) return;
+    (e.currentTarget as Element).setPointerCapture(e.pointerId);
+    const { t, p } = at(e);
+    drag.current = { kind: 'box', t0: t, p0: p, t1: t, p1: p, add: e.shiftKey };
+  };
+
+  const onNoteDown = (e: RPE, i: number, edge: boolean) => {
+    e.stopPropagation();
+    if (e.button !== 0) return;
+    (e.currentTarget as Element).setPointerCapture(e.pointerId);
+    let ids = targets(i);
+    if (e.shiftKey) ids = selNotes.includes(i) ? selNotes.filter((x) => x !== i) : [...selNotes, i];
+    else if (!selNotes.includes(i)) ids = [i];
+    setSelNotes(ids);
+    if (!edge) void studioEngine.preview(track, notes[i].p, project);
+    drag.current = edge ? { kind: 'resize', x0: e.clientX, orig: notes, ids } : { kind: 'move', x0: e.clientX, y0: e.clientY, orig: notes, ids, moved: false };
+  };
+
+  const onMove = (e: RPE) => {
+    const d = drag.current;
+    if (!d) return;
+    if (d.kind === 'box') {
+      const { t, p } = at(e);
+      d.t1 = t; d.p1 = p;
+      if (Math.abs(t - d.t0) * zoomX > 4 || Math.abs(p - d.p0) > 0) setBox({ t0: d.t0, p0: d.p0, t1: t, p1: p });
+      return;
+    }
+    if (d.kind === 'vel') return;
+    const dt = (e.clientX - d.x0) / zoomX;
+    if (d.kind === 'move') {
+      const dp = -Math.round((e.clientY - d.y0) / KEY_H);
+      if (!d.moved && Math.abs(e.clientX - d.x0) < 3 && dp === 0) return;
+      d.moved = true;
+      const lead = d.orig[d.ids[0]];
+      const shift = snapBeat(project, lead.t + dt, snap) - lead.t;
+      setNotes('Move notes', () => d.orig.map((n, i) => {
+        if (!d.ids.includes(i)) return n;
+        const p = Math.max(LOW, Math.min(HIGH, n.p + dp));
+        return { ...n, t: Math.max(0, n.t + shift), p: d.ids.length === 1 ? fit(p) : p, ...(n.g?.ref !== undefined ? { g: { ...n.g, ref: n.g.ref + (p - n.p) } } : {}) };
+      }), key);
+    } else {
+      setNotes('Resize notes', () => d.orig.map((n, i) => {
+        if (!d.ids.includes(i)) return n;
+        const end = snapBeat(project, n.t + n.d + dt, snap);
+        return { ...n, d: Math.max(snap === 'off' ? 1 / 32 : step, end - n.t) };
+      }), key);
+    }
+  };
+
+  const onUp = (e: RPE) => {
+    const d = drag.current;
+    drag.current = null;
+    if (d?.kind === 'box') {
+      setBox(null);
+      const dragged = Math.abs(d.t1 - d.t0) * zoomX > 4 || d.p1 !== d.p0;
+      if (dragged) {
+        const ids = notesInBox(notes, d.t0, d.t1, d.p0, d.p1);
+        setSelNotes(d.add ? [...new Set([...selNotes, ...ids])] : ids);
+      } else if (selNotes.length && !d.add) {
+        setSelNotes([]);
+      } else {
+        // click on empty grid: add a note
+        const t = snap === 'off' ? Math.max(0, d.t0) : Math.floor(d.t0 / step) * step;
+        const p = fit(d.p0);
+        if (t >= region.length) return;
+        const len = lastLen || Math.max(step, 0.25);
+        setNotes('Add note', (ns) => [...ns, { t, d: len, p, v: 0.8 }]);
+        setSelNotes([notes.length]);
+        void studioEngine.preview(track, p, project);
+      }
+    } else if (d?.kind === 'resize') {
+      const n = (useStudio.getState().project.tracks.find((x) => x.id === track.id)?.regions.find((r) => r.id === region.id)?.notes ?? [])[d.ids[0]];
+      if (n) setLastLen(n.d);
+    }
+    void e;
+  };
+
+  const del = () => { if (selNotes.length) { setNotes('Delete notes', (ns) => ns.filter((_, i) => !selNotes.includes(i))); setSelNotes([]); } };
+  const onKey = (e: React.KeyboardEvent) => {
+    const mod = e.ctrlKey || e.metaKey;
+    if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); e.stopPropagation(); del(); }
+    else if (mod && e.key.toLowerCase() === 'a') { e.preventDefault(); setSelNotes(notes.map((_, i) => i)); }
+    else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+      e.preventDefault();
+      const semis = (e.key === 'ArrowUp' ? 1 : -1) * (e.shiftKey ? 12 : 1);
+      applySel('Transpose', (ns) => transpose(ns, semis));
+    } else if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+      e.preventDefault();
+      const dt = (e.key === 'ArrowRight' ? 1 : -1) * step;
+      applySel('Nudge', (ns) => ns.map((n) => ({ ...n, t: Math.max(0, n.t + dt) })));
+    }
+  };
+
+  /** Apply an operation to the selection, or to every note if nothing is selected. */
+  const applySel = (label: string, fn: (ns: StudioNote[]) => StudioNote[]) => {
+    const ids = selNotes.length ? selNotes : notes.map((_, i) => i);
+    setNotes(label, (ns) => {
+      const picked = fn(ids.map((i) => ns[i]));
+      const out = [...ns];
+      ids.forEach((i, k) => { out[i] = picked[k]; });
+      return out;
+    });
+  };
+
+  const makeChords = () => {
+    const ids = selNotes.length ? selNotes : notes.map((_, i) => i);
+    setNotes('Raga chords', (ns) => {
+      const extra: StudioNote[] = [];
+      for (const i of ids) {
+        const n = ns[i];
+        for (const p of chordNotes(n.p, project.ragaId, project.tonicMidi, 3).slice(1)) extra.push({ t: n.t, d: n.d, p, v: n.v * 0.85 });
+      }
+      return [...ns, ...extra];
+    });
+  };
+
+  const addSwaras = () => {
+    setSwaraErr('');
+    const g = new Grammar(raga, -24, 36);
+    const res = parseNotation(swaraText, g, Math.max(0.25, step));
+    if (res.errors.length) { setSwaraErr(res.errors.map((x) => x.msg).join('; ')); return; }
+    if (!res.notes.length) { setSwaraErr('No swaras found. Type e.g. "S R G P D S\'" (comma = hold).'); return; }
+    const start = notes.length ? Math.max(...notes.map((n) => n.t + n.d)) : 0;
+    const added = res.notes.map((n): StudioNote => ({ t: start + n.t, d: n.d, p: project.tonicMidi + n.p, v: n.v || 0.8 }));
+    setNotes('Type swaras', (ns) => [...ns, ...added]);
+    if (start + res.lengthBeats > region.length) edit('Extend region', (p) => updateRegion(p, track.id, region.id, (r) => ({ ...r, length: Math.ceil(start + res.lengthBeats) })), key);
+    setSwaraText('');
+  };
+
+  const rows = Array.from({ length: HIGH - LOW + 1 }, (_, i) => HIGH - i);
+  const local = pos - region.start;
+  const centre = notes.length ? notes.reduce((a, n) => a + n.p, 0) / notes.length : project.tonicMidi + 6;
+
+  return (
+    <div className="st-pr" tabIndex={0} onKeyDown={onKey}>
+      <div className="st-pr-tools">
+        <button className={`st-mini ${ragaSnap ? 'on' : ''}`} aria-pressed={ragaSnap} title={`New and moved notes snap to ${raga.name}`} onClick={() => setRagaSnap(!ragaSnap)}><Magnet size={13} /> Raga snap</button>
+        <button className={`st-mini ${ghosts ? 'on' : ''}`} aria-pressed={ghosts} title="Show other tracks' notes faintly" onClick={() => setGhosts(!ghosts)}><Ghost size={13} /> Ghosts</button>
+        {track.patch?.engine === 'pluck' && <PlayingControls track={track} />}
+        <span className="st-sep" />
+        <button className="st-mini" title="Quantize the selection (or all notes) to the snap grid" onClick={() => applySel('Quantize', (ns) => quantize(ns, step, qStrength, swing))}>Quantize</button>
+        <label className="st-inline" title="Quantize strength">str <input type="range" min={0.1} max={1} step={0.05} value={qStrength} onChange={(e) => setQStrength(Number(e.target.value))} /> {Math.round(qStrength * 100)}%</label>
+        <label className="st-inline" title="Swing: delays every second grid step">swing <input type="range" min={0} max={0.66} step={0.02} value={swing} onChange={(e) => setSwing(Number(e.target.value))} /> {Math.round(swing * 100)}%</label>
+        <button className="st-mini" title="Small random timing and velocity changes" onClick={() => applySel('Humanize', (ns) => humanize(ns, Math.min(0.03, step / 6), 0.08, Date.now() & 0xffff))}><Shuffle size={13} /> Humanize</button>
+        <button className="st-mini" title="Transpose up a semitone (↑; Shift+↑ = octave)" onClick={() => applySel('Transpose', (ns) => transpose(ns, 1))}><ArrowUp size={13} /></button>
+        <button className="st-mini" title="Transpose down a semitone (↓)" onClick={() => applySel('Transpose', (ns) => transpose(ns, -1))}><ArrowDown size={13} /></button>
+        <button className="st-mini" title="Octave up" onClick={() => applySel('Octave up', (ns) => transpose(ns, 12))}>+8va</button>
+        <button className="st-mini" title="Octave down" onClick={() => applySel('Octave down', (ns) => transpose(ns, -12))}>−8va</button>
+        <button className="st-mini" title={`Move out-of-raga notes to the nearest ${raga.name} note`} onClick={() => applySel('Snap to raga', (ns) => snapToRaga(ns, project.ragaId, project.tonicMidi))}><Wand2 size={13} /> Fix to raga</button>
+        <button className="st-mini" title="Join notes end-to-start" onClick={() => applySel('Legato', legato)}>Legato</button>
+        <button className="st-mini" title="Turn notes into raga-safe 3-note chords" onClick={makeChords}><Music size={13} /> Chords</button>
+        <button className="st-mini danger" title="Delete selected notes (Del)" disabled={!selNotes.length} onClick={del}><Trash2 size={13} /></button>
+        <button className={`st-mini ${showSwara ? 'on' : ''}`} aria-pressed={showSwara} title="Type notes as swaras (S R G M P D N)" onClick={() => setShowSwara(!showSwara)}>Type swaras</button>
+        <span className="st-sp" />
+        <span className="muted st-count" title="Click empty grid = add note · drag = select · Shift = add to selection · arrows = move / transpose · double-click a note = delete">{selNotes.length ? `${selNotes.length} selected` : `${notes.length} notes`}</span>
+        <label className="st-inline" title="Horizontal zoom">zoom <input type="range" min={16} max={200} value={zoomX} onChange={(e) => setZoomX(Number(e.target.value))} /></label>
+      </div>
+      {showSwara && <div className="st-swara">
+        <input value={swaraText} onChange={(e) => setSwaraText(e.target.value)} onKeyDown={(e) => { e.stopPropagation(); if (e.key === 'Enter') addSwaras(); }}
+          placeholder={`Type swaras to append in ${raga.name}, e.g. S R G , P D S'  (one swara per ${snap === 'off' ? '1/2' : snap} beat)`} aria-label="Swara entry" />
+        <button className="st-mini" onClick={addSwaras}>Add</button>
+        {swaraErr && <span className="st-err">{swaraErr}</span>}
+        <span className="muted">appends after the last note · comma = hold · ' = upper octave · . = lower octave</span>
+      </div>}
+      <div className="st-pr-body" onScroll={(e) => { if (velRef.current) velRef.current.scrollLeft = e.currentTarget.scrollLeft; }}
+        ref={(el) => { if (el && !el.dataset.scrolled) { el.dataset.scrolled = '1'; el.scrollTop = (HIGH - centre) * KEY_H - el.clientHeight / 2; } }}>
+        <div className="st-keys">
+          {rows.map((p) => {
+            const pc = (((p - project.tonicMidi) % 12) + 12) % 12;
+            const ok = inRaga(p, project.ragaId, project.tonicMidi);
+            const black = [1, 3, 6, 8, 10].includes(p % 12);
+            return (
+              <div key={p} className={`st-key ${black ? 'b' : ''} ${ok ? 'in' : ''} ${pc === 0 ? 'sa' : ''}`} style={{ height: KEY_H }}
+                onPointerDown={() => void studioEngine.preview(track, p, project)} title={`${NOTE_NAMES[p % 12]}${Math.floor(p / 12) - 1} · ${labelFor(raga, pc)}${ok ? '' : ' (not in raga)'}`}>
+                <span>{ok ? labelFor(raga, pc) : ''}</span><em>{p % 12 === 0 ? `C${Math.floor(p / 12) - 1}` : ''}</em>
+              </div>
+            );
+          })}
+        </div>
+        <div className="st-pr-scroll">
+          <div className="st-pr-grid" ref={gridRef} style={{ width, height: rows.length * KEY_H, backgroundSize: `${zoomX * step}px 100%` }}
+            onPointerDown={onGridDown} onPointerMove={onMove} onPointerUp={onUp}>
+            {rows.map((p, i) => !inRaga(p, project.ragaId, project.tonicMidi) && <div key={p} className="st-row-out" style={{ top: i * KEY_H, height: KEY_H }} />)}
+            {rows.map((p, i) => (p - project.tonicMidi) % 12 === 0 && <div key={`sa${p}`} className="st-row-sa" style={{ top: i * KEY_H }} />)}
+            <div className="st-pr-end" style={{ left: region.length * zoomX }} />
+            {ghostNotes.map((n, i) => <div key={`g${i}`} className="st-ghost" style={{ left: n.t * zoomX, width: Math.max(2, n.d * zoomX), top: (HIGH - n.p) * KEY_H, height: KEY_H, background: n.c }} />)}
+            {notes.map((n, i) => (
+              <div key={i} className={`st-note ${selNotes.includes(i) ? 'sel' : ''} ${n.t >= region.length ? 'out' : ''} ${!inRaga(n.p, project.ragaId, project.tonicMidi) ? 'foreign' : ''}`}
+                style={{ left: n.t * zoomX, width: Math.max(4, n.d * zoomX - 1), top: (HIGH - n.p) * KEY_H + 1, height: KEY_H - 2, ['--c' as string]: track.color, opacity: 0.45 + n.v * 0.55 }}
+                onPointerDown={(e) => onNoteDown(e, i, false)} onPointerMove={onMove} onPointerUp={onUp}
+                onDoubleClick={(e) => { e.stopPropagation(); setNotes('Delete note', (ns) => ns.filter((_, k) => k !== i)); setSelNotes([]); }}
+                title={`${labelFor(raga, ((n.p - project.tonicMidi) % 12 + 12) % 12)} · ${NOTE_NAMES[n.p % 12]}${Math.floor(n.p / 12) - 1} · vel ${Math.round(n.v * 127)}${n.g && n.g.kind !== 'plain' ? ` · gamaka: ${n.g.kind}` : ''}`}>
+                {n.g && n.g.kind !== 'plain' && <b className="st-gam">~</b>}
+                <i className="st-nedge" onPointerDown={(e) => onNoteDown(e, i, true)} />
+              </div>
+            ))}
+            {box && <div className="st-box" style={{ left: Math.min(box.t0, box.t1) * zoomX, width: Math.abs(box.t1 - box.t0) * zoomX, top: (HIGH - Math.max(box.p0, box.p1)) * KEY_H, height: (Math.abs(box.p1 - box.p0) + 1) * KEY_H }} />}
+            {local >= 0 && local <= region.length && <div className="st-pr-head" style={{ left: local * zoomX }} />}
+          </div>
+        </div>
+      </div>
+      <VelocityLane outer={velRef} notes={notes} sel={selNotes} zoomX={zoomX} width={width} onSet={(fn, label) => setNotes(label, (ns) => setVelocity(ns, fn), `vel-${region.id}`)} color={track.color} />
+    </div>
+  );
+}
+
+const VOICING_LABELS: Record<string, string> = { off: 'As written', ...Object.fromEntries(Object.entries(TUNINGS).map(([k, t]) => [k, t.name])) };
+const STRUM_LABELS: Record<string, string> = { off: 'Off', auto: 'Auto', down: 'Down', up: 'Up' };
+
+/** Strum and chord-voicing settings of a plucked-string track. Applied at playback; the notes here stay as written. */
+function PlayingControls({ track }: { track: Track }) {
+  const { edit } = useStudio();
+  const P = track.patch!.params;
+  const set = (key: string, value: string | number, label: string) =>
+    edit(label, (p) => updateTrack(p, track.id, (tr) => (tr.patch ? { ...tr, patch: { ...tr.patch, params: { ...tr.patch.params, [key]: value } } } : tr)), `${key}-${track.id}`);
+  const strum = typeof P.strum === 'string' ? P.strum : 'off';
+  const voicing = typeof P.voicing === 'string' ? P.voicing : 'off';
+  const speed = typeof P['strum.speed'] === 'number' ? P['strum.speed'] : 30;
+  return (
+    <>
+      <span className="st-sep" />
+      <label className="st-inline" title="Chords are strummed at playback. Auto follows the rhythm: down on the beat, up in between">
+        Strum <select value={strum} onChange={(e) => set('strum', e.target.value, 'Strum')}>{STRUM_MODES.map((m) => <option key={m} value={m}>{STRUM_LABELS[m]}</option>)}</select>
+      </label>
+      {strum !== 'off' && (
+        <label className="st-inline" title="Time across the strings (faster when played harder)">
+          <input type="range" min={0} max={150} step={1} value={speed} aria-label="Strum time" onChange={(e) => set('strum.speed', Number(e.target.value), 'Strum time')} /> {speed} ms
+        </label>
+      )}
+      <label className="st-inline" title="Chords are re-voiced to fit this tuning at playback; the notes you see stay as written">
+        Voicing <select value={voicing} onChange={(e) => set('voicing', e.target.value, 'Chord voicing')}>{VOICINGS.map((v) => <option key={v} value={v}>{VOICING_LABELS[v] ?? v}</option>)}</select>
+      </label>
+    </>
+  );
+}
+
+function VelocityLane({ outer, notes, sel, zoomX, width, onSet, color }: { outer: React.RefObject<HTMLDivElement | null>; notes: StudioNote[]; sel: number[]; zoomX: number; width: number; color: string; onSet: (fn: (v: number, i: number) => number, label: string) => void }) {
+  const inner = useRef<HTMLDivElement>(null);
+  const dragging = useRef(false);
+  const H = 64;
+  const apply = (e: RPE) => {
+    const r = inner.current!.getBoundingClientRect(); // already shifted by the lane's scroll
+    const t = (e.clientX - r.left) / zoomX;
+    const v = Math.max(0.02, Math.min(1, 1 - (e.clientY - r.top) / H));
+    // nearest note start under the pointer (within 6 px), or every selected note
+    let hit = -1, best = 6 / zoomX;
+    notes.forEach((n, i) => { const d = Math.abs(n.t - t); if (d < best) { best = d; hit = i; } });
+    if (hit < 0) return;
+    const ids = sel.includes(hit) ? sel : [hit];
+    onSet((old, i) => (ids.includes(i) ? v : old), 'Velocity');
+  };
+  return (
+    <div className="st-vel" ref={outer} title="Velocity: drag bars up / down (applies to the whole selection when you drag a selected note)"
+      onPointerDown={(e) => { dragging.current = true; (e.currentTarget as Element).setPointerCapture(e.pointerId); apply(e); }}
+      onPointerMove={(e) => { if (dragging.current) apply(e); }} onPointerUp={() => { dragging.current = false; }}>
+      <div className="st-vel-label">Velocity</div>
+      <div ref={inner} style={{ width, height: H, position: 'relative', flex: 'none' }}>
+        {notes.map((n, i) => <i key={i} className={sel.includes(i) ? 'sel' : ''} style={{ left: n.t * zoomX, height: n.v * H, background: color }} />)}
+      </div>
+    </div>
+  );
+}
+
+// ------------------------------------------------------------------------------------------------ drums
+
+const PALETTES: Record<string, string[]> = {
+  'Drum kit': ['kick', 'sub808', 'snare', 'clap', 'snap', 'rim', 'hat', 'ohat', 'shaker', 'tamb', 'tom', 'tom_hi', 'crash', 'impact', 'riser'],
+  Mridangam: ['thom', 'tha', 'ka', 'ke', 'nam', 'dhi', 'chapu', 'dhin', 'gumki'],
+  Tabla: ['na', 'tin', 'tun', 'ge', 'ge_bend', 'dha', 'dhinT'],
+  'Folk & temple': ['parai', 'parai_low', 'thavil_bass', 'thavil_stick', 'kanjira', 'gha', 'gha_low', 'manjira', 'manjira_closed', 'bell', 'boom', 'taiko'],
+};
+
+function DrumGrid({ track, region, project }: { track: Track; region: Region; project: Project }) {
+  const { snap, edit } = useStudio();
+  const pos = usePosition();
+  const hits = region.hits ?? [];
+  const [palette, setPalette] = useState('Drum kit');
+  const [vel, setVel] = useState(0.85);
+  const step = snap === 'off' ? 0.25 : snapStep(project, snap);
+  const cell = Math.max(16, Math.min(40, 26 * (0.25 / step)));
+  const zoomX = cell / step;
+  const used = [...new Set(hits.map((h) => h.s))];
+  // a 2.0 kit lists its own pads; the classic percussion lists the 1.4 strokes of the chosen palette
+  const kitId = track.patch?.engine === 'drumkit' ? track.patch.params.kit : undefined;
+  const kit = track.patch?.engine === 'drumkit' ? getKit(typeof kitId === 'string' ? kitId : undefined) : null;
+  const base = kit ? kit.pads.map((p) => p.id) : PALETTES[palette].filter((s) => STROKE_NAMES.includes(s));
+  const rows = [...used, ...base.filter((s) => !used.includes(s))];
+  /** Row label; a hit the current sound set lacks shows what plays instead, or that it is silent. */
+  const label = (s: string): string => {
+    const name = s.replace(/_/g, ' ');
+    if (kit) {
+      const pad = padFor(kit, s);
+      return !pad ? `${name} (silent)` : pad.id === s ? pad.name : `${name} → ${pad.name}`;
+    }
+    const c = classicStroke(s);
+    return !c ? `${name} (silent)` : c === s ? name : `${name} → ${c.replace(/_/g, ' ')}`;
+  };
+  const cols = Math.ceil(region.length / step);
+  const setHits = (label: string, fn: (h: StudioHit[]) => StudioHit[]) => edit(label, (p) => updateRegion(p, track.id, region.id, (r) => ({ ...r, hits: fn(r.hits ?? []) })));
+  const toggle = (s: string, c: number, e: React.MouseEvent) => {
+    const t = c * step;
+    const found = hits.findIndex((h) => h.s === s && Math.abs(h.t - t) < step / 2 - 1e-6);
+    if (found >= 0 && !e.altKey) setHits('Remove hit', (hs) => hs.filter((_, i) => i !== found));
+    else {
+      setHits('Add hit', (hs) => [...hs, { t, s, v: e.shiftKey ? vel * 0.5 : vel }]);
+      void studioEngine.preview(track, s, project);
+    }
+  };
+  const local = pos - region.start;
+  const bpb = project.timeSig.num * (4 / project.timeSig.den);
+  return (
+    <div className="st-drums">
+      <div className="st-pr-tools">
+        {kit
+          ? <span className="st-inline" title="Rows are this kit's pads; choose another kit in the track header">{kit.name}</span>
+          : <label className="st-inline">Sounds <select value={palette} onChange={(e) => setPalette(e.target.value)}>{Object.keys(PALETTES).map((k) => <option key={k}>{k}</option>)}</select></label>}
+        <label className="st-inline" title="Velocity for new hits (Shift-click = half)">velocity <input type="range" min={0.1} max={1} step={0.05} value={vel} onChange={(e) => setVel(Number(e.target.value))} /> {Math.round(vel * 127)}</label>
+        <button className="st-mini" title="Quantize hits to the grid" onClick={() => setHits('Quantize hits', (hs) => hs.map((h) => ({ ...h, t: Math.round(h.t / step) * step })))}>Quantize</button>
+        <button className="st-mini" title="Small random timing and velocity changes" onClick={() => setHits('Humanize hits', (hs) => hs.map((h) => ({ ...h, t: Math.max(0, h.t + (Math.random() - 0.5) * 0.02), v: Math.max(0.1, Math.min(1, h.v + (Math.random() - 0.5) * 0.15)) })))}><Shuffle size={13} /> Humanize</button>
+        <button className="st-mini danger" title="Clear all hits" onClick={() => setHits('Clear hits', () => [])}><Trash2 size={13} /> Clear</button>
+        <span className="muted">click a cell to add / remove · Shift = soft · grid follows Snap ({snap === 'off' ? '1/4' : snap})</span>
+      </div>
+      <div className="st-dr-body">
+        <div className="st-dr-names">{rows.map((s) => <button key={s} onClick={() => void studioEngine.preview(track, s, project)} title={`Preview ${label(s)}`}>{label(s)}</button>)}</div>
+        <div className="st-dr-scroll">
+          <div className="st-dr-grid" style={{ width: cols * cell, height: rows.length * 26 }}>
+            {rows.map((s, ri) => Array.from({ length: cols }, (_, c) => (
+              <div key={`${s}${c}`} className={`st-cell ${(c * step) % bpb < 1e-6 ? 'bar' : (c * step) % 1 < 1e-6 ? 'beat' : ''}`} style={{ left: c * cell, top: ri * 26, width: cell, height: 26 }} onClick={(e) => toggle(s, c, e)} />
+            )))}
+            {hits.map((h, i) => {
+              const ri = rows.indexOf(h.s);
+              if (ri < 0 || h.t >= region.length) return null;
+              return <i key={i} className="st-hit" style={{ left: h.t * zoomX + 3, top: ri * 26 + 4, width: cell - 6, height: 18, opacity: 0.35 + h.v * 0.65, background: track.color }} />;
+            })}
+            {local >= 0 && local <= region.length && <div className="st-pr-head" style={{ left: local * zoomX }} />}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ------------------------------------------------------------------------------------------------ audio
+
+function AudioEditor({ track, region, project }: { track: Track; region: Region; project: Project }) {
+  const { edit } = useStudio();
+  const a = region.audio!;
+  const set = (label: string, patch: Partial<typeof a>, merge?: string) => edit(label, (p) => updateRegion(p, track.id, region.id, (r) => ({ ...r, audio: { ...r.audio!, ...patch } })), merge);
+  const secs = secondsBetween(project, region.start, region.start + region.length);
+  const pk = a.peaks ?? [];
+  const per = pk.length / Math.max(0.001, a.duration);
+  const db = (g: number) => (g > 0 ? `${(20 * Math.log10(g)).toFixed(1)} dB` : '−∞');
+  return (
+    <div className="st-audio-ed">
+      <svg className="st-wave" viewBox={`0 0 ${Math.max(1, pk.length)} 100`} preserveAspectRatio="none">
+        <rect x={a.offset * per} width={secs * per} y={0} height={100} className="st-wave-win" />
+        <polygon points={pk.map((v, i) => `${i},${50 - v * 50 * a.gain}`).join(' ') + ' ' + pk.map((_, i) => `${pk.length - 1 - i},${50 + pk[pk.length - 1 - i] * 50 * a.gain}`).join(' ')} />
+      </svg>
+      <div className="st-audio-ctl">
+        <label className="st-inline">Clip gain <input type="range" min={0} max={2} step={0.01} value={a.gain} onChange={(e) => set('Clip gain', { gain: Number(e.target.value) }, `cg-${region.id}`)} /> {db(a.gain)}</label>
+        <label className="st-inline">Fade in <input type="range" min={0} max={Math.min(5, secs / 2)} step={0.01} value={a.fadeIn} onChange={(e) => set('Fade in', { fadeIn: Number(e.target.value) }, `fi-${region.id}`)} /> {a.fadeIn.toFixed(2)} s</label>
+        <label className="st-inline">Fade out <input type="range" min={0} max={Math.min(5, secs / 2)} step={0.01} value={a.fadeOut} onChange={(e) => set('Fade out', { fadeOut: Number(e.target.value) }, `fo-${region.id}`)} /> {a.fadeOut.toFixed(2)} s</label>
+        <label className="st-inline" title="Where in the recording this region starts">Start offset <input type="range" min={0} max={Math.max(0, a.duration - secs)} step={0.005} value={Math.min(a.offset, Math.max(0, a.duration - secs))} onChange={(e) => set('Clip offset', { offset: Number(e.target.value) }, `off-${region.id}`)} /> {a.offset.toFixed(3)} s</label>
+        <button className="st-mini" title="Set clip gain so the loudest peak reaches -1 dBFS" onClick={() => { const m = Math.max(0.001, ...pk); set('Normalize clip', { gain: Math.min(4, 0.891 / m) }); }}>Normalize</button>
+        <span className="muted">{a.duration.toFixed(2)} s recorded · region plays {secs.toFixed(2)} s · drag the region's edges on the timeline to trim</span>
+      </div>
+    </div>
+  );
+}

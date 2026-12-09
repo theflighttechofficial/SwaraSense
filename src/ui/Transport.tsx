@@ -1,15 +1,17 @@
 import { useEffect, useRef, useState } from 'react';
-import { Pause, Play, Square, Repeat, Download, FileMusic, FileJson, Loader2 } from 'lucide-react';
+import { Pause, Play, Square, Repeat, Download, FileMusic, FileJson, Loader2, SlidersHorizontal } from 'lucide-react';
 import { player } from '../engine/player';
 import { usePlayhead } from './charts';
 import { fmtTime } from './kit';
 import { exportMidi, exportWav, saveProject } from './actions';
 import { useStore } from '../state/store';
+import { openSongInStudio } from '../studio/open';
 
 export function Transport() {
   const pos = usePlayhead();
   const song = player.loaded;
   const toast = useStore((s) => s.toast);
+  const tab = useStore((s) => s.tab);
   const [menu, setMenu] = useState(false);
   const [busy, setBusy] = useState<number | null>(null);
   const menuRef = useRef<HTMLDivElement>(null);
@@ -18,7 +20,7 @@ export function Transport() {
     const onKey = (e: KeyboardEvent) => {
       const tag = (e.target as HTMLElement)?.tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
-      if (e.code === 'Space' && player.loaded) {
+      if (e.code === 'Space' && player.loaded && useStore.getState().tab !== 'studio') {
         e.preventDefault();
         if (player.playing) player.pause(); else void player.play();
       }
@@ -34,7 +36,7 @@ export function Transport() {
     return () => window.removeEventListener('click', close);
   }, [menu]);
 
-  if (!song) return null;
+  if (!song || tab === 'studio') return null;
   const secs = (pos * 60) / song.bpm;
   const total = (song.lengthBeats * 60) / song.bpm;
   const cur = song.sections.find((s) => pos >= s.start && pos < s.end);
@@ -80,6 +82,7 @@ export function Transport() {
             <button role="menuitem" onClick={doWav}><Download size={18} /> Audio (WAV)</button>
             <button role="menuitem" onClick={async () => { setMenu(false); toast(await exportMidi(song), 'ok'); }}><FileMusic size={18} /> MIDI for GarageBand / DAW</button>
             <button role="menuitem" onClick={async () => { setMenu(false); toast(await saveProject(), 'ok'); }}><FileJson size={18} /> Project file</button>
+            <button role="menuitem" onClick={() => { setMenu(false); openSongInStudio(song); }}><SlidersHorizontal size={18} /> Edit in Studio (multitrack)</button>
           </div>
         )}
       </div>

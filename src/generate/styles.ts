@@ -2,11 +2,13 @@
 import type { Kit } from './rhythm';
 
 export type StyleId = 'classical' | 'film80s' | 'synth90s' | 'kuthu' | 'romantic' | 'devotional' | 'lofi' | 'meditation' | 'modernPop' | 'edm' | 'trap' | 'indie' | 'cinematic' | 'rnb'
-  | 'tKuthu' | 'tGaana' | 'tMelody' | 'tMass' | 'tRap' | 'tIndie' | 'tSoup' | 'tFolk' | 'tRetro';
-export type StyleGroup = 'tamil' | 'modern' | 'retro' | 'traditional';
+  | 'tKuthu' | 'tGaana' | 'tMelody' | 'tMass' | 'tRap' | 'tIndie' | 'tSoup' | 'tFolk' | 'tRetro'
+  | 'teMass' | 'teFolk' | 'teMelody';
+export type StyleGroup = 'tamil' | 'telugu' | 'modern' | 'retro' | 'traditional';
 
 export const STYLE_GROUPS: { id: StyleGroup; name: string; blurb: string }[] = [
   { id: 'tamil', name: 'Tamil 2020s', blurb: 'Kuthu anthems, gaana, soft melodies, mass BGM, Tamil rap and indie' },
+  { id: 'telugu', name: 'Telugu', blurb: 'Mass beats, janapadam folk with dappu, and soft Telugu film melodies' },
   { id: 'modern', name: 'Modern (2010s – today)', blurb: 'Current film pop, EDM, trap, indie and cinematic sounds' },
   { id: 'retro', name: 'Retro film', blurb: 'The 80s and 90s film-song sound, folk dance and 6/8 romance' },
   { id: 'traditional', name: 'Traditional & calm', blurb: 'Carnatic concert, devotional and meditation' },
@@ -221,6 +223,31 @@ export const STYLES: Record<StyleId, Style> = {
     harmony: 'chords', bass: 'pulse', arp: true, counter: 'fills',
     instruments: { lead: 'flute', counter: 'strings', pad: 'synthPad', bass: 'synthBass', arp: 'pluck' },
     drone: false, structure: 'full', reverb: 0.3, swing: 0, register: 'mid',
+  },
+  // ---- Telugu
+  teMass: {
+    id: 'teMass', group: 'telugu', feel: 'Telugu mass number: a brass-and-synth hook over heavy dappu-style drums and a pumping bass, built for a hero entry.', name: 'Telugu mass beat',
+    blurb: 'Synth lead hook, brass stabs answering, string pad, hard-hitting mass kit and driving bass.',
+    bpm: [128, 150, 140], tala: 'keherwa', kit: 'mass', density: 0.62, gamaka: 0.3, gamakaStyle: 'film',
+    harmony: 'chords', bass: 'kuthu', arp: true, counter: 'response',
+    instruments: { lead: 'synthLead', counter: 'brass', pad: 'strings', bass: 'synthBass', arp: 'pluck' },
+    drone: false, structure: 'full', reverb: 0.2, swing: 0, register: 'high',
+  },
+  teFolk: {
+    id: 'teFolk', group: 'telugu', feel: 'Janapadam (Telugu folk): flute and sannai (shehnai-like nadaswaram) over a dappu frame-drum groove.', name: 'Janapadam folk',
+    blurb: 'Flute lead, nadaswaram answers, dappu-style frame drum groove, light synth bass, harmonium pad.',
+    bpm: [100, 128, 116], tala: 'keherwa', kit: 'kuthu', density: 0.58, gamaka: 0.45, gamakaStyle: 'film',
+    harmony: 'drone', bass: 'root', arp: false, counter: 'response',
+    instruments: { lead: 'flute', counter: 'nadaswaram', pad: 'harmonium', bass: 'synthBass', arp: 'santoor' },
+    drone: false, structure: 'full', reverb: 0.22, swing: 0.1, register: 'mid',
+  },
+  teMelody: {
+    id: 'teMelody', group: 'telugu', feel: 'Soft Telugu film melody: violin and flute lines over gentle guitar arpeggios and a light groove.', name: 'Telugu melody',
+    blurb: 'Violin lead, flute fills, warm pad, nylon guitar arpeggios and a soft modern groove.',
+    bpm: [76, 96, 86], tala: 'keherwa', kit: 'melody2k', density: 0.45, gamaka: 0.55, gamakaStyle: 'film',
+    harmony: 'chords', bass: 'syncopated', arp: true, counter: 'fills',
+    instruments: { lead: 'violin', counter: 'flute', pad: 'warmPad', bass: 'bass', arp: 'guitar' },
+    drone: false, structure: 'full', reverb: 0.32, swing: 0, register: 'mid',
   },
 };
 

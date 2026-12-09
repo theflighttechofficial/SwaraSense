@@ -5,12 +5,12 @@ import { player } from '../engine/player';
 import { RAGAS } from '../theory/ragas';
 import { Modal } from './kit';
 
-const TAB_KEYS: Tab[] = ['identify', 'create', 'compose', 'tamil', 'ragas', 'live', 'practice', 'settings'];
+const TAB_KEYS: Tab[] = ['identify', 'create', 'compose', 'tamil', 'studio', 'ragas', 'live', 'practice', 'settings'];
 
 const LIST: [string, string][] = [
   ['Space', 'Play / pause'],
   ['Esc', 'Close a window'],
-  ['1 – 8', 'Identify, Create, Compose, Tamil 2020s, Ragas, Live, Practice, Settings'],
+  ['1 – 9', 'Identify, Create, Compose, Tamil 2020s, Studio, Ragas, Live, Practice, Settings'],
   ['/', 'Go to the raga library search'],
   ['N', 'Make a new song (song wizard)'],
   ['H', 'Help & music words'],
@@ -35,7 +35,8 @@ export function useGlobalShortcuts() {
       if (e.ctrlKey || e.metaKey || e.altKey || typing(e)) return;
       const s = useStore.getState();
       if (e.key === '?') { e.preventDefault(); s.setShortcutsOpen(!s.shortcutsOpen); return; }
-      if (/^[1-8]$/.test(e.key)) { s.setTab(TAB_KEYS[Number(e.key) - 1]); return; }
+      if (/^[1-9]$/.test(e.key)) { s.setTab(TAB_KEYS[Number(e.key) - 1]); return; }
+      if (s.tab === 'studio') return; // the Studio has its own letter shortcuts
       const k = e.key.toLowerCase();
       if (e.key === '/') {
         e.preventDefault();

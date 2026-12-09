@@ -1,0 +1,663 @@
+// SwaraSense Studio audio engine.
+// One graph builder serves live playback and offline rendering, so exports sound like playback.
+// Per track: instrument host -> 3-band EQ -> saturation -> compressor -> pan -> fader -> (meter) -> master bus, plus
+// post-fader reverb and delay sends. Master: EQ -> compressor -> limiter -> gain -> (meter) -> output.
+// All beat <-> second conversions go through the project's tempo map (tempo changes and ramps).
+import { impulse, noiseBuffer } from '../engine/graph';
+import { unlockAudio } from '../engine/context';
+import { midiToHz } from '../theory/swaras';
+import { audibleTracks, autoValue, compileEvents, projectEnd, type StudioEv } from './compile';
+import { cachedBuffer, loadBuffer } from './clips';
+import { samples } from './instruments/cache';
+import { TrackHost, trackSpecs } from './instruments/host';
+import type { Project, Track } from './model';
+import { meterOf, tempoOf } from './tempo';
+
+export interface Strip {
+  input: GainNode;
+  eq: [BiquadFilterNode, BiquadFilterNode, BiquadFilterNode];
+  shaper: WaveShaperNode;
+  comp: DynamicsCompressorNode;
+  pan: StereoPannerNode | null;
+  fader: GainNode;
+  meter: AnalyserNode | null;
+  rev: GainNode;
+  dly: GainNode;
+  drive: number;
+}
+
+export interface StudioGraph {
+  ctx: BaseAudioContext;
+  strips: Map<string, Strip>;
+  bus: GainNode;
+  masterEq: [BiquadFilterNode, BiquadFilterNode, BiquadFilterNode];
+  masterComp: DynamicsCompressorNode;
+  limiter: DynamicsCompressorNode;
+  master: GainNode;
+  masterMeter: AnalyserNode | null;
+  reverbIn: GainNode;
+  verb: ConvolverNode;
+  delayIn: GainNode;
+  delay: DelayNode;
+  feedback: GainNode;
+  click: GainNode;
+  noise: AudioBuffer;
+  meters: boolean;
+  /** instrument host per track id, and what each was built from (rebuilt when the patch changes) */
+  hosts: Map<string, TrackHost>;
+  hostKeys: Map<string, unknown[]>;
+  tonicHz: number;
+  dispose: () => void;
+}
+
+const shaperCurves = new Map<number, Float32Array<ArrayBuffer>>();
+function driveCurve(drive: number): Float32Array<ArrayBuffer> | null {
+  if (drive <= 0.001) return null;
+  const key = Math.round(drive * 50);
+  let c = shaperCurves.get(key);
+  if (!c) {
+    const k = 1 + (key / 50) * 8;
+    c = new Float32Array(2048) as Float32Array<ArrayBuffer>;
+    for (let i = 0; i < c.length; i++) { const x = (i / (c.length - 1)) * 2 - 1; c[i] = Math.tanh(x * k) / Math.tanh(k); }
+    shaperCurves.set(key, c);
+  }
+  return c;
+}
+
+function eq3(ctx: BaseAudioContext): [BiquadFilterNode, BiquadFilterNode, BiquadFilterNode] {
+  const lo = ctx.createBiquadFilter(); lo.type = 'lowshelf'; lo.frequency.value = 120;
+  const mid = ctx.createBiquadFilter(); mid.type = 'peaking'; mid.frequency.value = 1200; mid.Q.value = 0.8;
+  const hi = ctx.createBiquadFilter(); hi.type = 'highshelf'; hi.frequency.value = 6000;
+  lo.connect(mid); mid.connect(hi);
+  return [lo, mid, hi];
+}
+
+function makeStrip(g: StudioGraph): Strip {
+  const { ctx } = g;
+  const input = ctx.createGain();
+  const eq = eq3(ctx);
+  const shaper = ctx.createWaveShaper();
+  shaper.oversample = '2x';
+  const comp = ctx.createDynamicsCompressor();
+  const pan = typeof ctx.createStereoPanner === 'function' ? ctx.createStereoPanner() : null;
+  const fader = ctx.createGain();
+  const rev = ctx.createGain();
+  const dly = ctx.createGain();
+  input.connect(eq[0]);
+  eq[2].connect(shaper);
+  shaper.connect(comp);
+  if (pan) { comp.connect(pan); pan.connect(fader); } else comp.connect(fader);
+  fader.connect(g.bus);
+  fader.connect(rev); rev.connect(g.reverbIn);
+  fader.connect(dly); dly.connect(g.delayIn);
+  let meter: AnalyserNode | null = null;
+  if (g.meters) { meter = ctx.createAnalyser(); meter.fftSize = 512; fader.connect(meter); }
+  return { input, eq, shaper, comp, pan, fader, meter, rev, dly, drive: -1 };
+}
+
+export function buildGraph(ctx: BaseAudioContext, p: Project, dest: AudioNode, opts: { meters?: boolean; masterFx?: boolean } = {}): StudioGraph {
+  const masterFx = opts.masterFx ?? true;
+  const bus = ctx.createGain();
+  bus.gain.value = 0.8; // same headroom as the song player graph
+  const masterEq = eq3(ctx);
+  const masterComp = ctx.createDynamicsCompressor();
+  const limiter = ctx.createDynamicsCompressor();
+  const master = ctx.createGain();
+  bus.connect(masterEq[0]);
+  masterEq[2].connect(masterComp);
+  masterComp.connect(limiter);
+  limiter.connect(master);
+  master.connect(dest);
+  let masterMeter: AnalyserNode | null = null;
+  if (opts.meters) { masterMeter = ctx.createAnalyser(); masterMeter.fftSize = 1024; master.connect(masterMeter); }
+  // aux buses
+  const reverbIn = ctx.createGain();
+  const verb = ctx.createConvolver();
+  verb.buffer = impulse(ctx, Math.max(0.6, p.reverbSize));
+  const verbOut = ctx.createGain(); verbOut.gain.value = 0.5;
+  reverbIn.connect(verb); verb.connect(verbOut); verbOut.connect(bus);
+  const delayIn = ctx.createGain();
+  const delay = ctx.createDelay(4);
+  const feedback = ctx.createGain();
+  const damp = ctx.createBiquadFilter(); damp.type = 'lowpass'; damp.frequency.value = 4500;
+  const delayOut = ctx.createGain(); delayOut.gain.value = 0.5;
+  delayIn.connect(delay); delay.connect(damp); damp.connect(feedback); feedback.connect(delay); damp.connect(delayOut); delayOut.connect(bus);
+  const click = ctx.createGain(); click.gain.value = 0.5; click.connect(dest);
+  const g: StudioGraph = {
+    ctx, strips: new Map(), bus, masterEq, masterComp, limiter, master, masterMeter, reverbIn, verb, delayIn, delay, feedback, click,
+    noise: noiseBuffer(ctx), meters: !!opts.meters, hosts: new Map(), hostKeys: new Map(), tonicHz: midiToHz(p.tonicMidi),
+    dispose: () => {
+      for (const h of g.hosts.values()) h.dispose();
+      g.hosts.clear();
+      try { master.disconnect(); click.disconnect(); } catch { /* gone */ }
+    },
+  };
+  if (!masterFx) {
+    // stems: flat master (no EQ/compression/limiting) so stems sum back to the mix before mastering
+    for (const f of masterEq) f.gain.value = 0;
+    masterComp.threshold.value = 0; masterComp.ratio.value = 1;
+    limiter.threshold.value = 0; limiter.ratio.value = 1;
+  }
+  for (const t of p.tracks) g.strips.set(t.id, makeStrip(g));
+  applyMixToGraph(g, p, { masterFx, ramp: 0 });
+  return g;
+}
+
+function setP(param: AudioParam, v: number, now: number, ramp: number) {
+  if (ramp <= 0) { param.cancelScheduledValues(0); param.value = v; }
+  else param.setTargetAtTime(v, now, ramp);
+}
+
+export function ensureStrips(g: StudioGraph, p: Project): void {
+  for (const t of p.tracks) if (!g.strips.has(t.id)) g.strips.set(t.id, makeStrip(g));
+  ensureHosts(g, p);
+}
+
+const hostKey = (t: Track, p: Project): unknown[] => [t.patch, t.instrument, t.kind, p.tonicMidi];
+
+/** One instrument host per track; rebuilt when the track's patch, voice or kind (or the tonic) changes. */
+export function ensureHosts(g: StudioGraph, p: Project): void {
+  g.tonicHz = midiToHz(p.tonicMidi);
+  for (const t of p.tracks) {
+    const strip = g.strips.get(t.id);
+    if (!strip) continue;
+    const nk = hostKey(t, p);
+    const old = g.hostKeys.get(t.id);
+    if (old && g.hosts.has(t.id) && old.every((x, i) => x === nk[i])) continue;
+    g.hosts.get(t.id)?.retire();
+    g.hosts.set(t.id, new TrackHost(t, { ctx: g.ctx, noise: g.noise, dest: strip.input, tonicHz: g.tonicHz }));
+    g.hostKeys.set(t.id, nk);
+  }
+}
+
+/** Render every instrument sample the project needs (in workers when available). */
+export function prepareProject(p: Project, onProgress?: (done: number, total: number) => void, signal?: { cancelled: boolean }): Promise<void> {
+  const tonic = midiToHz(p.tonicMidi);
+  const specs = p.tracks.flatMap((t) => trackSpecs(t, tonic));
+  return samples.ensure(specs, onProgress, signal);
+}
+
+/** Push mixer settings into the graph. Automated volume/pan are left to the automation scheduler. */
+export function applyMixToGraph(g: StudioGraph, p: Project, opts: { masterFx?: boolean; ramp?: number; force?: Set<string> } = {}): void {
+  const ramp = opts.ramp ?? 0.03;
+  const now = 'currentTime' in g.ctx ? g.ctx.currentTime : 0;
+  const audible = opts.force ?? audibleTracks(p);
+  ensureStrips(g, p);
+  for (const t of p.tracks) {
+    const s = g.strips.get(t.id)!;
+    const m = t.mix;
+    const on = audible.has(t.id);
+    setP(s.eq[0].gain, m.eq.low, now, ramp);
+    setP(s.eq[1].gain, m.eq.mid, now, ramp);
+    setP(s.eq[2].gain, m.eq.high, now, ramp);
+    if (s.drive !== m.drive) { s.shaper.curve = driveCurve(m.drive); s.drive = m.drive; }
+    setP(s.comp.threshold, m.comp.on ? m.comp.threshold : 0, now, ramp);
+    setP(s.comp.ratio, m.comp.on ? m.comp.ratio : 1, now, ramp);
+    // fader carries mute/solo; when volume automation exists it is scheduled separately (scheduleAutomation)
+    if (!on) setP(s.fader.gain, 0, now, ramp);
+    else if (!t.automation.volume.length) setP(s.fader.gain, m.volume, now, ramp);
+    if (s.pan && !t.automation.pan.length) setP(s.pan.pan, m.pan, now, ramp);
+    setP(s.rev.gain, m.reverb, now, ramp);
+    setP(s.dly.gain, m.delay, now, ramp);
+  }
+  const M = p.master;
+  if (opts.masterFx !== false) {
+    setP(g.masterEq[0].gain, M.eq.low, now, ramp);
+    setP(g.masterEq[1].gain, M.eq.mid, now, ramp);
+    setP(g.masterEq[2].gain, M.eq.high, now, ramp);
+    setP(g.masterComp.threshold, M.comp.on ? M.comp.threshold : 0, now, ramp);
+    setP(g.masterComp.ratio, M.comp.on ? M.comp.ratio : 1, now, ramp);
+    g.masterComp.attack.value = 0.01; g.masterComp.release.value = 0.2; g.masterComp.knee.value = 6;
+    setP(g.limiter.threshold, M.limiter.on ? M.limiter.ceiling : 0, now, ramp);
+    setP(g.limiter.ratio, M.limiter.on ? 20 : 1, now, ramp);
+    g.limiter.knee.value = 0; g.limiter.attack.value = 0.001; g.limiter.release.value = 0.06;
+  }
+  setP(g.master.gain, M.volume, now, ramp);
+  setP(g.delay.delayTime, Math.min(3.9, (p.delay.beats * 60) / p.bpm), now, ramp);
+  setP(g.feedback.gain, Math.min(0.85, p.delay.feedback), now, ramp);
+}
+
+/**
+ * Schedule volume/pan automation from `fromBeat` (heard at `atTime`) up to `untilBeat`.
+ * Called at play start and at every loop wrap.
+ */
+export function scheduleAutomation(g: StudioGraph, p: Project, fromBeat: number, atTime: number, untilBeat: number, audible = audibleTracks(p)): void {
+  const T = tempoOf(p);
+  const base = T.secAt(fromBeat);
+  const at = (beat: number) => atTime + (T.secAt(beat) - base);
+  for (const t of p.tracks) {
+    const s = g.strips.get(t.id);
+    if (!s) continue;
+    const lanes: [AudioParam | null, { t: number; v: number }[], number][] = [
+      [audible.has(t.id) ? s.fader.gain : null, t.automation.volume, t.mix.volume],
+      [s.pan ? s.pan.pan : null, t.automation.pan, t.mix.pan],
+    ];
+    for (const [param, pts, fallback] of lanes) {
+      if (!param || !pts.length) continue;
+      param.cancelScheduledValues(atTime);
+      param.setValueAtTime(autoValue(pts, fromBeat, fallback), atTime);
+      for (const pt of pts) if (pt.t > fromBeat && pt.t <= untilBeat) param.linearRampToValueAtTime(pt.v, at(pt.t));
+      if (untilBeat < Infinity) param.linearRampToValueAtTime(autoValue(pts, untilBeat, fallback), at(untilBeat));
+    }
+  }
+}
+
+function playClick(g: StudioGraph, time: number, accent: boolean) {
+  const { ctx } = g;
+  const o = ctx.createOscillator();
+  o.frequency.value = accent ? 1760 : 1175;
+  const e = ctx.createGain();
+  e.gain.setValueAtTime(0, time);
+  e.gain.linearRampToValueAtTime(accent ? 0.6 : 0.35, time + 0.002);
+  e.gain.exponentialRampToValueAtTime(0.0001, time + 0.06);
+  o.connect(e); e.connect(g.click);
+  o.start(time); o.stop(time + 0.08);
+}
+
+/** Start a sound for one event at `time` seconds. `skipSec` starts audio regions part-way through. */
+export function scheduleStudioEvent(g: StudioGraph, p: Project, ev: StudioEv, time: number, skipSec = 0): void {
+  if (ev.kind === 'click') { playClick(g, time, ev.accent); return; }
+  const host = g.hosts.get(ev.track);
+  const s = g.strips.get(ev.track);
+  if (!host || !s) return;
+  const T = tempoOf(p);
+  if (ev.kind === 'note') {
+    host.note(ev.n, time, Math.max(0.03, T.dur(ev.t, ev.d)), ev.d, T.bpmAt(ev.t));
+  } else if (ev.kind === 'hit') {
+    host.hit(ev.h, time);
+  } else if (ev.kind === 'audio') {
+    const tr = p.tracks.find((t) => t.id === ev.track);
+    const r = tr?.regions.find((x) => x.id === ev.region);
+    const a = r?.audio;
+    if (!r || !a) return;
+    const buf = cachedBuffer(a.clipId);
+    if (!buf) return;
+    const total = T.dur(ev.t, ev.d);
+    const dur = total - skipSec;
+    if (dur <= 0.01) return;
+    const src = g.ctx.createBufferSource();
+    src.buffer = buf;
+    const env = g.ctx.createGain();
+    const fi = Math.min(a.fadeIn, total / 2), fo = Math.min(a.fadeOut, total / 2);
+    const gain = a.gain;
+    // gain envelope in region time, shifted by skipSec
+    const at = (x: number) => time + Math.max(0, x - skipSec);
+    env.gain.setValueAtTime(fi > 0 && skipSec < fi ? gain * (skipSec / fi) : gain, time);
+    if (fi > 0 && skipSec < fi) env.gain.linearRampToValueAtTime(gain, at(fi));
+    if (fo > 0) { env.gain.setValueAtTime(gain, Math.max(time, at(total - fo))); env.gain.linearRampToValueAtTime(0, at(total)); }
+    src.connect(env); env.connect(s.input);
+    const off = a.offset + skipSec;
+    if (off >= buf.duration) return;
+    src.start(time, off, Math.min(dur, buf.duration - off));
+  }
+}
+
+// ------------------------------------------------------------------------------------------------ live engine
+
+type Listener = () => void;
+
+export class StudioEngine {
+  private ctx: AudioContext | null = null;
+  private graph: StudioGraph | null = null;
+  private project: Project | null = null;
+  private events: StudioEv[] = [];
+  private timer: ReturnType<typeof setInterval> | null = null;
+  private cursor = 0;
+  private segBeat = 0;
+  private segTime = 0;
+  private segments: { beat: number; time: number }[] = [];
+  private pausedBeat = 0;
+  private scheduledBeat = 0;
+  private listeners = new Set<Listener>();
+  playing = false;
+  /** instrument samples still rendering before playback can start: [done, total], or null */
+  preparing: [number, number] | null = null;
+  private prepSignal: { cancelled: boolean } | null = null;
+  recording: { trackId: string; startBeat: number; recorder: MediaRecorder; stream: MediaStream; chunks: Blob[]; startedAt: number; downbeat: number } | null = null;
+  monitor: { src: MediaStreamAudioSourceNode; gain: GainNode; stream: MediaStream } | null = null;
+  latencyMs = 0;
+
+  onChange(fn: Listener): () => void { this.listeners.add(fn); return () => this.listeners.delete(fn); }
+  private emit() { for (const f of this.listeners) f(); }
+
+  get loaded(): Project | null { return this.project; }
+
+  get position(): number {
+    if (!this.playing || !this.ctx || !this.project) return this.pausedBeat;
+    const now = this.ctx.currentTime;
+    let seg = this.segments[0];
+    if (!seg) return this.pausedBeat;
+    if (now < seg.time) return seg.beat; // count-in
+    for (const s of this.segments) if (s.time <= now) seg = s;
+    const T = tempoOf(this.project);
+    return Math.max(0, T.beatAt(T.secAt(seg.beat) + (now - seg.time)));
+  }
+
+  /** Replace the project (after any edit). Playback continues; edits apply from the next unscheduled event. */
+  setProject(p: Project): void {
+    const prev = this.project;
+    this.project = p;
+    const retimed = !!prev && (prev.bpm !== p.bpm || prev.tempoMap !== p.tempoMap);
+    const structural = !prev || retimed || prev.metronome.on !== p.metronome.on || prev.tracks !== p.tracks || prev.loop !== p.loop || prev.timeSig !== p.timeSig || prev.meterMap !== p.meterMap;
+    if (structural) this.events = compileEvents(p, { metronome: p.metronome.on, until: Math.max(projectEnd(p), p.loop.on ? p.loop.end : 0) + 64 });
+    // render instrument samples for new or changed notes in the background (notes fall back to neighbours meanwhile)
+    if (this.playing && prev && prev.tracks !== p.tracks) void prepareProject(p);
+    if (this.graph) {
+      if (prev && prev.reverbSize !== p.reverbSize) this.graph.verb.buffer = impulse(this.graph.ctx, Math.max(0.6, p.reverbSize));
+      applyMixToGraph(this.graph, p);
+      if (this.playing && this.ctx && prev && prev.tracks !== p.tracks) {
+        // re-arm automation from now on, and continue the event list from what has not been scheduled yet
+        scheduleAutomation(this.graph, p, this.position, this.ctx.currentTime + 0.01, this.loopEnd());
+      }
+      if (this.playing && structural) {
+        if (retimed) { void this.play(prev ? this.positionIn(prev) : this.position); return; }
+        this.cursor = this.events.findIndex((e) => e.t >= this.scheduledBeat - 1e-6);
+        if (this.cursor < 0) this.cursor = this.events.length;
+      }
+    }
+    this.emit();
+  }
+
+  private loopEnd(): number {
+    const p = this.project!;
+    return p.loop.on && p.loop.end > p.loop.start ? p.loop.end : Infinity;
+  }
+
+  /** Position measured with the tempo map of `p` (the project that was playing before an edit). */
+  private positionIn(p: Project): number {
+    const cur = this.project;
+    this.project = p;
+    const b = this.position;
+    this.project = cur;
+    return b;
+  }
+
+  private beatToTime(beat: number): number {
+    if (!this.project) return this.segTime;
+    const T = tempoOf(this.project);
+    return this.segTime + (T.secAt(beat) - T.secAt(this.segBeat));
+  }
+
+  /** Render the instrument samples the project needs; progress is published through `preparing`. */
+  async prepare(p: Project): Promise<boolean> {
+    if (this.prepSignal) this.prepSignal.cancelled = true;
+    const signal = { cancelled: false };
+    this.prepSignal = signal;
+    await prepareProject(p, (done, total) => {
+      if (signal.cancelled) return;
+      const next: [number, number] | null = total && done < total ? [done, total] : null;
+      if (next?.[0] !== this.preparing?.[0] || next?.[1] !== this.preparing?.[1]) { this.preparing = next; this.emit(); }
+    }, signal);
+    if (this.prepSignal === signal) { this.prepSignal = null; if (this.preparing) { this.preparing = null; this.emit(); } }
+    return !signal.cancelled;
+  }
+
+  async preloadClips(): Promise<void> {
+    if (!this.project) return;
+    const ctx = await unlockAudio();
+    for (const t of this.project.tracks) for (const r of t.regions) if (r.audio) await loadBuffer(r.audio.clipId, ctx).catch(() => null);
+  }
+
+  /** Start playback. `countInBars` plays clicks before `fromBeat` (used when recording). */
+  async play(fromBeat?: number, countInBars = 0): Promise<void> {
+    const p = this.project;
+    if (!p) return;
+    this.ctx = await unlockAudio();
+    await this.preloadClips();
+    if (!(await this.prepare(p))) return; // a newer play() call took over
+    if (this.project !== p && this.project) return void this.play(fromBeat, countInBars);
+    if (this.playing) this.halt();
+    const start = Math.max(0, fromBeat ?? this.pausedBeat);
+    this.graph = buildGraph(this.ctx, p, this.ctx.destination, { meters: true });
+    const T = tempoOf(p);
+    const spb = 60 / T.bpmAt(start);
+    const bar = meterOf(p).barAt(start).beats;
+    const lead = countInBars * bar * spb;
+    const t0 = this.ctx.currentTime + 0.08;
+    for (let i = 0; i < countInBars * bar; i++) playClick(this.graph, t0 + i * spb, i % bar === 0);
+    this.segBeat = start;
+    this.segTime = t0 + lead;
+    this.segments = [{ beat: start, time: this.segTime }];
+    this.cursor = this.events.findIndex((e) => e.t >= start - 1e-6);
+    if (this.cursor < 0) this.cursor = this.events.length;
+    this.scheduledBeat = start;
+    scheduleAutomation(this.graph, p, start, this.segTime, this.loopEnd());
+    // audio regions already sounding at the start position
+    for (const ev of this.events) {
+      if (ev.kind === 'audio' && ev.t < start && ev.t + ev.d > start) scheduleStudioEvent(this.graph, p, ev, this.segTime, T.secAt(start) - T.secAt(ev.t));
+    }
+    this.playing = true;
+    this.tick();
+    this.timer = setInterval(() => this.tick(), 25);
+    this.emit();
+  }
+
+  private tick() {
+    if (!this.playing || !this.ctx || !this.project || !this.graph) return;
+    const p = this.project;
+    const horizon = this.ctx.currentTime + 0.25;
+    const loopEnd = this.loopEnd();
+    const end = loopEnd < Infinity ? loopEnd : projectEnd(p);
+    for (let guard = 0; guard < 4; guard++) {
+      while (this.cursor < this.events.length) {
+        const ev = this.events[this.cursor];
+        if (ev.t >= end - 1e-6) break;
+        const time = this.beatToTime(ev.t);
+        if (time > horizon) { this.scheduledBeat = ev.t; return; }
+        if (time >= this.ctx.currentTime - 0.05) scheduleStudioEvent(this.graph, p, ev, Math.max(time, this.ctx.currentTime));
+        this.cursor++;
+      }
+      const endTime = this.beatToTime(end);
+      this.scheduledBeat = end;
+      if (loopEnd < Infinity && !this.recording) {
+        if (endTime > horizon) return;
+        this.segTime = endTime;
+        this.segBeat = p.loop.start;
+        this.segments.push({ beat: this.segBeat, time: this.segTime });
+        if (this.segments.length > 8) this.segments.shift();
+        this.cursor = this.events.findIndex((e) => e.t >= p.loop.start - 1e-6);
+        if (this.cursor < 0) this.cursor = this.events.length;
+        scheduleAutomation(this.graph, p, p.loop.start, this.segTime, loopEnd);
+        continue;
+      }
+      if (!this.recording && this.ctx.currentTime > endTime + 2) this.stop();
+      return;
+    }
+  }
+
+  private halt() {
+    if (this.timer) clearInterval(this.timer);
+    this.timer = null;
+    if (this.graph && this.ctx) {
+      const g = this.graph;
+      const now = this.ctx.currentTime;
+      g.master.gain.cancelScheduledValues(now);
+      g.master.gain.setValueAtTime(g.master.gain.value, now);
+      g.master.gain.linearRampToValueAtTime(0, now + 0.04);
+      g.click.gain.setValueAtTime(0, now);
+      setTimeout(() => g.dispose(), 90);
+    }
+    this.graph = null;
+    this.playing = false;
+  }
+
+  pause(): void {
+    if (!this.playing) return;
+    this.pausedBeat = this.position;
+    this.halt();
+    this.emit();
+  }
+
+  stop(): void {
+    this.halt();
+    this.pausedBeat = this.project?.loop.on ? this.project.loop.start : 0;
+    this.emit();
+  }
+
+  seek(beat: number): void {
+    const b = Math.max(0, beat);
+    if (this.playing) void this.play(b);
+    else { this.pausedBeat = b; this.emit(); }
+  }
+
+  /** Peak level (0..1+) per track id plus 'master', for meters. */
+  levels(): Record<string, number> {
+    const out: Record<string, number> = {};
+    const g = this.graph;
+    if (!g) return out;
+    const buf = new Float32Array(1024);
+    const peak = (a: AnalyserNode) => {
+      const n = Math.min(buf.length, a.fftSize);
+      const view = buf.subarray(0, n);
+      a.getFloatTimeDomainData(view);
+      let m = 0;
+      for (let i = 0; i < n; i++) m = Math.max(m, Math.abs(view[i]));
+      return m;
+    };
+    for (const [id, s] of g.strips) if (s.meter) out[id] = peak(s.meter);
+    if (g.masterMeter) out.master = peak(g.masterMeter);
+    return out;
+  }
+
+  /** Audition one note (MIDI pitch) or drum stroke (name) on a track, through that track's channel strip. */
+  async preview(track: Track, pitch: number | string, p: Project): Promise<void> {
+    const ctx = await unlockAudio();
+    const ev: StudioEv = typeof pitch === 'string'
+      ? { t: 0, kind: 'hit', track: track.id, h: { t: 0, s: pitch, v: 0.9 } }
+      : { t: 0, kind: 'note', track: track.id, n: { t: 0, d: 0.5, p: pitch, v: 0.8 }, d: 0.5 };
+    // rendered instruments need this one sample first (a few milliseconds to a quarter second)
+    const probe: Track = { ...track, regions: [{ id: 'probe', name: '', start: 0, length: 1, ...(ev.kind === 'hit' ? { hits: [ev.h] } : ev.kind === 'note' ? { notes: [ev.n] } : {}) }] };
+    await samples.ensure(trackSpecs(probe, midiToHz(p.tonicMidi)));
+    if (this.graph && this.playing && this.project && this.graph.strips.has(track.id)) {
+      // while playing, audition through the live channel strip
+      scheduleStudioEvent(this.graph, this.project, ev, ctx.currentTime + 0.01);
+      return;
+    }
+    {
+      // a small throwaway graph so previews use the track's own channel strip
+      const g = buildGraph(ctx, { ...p, tracks: [track] }, ctx.destination);
+      scheduleStudioEvent(g, { ...p, tracks: [track] }, ev, ctx.currentTime + 0.01);
+      setTimeout(() => g.dispose(), 2500);
+    }
+  }
+
+  // ---------------------------------------------------------------- recording
+
+  async startRecording(trackId: string, fromBeat: number, countIn: boolean, deviceId?: string): Promise<void> {
+    if (this.recording) return;
+    if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') throw new Error('Recording is not supported on this device.');
+    const stream = await navigator.mediaDevices.getUserMedia({
+      audio: { deviceId: deviceId ? { exact: deviceId } : undefined, echoCancellation: false, noiseSuppression: false, autoGainControl: false },
+    });
+    const recorder = new MediaRecorder(stream);
+    const chunks: Blob[] = [];
+    recorder.ondataavailable = (e) => { if (e.data.size) chunks.push(e.data); };
+    const bars = countIn ? 1 : 0;
+    await this.play(fromBeat, bars);
+    const ctx = this.ctx!;
+    const waitMs = Math.max(0, (this.segTime - ctx.currentTime) * 1000);
+    this.recording = { trackId, startBeat: fromBeat, recorder, stream, chunks, startedAt: 0, downbeat: 0 };
+    await new Promise((r) => setTimeout(r, waitMs));
+    if (!this.recording) { stream.getTracks().forEach((t) => t.stop()); return; }
+    recorder.start(250);
+    this.recording.startedAt = ctx.currentTime;
+    this.recording.downbeat = this.segTime;
+    this.emit();
+  }
+
+  /**
+   * Stop recording. Resolves with the recorded blob and where it belongs, or null if nothing was captured.
+   * `startBeat` is where clip time 0 lands (corrected for timer jitter); `offset` skips the input latency.
+   */
+  async stopRecording(): Promise<{ blob: Blob; trackId: string; startBeat: number; offset: number } | null> {
+    const rec = this.recording;
+    if (!rec) return null;
+    const done = new Promise<void>((resolve) => { rec.recorder.onstop = () => resolve(); });
+    if (rec.recorder.state !== 'inactive') rec.recorder.stop();
+    else rec.recorder.onstop?.(new Event('stop'));
+    await done;
+    rec.stream.getTracks().forEach((t) => t.stop());
+    this.recording = null;
+    this.pause();
+    if (!rec.chunks.length) return null;
+    const blob = new Blob(rec.chunks, { type: rec.recorder.mimeType || 'audio/webm' });
+    // the recorder started a little after the downbeat (timer jitter); input latency delays what it heard
+    const late = Math.max(0, rec.startedAt - rec.downbeat);
+    const T = this.project ? tempoOf(this.project) : null;
+    const startBeat = T ? T.beatAt(T.secAt(rec.startBeat) + late) : rec.startBeat;
+    return { blob, trackId: rec.trackId, startBeat, offset: Math.max(0, this.latencyMs / 1000) };
+  }
+
+  async setMonitoring(on: boolean, deviceId?: string): Promise<void> {
+    if (!on) {
+      if (this.monitor) { this.monitor.src.disconnect(); this.monitor.gain.disconnect(); this.monitor.stream.getTracks().forEach((t) => t.stop()); }
+      this.monitor = null;
+      this.emit();
+      return;
+    }
+    const ctx = await unlockAudio();
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: { deviceId: deviceId ? { exact: deviceId } : undefined, echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
+    const src = ctx.createMediaStreamSource(stream);
+    const gain = ctx.createGain(); gain.gain.value = 0.9;
+    src.connect(gain); gain.connect(ctx.destination);
+    this.monitor = { src, gain, stream };
+    this.emit();
+  }
+
+  /** Estimated output latency of this device, in ms (shown as the default offset). */
+  async deviceLatencyMs(): Promise<number> {
+    const ctx = await unlockAudio();
+    return Math.round(((ctx.baseLatency || 0) + ((ctx as AudioContext & { outputLatency?: number }).outputLatency || 0)) * 1000);
+  }
+}
+
+export const studioEngine = new StudioEngine();
+
+// ------------------------------------------------------------------------------------------------ offline render
+
+export interface RenderOpts {
+  sampleRate?: number;
+  /** render only this track (stem); master processing is bypassed */
+  onlyTrack?: string;
+  /** extra seconds after the last event for reverb/delay tails */
+  tail?: number;
+  onProgress?: (f: number) => void;
+}
+
+export async function renderProject(p: Project, opts: RenderOpts = {}): Promise<AudioBuffer> {
+  const sr = opts.sampleRate ?? 44100;
+  const T = tempoOf(p);
+  const endBeat = projectEnd(p);
+  const total = T.secAt(endBeat) + (opts.tail ?? 3);
+  await prepareProject(p);
+  const OAC: typeof OfflineAudioContext = (globalThis as unknown as { OfflineAudioContext: typeof OfflineAudioContext }).OfflineAudioContext;
+  const ctx = new OAC(2, Math.ceil(total * sr), sr);
+  for (const t of p.tracks) for (const r of t.regions) if (r.audio) await loadBuffer(r.audio.clipId, ctx).catch(() => null);
+  const stem = !!opts.onlyTrack;
+  const g = buildGraph(ctx, p, ctx.destination, { masterFx: !stem });
+  const audible = stem ? new Set([opts.onlyTrack!]) : audibleTracks(p);
+  if (stem) applyMixToGraph(g, p, { masterFx: false, ramp: 0, force: audible });
+  scheduleAutomation(g, p, 0, 0, Infinity, audible);
+  const events = compileEvents(p, { onlyTrack: opts.onlyTrack }).filter((e) => e.kind !== 'click' && audible.has((e as { track: string }).track));
+  const times = events.map((e) => T.secAt(e.t));
+  let cursor = 0;
+  const until = (sec: number) => {
+    while (cursor < events.length && times[cursor] < sec) { scheduleStudioEvent(g, p, events[cursor], times[cursor]); cursor++; }
+  };
+  const step = 4;
+  if (total > step * 2) {
+    let at = step;
+    const onSuspend = () => {
+      until(at + step + 1);
+      opts.onProgress?.(Math.min(0.99, at / total));
+      at += step;
+      if (at < total - 1) ctx.suspend(at).then(onSuspend, () => until(Infinity));
+      void ctx.resume();
+    };
+    ctx.suspend(at).then(onSuspend, () => until(Infinity));
+    until(step + 1);
+  } else until(Infinity);
+  const buf = await ctx.startRendering();
+  opts.onProgress?.(1);
+  return buf;
+}

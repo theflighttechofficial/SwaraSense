@@ -9,7 +9,7 @@ import { randomSeed } from '../generate/rng';
 import { blocksFromTemplate, type StudioBlock } from '../generate/tamil';
 import type { StyleId } from '../generate/styles';
 
-export type Tab = 'identify' | 'create' | 'compose' | 'tamil' | 'ragas' | 'live' | 'practice' | 'settings';
+export type Tab = 'identify' | 'create' | 'compose' | 'tamil' | 'studio' | 'ragas' | 'live' | 'practice' | 'settings';
 export type Theme = 'system' | 'dark' | 'light';
 
 export interface Settings {

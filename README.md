@@ -6,7 +6,7 @@
 
 **Identify the Carnatic raga of any South Indian film song, then generate, compose, and export full multi-track arrangements — 100% offline on Web, Windows, and Android.**
 
-![Version](https://img.shields.io/badge/version-1.3.0-8c1d18?style=flat-square)
+![Version](https://img.shields.io/badge/version-1.4.0-8c1d18?style=flat-square)
 ![Platforms](https://img.shields.io/badge/platforms-Web%20PWA%20%C2%B7%20Windows%20%C2%B7%20Android-0c7c7a?style=flat-square)
 ![Ragas](https://img.shields.io/badge/ragas-137%20(72%20Melakartas%20%2B%2065%20Janyas)-a87200?style=flat-square)
 ![Privacy](https://img.shields.io/badge/processing-100%25%20On--Device-2f9e44?style=flat-square)
@@ -24,7 +24,7 @@
 
 ## Overview
 
-**SwaraSense** (v1.3.0, formerly *RagaLens*) is an on-device music intelligence and composition studio built for Carnatic and South Indian film music. Every stage of audio processing—from FFT harmonic-salience pitch tracking and tonic (`Sa`) detection to raga-grammar melody generation, gamaka pitch-curve synthesis, and 16-bit WAV / pitch-bend MIDI rendering—executes locally inside the browser, Electron shell, or Android WebView. **No audio files or microphone recordings ever leave your device.**
+**SwaraSense** (v1.4.0, formerly *RagaLens*) is an on-device music intelligence and composition studio built for Carnatic and South Indian film music. Every stage of audio processing—from FFT harmonic-salience pitch tracking and tonic (`Sa`) detection to raga-grammar melody generation, gamaka pitch-curve synthesis, and 16-bit WAV / pitch-bend MIDI rendering—executes locally inside the browser, Electron shell, or Android WebView. **No audio files or microphone recordings ever leave your device.**
 
 Whether you want to reverse-engineer the raga behind a favourite Ilaiyaraaja, A. R. Rahman, or modern Tamil film track, prototype a 2020s Kuthu or Rap arrangement with syllable-checked lyrics, write classical swara notation in Tamil/Telugu/Kannada/Malayalam/Hindi, or practise pitch accuracy with a live YIN tuner and tanpura drone, SwaraSense connects discovery, theory, creation, and ear training in one unified workflow.
 
@@ -39,13 +39,14 @@ Whether you want to reverse-engineer the raga behind a favourite Ilaiyaraaja, A.
 | Screen / Tool | Shortcut | Core Capabilities |
 | :--- | :---: | :--- |
 | **Identify** | `1` | Load MP3, M4A/AAC, WAV, OGG, FLAC, or video files, record from the mic (up to 90s), or test with a synthetic **Try a demo** clip. Scrub/select the clearest vocal/flute phrase on the waveform, infer `Sa` and tempo, rank **137 ragas**, inspect the Kolam pitch-profile wheel, 12-bin histogram, melody contour, rough swara sketch, and matching film songs—then jump straight into **Create** or **Compose**. |
-| **Create** | `2` | Auto-generate complete deterministic (`Version #` seed) multi-track songs across **23 styles** (Modern, Retro film, Traditional, and Tamil 2020s). Customize tempo (`40–220 BPM`), **6 talas**, **18 percussion kits**, groove, swing, drum fills, song forms, note density, gamaka depth/style, register, raga chords, bass lines, counter-melodies, and a **7-bus mixer** with mute/solo. |
+| **Create** | `2` | Auto-generate complete deterministic (`Version #` seed) multi-track songs across **26 styles** (Tamil 2020s, Telugu, Modern, Retro film and Traditional). Customize tempo (`40–220 BPM`), **6 talas**, **18 percussion kits**, groove, swing, drum fills, song forms, note density, gamaka depth/style, register, raga chords, bass lines, counter-melodies, and a **7-bus mixer** with mute/solo. |
 | **Compose** | `3` | Write or tap melodies in Carnatic swara notation across **7 scripts** (English `S R G`, `Sa Ri Ga`, Tamil, Telugu, Kannada, Malayalam, Hindi) using raga-constrained note keys. Generate a full *Pallavi / Anupallavi / Charanam* starter with one tap, extend lines with **Continue with AI**, and audition with a full backing band. |
 | **Tamil 2020s** | `4` | A dedicated 4-step studio for modern South Indian production: pick from **9 modern Tamil vibes** (Kuthu 2.0, Gaana, Soft melody, Mass BGM, Tamil rap, Indie/lo-fi, Love-failure "soup", Folk fusion, Retro remix), generate catchy hooks, stack modular song blocks (`Hook`, `Drop`, `Rap`, `BGM break`…), and check lyric syllable fit in **Tamil script, Tanglish, or English**. |
-| **Ragas** | `5` / `/` | Browse **137 ragas** (**72 Melakartas** + **65 Janyas**) and **164 film-song examples** with plain-language mood descriptions, Western scale equivalents, playable *arohanam*/*avarohanam* & characteristic phrases, **Kolam swara wheels**, *graha bhedam* modal shifts, janya/parent links, similar ragas, Favourites, and Raga of the Day. |
-| **Live** | `6` | Sing, hum, or play into the microphone with a real-time **YIN pitch detector**, cent-deviation tuner needle, Sa-locked **tanpura drone**, live Kolam swara highlight, 10-second pitch trail, and rolling 1-second raga guessing. |
-| **Practice** | `7` | **Tala metronome** (*Mridangam*, *Tabla*, *Wood block*, *Click* with 4 *nadai* speeds and tap tempo), **Ear trainer** (*Name the swara* & *Name the raga* quizzes with streak tracking), and a **Practice timer** with daily goals and a 7-day progress chart. |
-| **Settings** | `8` | Light/Dark/System themes, animation toggle, compact sidebar, 7 swara scripts, `C D E` / `Kattai` pitch labels, `A4` reference calibration (`427–453 Hz`), WAV sample rate (`44.1 / 22.05 kHz`), MIDI pitch-bend gamakas, analysis depth, and full JSON device backup/restore. |
+| **Studio** | `5` | An offline multitrack DAW: timeline with regions, markers, loop and snap; piano roll with raga snap, swara labels, swara typing, quantize/swing/humanize, raga chords, ghost notes and a velocity lane; drum step grid; audio recording (count-in, latency offset) and import; mixer with 3-band EQ, compressor, drive, reverb/delay sends, pan and meters; volume/pan automation; mastering presets and a loudness meter; export to 16/24-bit WAV, stems (.zip), MIDI type 1 and reopenable project files. A rule-based assistant turns a sentence ("fast kuthu in mohanam with nadaswaram, 130 bpm") into a full arrangement. Details: [docs/STUDIO.md](docs/STUDIO.md). |
+| **Ragas** | `6` / `/` | Browse **137 ragas** (**72 Melakartas** + **65 Janyas**) and **164 film-song examples** with plain-language mood descriptions, Western scale equivalents, playable *arohanam*/*avarohanam* & characteristic phrases, **Kolam swara wheels**, *graha bhedam* modal shifts, janya/parent links, similar ragas, Favourites, and Raga of the Day. |
+| **Live** | `7` | Sing, hum, or play into the microphone with a real-time **YIN pitch detector**, cent-deviation tuner needle, Sa-locked **tanpura drone**, live Kolam swara highlight, 10-second pitch trail, and rolling 1-second raga guessing. |
+| **Practice** | `8` | **Tala metronome** (*Mridangam*, *Tabla*, *Wood block*, *Click* with 4 *nadai* speeds and tap tempo), **Ear trainer** (*Name the swara* & *Name the raga* quizzes with streak tracking), and a **Practice timer** with daily goals and a 7-day progress chart. |
+| **Settings** | `9` | Light/Dark/System themes, animation toggle, compact sidebar, 7 swara scripts, `C D E` / `Kattai` pitch labels, `A4` reference calibration (`427–453 Hz`), WAV sample rate (`44.1 / 22.05 kHz`), MIDI pitch-bend gamakas, analysis depth, and full JSON device backup/restore. |
 | **Song Wizard** | `N` | A 4-step guided flow (*Feeling → Raga → Sound → Length/Speed/Voice Range*) that arranges a complete song on first launch with zero theory background required. |
 
 ---
@@ -310,7 +311,7 @@ Or open `android/` directly in **Android Studio** after `npm run android:sync`.
 
 ### Automated CI/CD (`.github/workflows/build.yml`)
 
-Every push or pull request triggers automated **Test + Web Build**, **Android APK** (`SwaraSense-android-apk` artifact), and **Windows Installer + Portable** (`SwaraSense-windows` artifact) jobs. Pushing a version tag such as `v1.3.0` automatically publishes a GitHub Release attaching the `.apk` and `.exe` binaries.
+Every push or pull request triggers automated **Test + Web Build**, **Android APK** (`SwaraSense-android-apk` artifact), and **Windows Installer + Portable** (`SwaraSense-windows` artifact) jobs. Pushing a version tag such as `v1.4.0` automatically publishes a GitHub Release attaching the `.apk` and `.exe` binaries.
 
 ---
 
@@ -319,11 +320,13 @@ Every push or pull request triggers automated **Test + Web Build**, **Android AP
 | Key | Action | Key | Action |
 | :---: | :--- | :---: | :--- |
 | `Space` | Play / Pause active track | `/` | Focus Raga Library search |
-| `1` – `8` | Switch screens (*Identify → Settings*) | `N` | Open **Make a song** wizard |
+| `1` – `9` | Switch screens (*Identify → Settings*) | `N` | Open **Make a song** wizard |
 | `R` | Open a random popular raga | `T` | Toggle Light / Dark theme |
 | `H` | Open **Help & music words** glossary | `M` | Mute / Unmute master audio |
 | `?` | Show keyboard shortcuts modal | `Esc` | Close active dialog |
 | `F11` | Toggle full screen *(Windows app)* | `Ctrl` `+`/`-`/`0` | Zoom in / out / reset *(Windows app)* |
+
+**In the Studio** the letter shortcuts above are replaced by DAW keys: `Space` play/pause · `Enter` go to start · `R` record · `C` metronome · `L` loop · `S` split region at playhead · `Ctrl+D` duplicate region · `Del` delete region or notes · `Ctrl+Z` / `Ctrl+Y` undo / redo · `Ctrl+S` save project · `+` / `-` zoom · arrow keys move or transpose selected notes (`Shift` = octave).
 
 ---
 
@@ -337,16 +340,19 @@ SwaraSense/
 │   ├── analysis/     Cooley-Tukey FFT (fft.ts), harmonic-summation salience & feature extraction (features.ts),
 │   │                 joint (raga × Sa) scoring (match.ts), live YIN detector (yin.ts), Web Worker bridge
 │   ├── generate/     Aro/avaro grammar walker (grammar.ts), melody/alapana/kalpanaswaram/tihai (melody.ts),
-│   │                 120 Hz gamakas (gamaka.ts), raga chords (harmony.ts), 23 styles (styles.ts),
+│   │                 120 Hz gamakas (gamaka.ts), raga chords (harmony.ts), 26 styles (styles.ts),
 │   │                 Tamil 2020s blocks (tamil.ts), 6 talas & 18 kits (rhythm.ts), multi-script parser (notation.ts)
 │   ├── engine/       21 synthesised instruments (voices.ts), Sa-tuned percussion (drums.ts), tanpura (tanpura.ts),
 │   │                 7-bus Web Audio mixer & reverb (graph.ts), player, offline renderer, 16-bit WAV & Format-1 MIDI
+│   ├── studio/       Multitrack DAW: project model & migration, event compiler, channel-strip engine & offline
+│   │                 renderer, IndexedDB audio clips, WAV 16/24 + loudness + MIDI import/export, rule-based
+│   │                 assistant, note-editing ops, undo store, and the Studio UI (ui/)
 │   ├── state/        Zustand store with localStorage persistence & RagaLens backward migration (store.ts)
 │   ├── platform/     Web download, Electron IPC save, Capacitor Filesystem/Share, ZIP utility (platform.ts, zip.ts)
 │   └── ui/           8 React 19 views, SongWizard, Kolam SVG wheel, charts, Transport bar, Help & Shortcuts
 ├── electron/         Windows Electron main process (app:// scheme, window state, IPC) & preload bridge
 ├── android/          Capacitor 9 native Android project (com.theflighttech.swarasense)
-├── tests/            Vitest suite (analysis accuracy, generator grammar, Tamil studio, YIN pitch, ZIP)
+├── tests/            Vitest suite (analysis accuracy, generator grammar, Tamil studio, DAW studio, YIN pitch, ZIP)
 ├── public/           App icons (SVG/PNG), PWA webmanifest, offline service worker (sw.js)
 ├── docs/images/      Screenshots and vector architecture / DSP pipeline diagrams
 └── .github/workflows CI/CD pipeline for Web, Windows .exe, Android .apk, and tagged GitHub Releases

@@ -1,0 +1,267 @@
+// SwaraSense Studio: a multitrack, offline DAW view (timeline + editor / mixer / generator / export dock).
+import { useEffect, useRef, useState } from 'react';
+import { Play, Pause, Square, SkipBack, Circle, Repeat, Undo2, Redo2, Timer, FilePlus2, FolderOpen, Save, Mic, Headphones, ZoomIn, ZoomOut, Gauge } from 'lucide-react';
+import { useStore } from '../../state/store';
+import { saveBlob } from '../../platform/platform';
+import { noteName } from '../../theory/swaras';
+import { getRaga } from '../../theory/ragas';
+import { studioEngine } from '../engine';
+import { beatsFor, beatsToSeconds, blankProject, formatBarsBeats, migrateProject, newTrack, projectFile, uid, type Project } from '../model';
+import { projectEnd } from '../compile';
+import { putClip, loadBuffer, peaksOf } from '../clips';
+import { unlockAudio } from '../../engine/context';
+import { useStudio, updateTrack, findRegion, splitRegionAt, duplicateRegion, type Snap, type Panel } from '../store';
+import { wireEngine, useEngineState, usePosition } from './hooks';
+import { Timeline } from './Timeline';
+import { TempoMapPanel } from './TempoMap';
+import { tempoOf } from '../tempo';
+import { RegionEditor } from './PianoRoll';
+import { Mixer } from './Mixer';
+import { GeneratePanel } from './GeneratePanel';
+import { ExportPanel } from './ExportPanel';
+import './studio.css';
+
+const SNAPS: Snap[] = ['off', 'bar', 'beat', '1/2', '1/4', '1/8', '1/16', '1/3', '1/6'];
+const PANELS: { id: Panel; label: string }[] = [
+  { id: 'editor', label: 'Editor' }, { id: 'mixer', label: 'Mixer' }, { id: 'generate', label: 'Generate' }, { id: 'master', label: 'Master & export' },
+];
+
+function fileSafe(s: string) { return s.replace(/[^\w\- ]+/g, '').trim().replace(/\s+/g, '-') || 'project'; }
+
+export function StudioView() {
+  wireEngine();
+  const project = useStudio((s) => s.project);
+  const { past, future, lastLabel, snap, zoom, panel, setView, edit, undo, redo, dirty } = useStudio();
+  const toast = useStore((s) => s.toast);
+  const { playing, recording, monitoring, preparing } = useEngineState();
+  const [tempoOpen, setTempoOpen] = useState(false);
+  const pos = usePosition();
+  const openRef = useRef<HTMLInputElement>(null);
+  const [recErr, setRecErr] = useState('');
+  const rootRef = useRef<HTMLDivElement>(null);
+  const [split, setSplit] = useState(() => Number(localStorage.getItem('swarasense-studio-split')) || 0.42);
+  const setSplitSaved = (f: number) => {
+    const v = Math.max(0.18, Math.min(0.8, f));
+    setSplit(v);
+    try { localStorage.setItem('swarasense-studio-split', String(v)); } catch { /* private mode */ }
+  };
+  const startSplit = (e: React.PointerEvent<HTMLDivElement>) => {
+    const root = rootRef.current;
+    if (!root) return;
+    e.currentTarget.setPointerCapture(e.pointerId);
+    const tl = root.querySelector('.st-tl-wrap') as HTMLElement;
+    const top = tl.getBoundingClientRect().top;
+    const avail = root.getBoundingClientRect().bottom - top;
+    const move = (ev: PointerEvent) => setSplitSaved((ev.clientY - top) / avail);
+    const up = () => { window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up);
+  };
+
+  const secs = beatsToSeconds(project, pos);
+  const raga = getRaga(project.ragaId);
+
+  const play = () => { if (playing) studioEngine.pause(); else void studioEngine.play(); };
+
+  const armedTrack = () => {
+    const p = useStudio.getState().project;
+    let tr = p.tracks.find((t) => t.kind === 'audio' && t.armed) ?? p.tracks.find((t) => t.kind === 'audio');
+    if (!tr) {
+      tr = { ...newTrack('audio', `Audio ${p.tracks.filter((t) => t.kind === 'audio').length + 1}`, p.tracks.length), armed: true };
+      const add = tr;
+      edit('Add audio track', (q) => ({ ...q, tracks: [...q.tracks, add] }));
+    }
+    return tr.id;
+  };
+
+  const record = async () => {
+    setRecErr('');
+    if (recording) {
+      const res = await studioEngine.stopRecording();
+      if (!res) { toast('Nothing was recorded', 'info'); return; }
+      try {
+        const id = uid('clip');
+        await putClip(id, res.blob);
+        const ctx = await unlockAudio();
+        const buf = await loadBuffer(id, ctx);
+        if (!buf) throw new Error('Could not decode the recording.');
+        const p = useStudio.getState().project;
+        const usable = Math.max(0.05, buf.duration - res.offset);
+        const region = {
+          id: uid('rgn'), name: 'Recording', start: res.startBeat, length: beatsFor(p, res.startBeat, usable),
+          audio: { clipId: id, offset: res.offset, duration: buf.duration, gain: 1, fadeIn: 0.005, fadeOut: 0.01, peaks: peaksOf(buf, 800) },
+        };
+        edit('Record audio', (q) => updateTrack(q, res.trackId, (t) => ({ ...t, regions: [...t.regions, region] })));
+        useStudio.getState().select(res.trackId, region.id);
+        toast(`Recorded ${usable.toFixed(1)} s`, 'ok');
+      } catch (e) { toast((e as Error).message, 'error'); }
+      return;
+    }
+    try {
+      const id = armedTrack();
+      const p = useStudio.getState().project;
+      await studioEngine.startRecording(id, studioEngine.position, p.metronome.countIn);
+    } catch (e) {
+      const msg = (e as Error).name === 'NotAllowedError' ? 'Microphone permission was refused.' : (e as Error).message;
+      setRecErr(msg); toast(msg, 'error');
+    }
+  };
+
+  const toggleMonitor = async () => {
+    try { await studioEngine.setMonitoring(!monitoring); } catch (e) { toast((e as Error).message, 'error'); }
+  };
+
+  const save = async () => {
+    const p = useStudio.getState().project;
+    const msg = await saveBlob(new Blob([projectFile(p)], { type: 'application/json' }), `${fileSafe(p.name)}.swarastudio.json`);
+    useStudio.getState().markSaved();
+    toast(msg, 'ok');
+  };
+
+  const open = async (f: File) => {
+    try {
+      const raw = JSON.parse(await f.text()) as { clips?: Record<string, { type: string; data: string }> };
+      const p = migrateProject(raw);
+      // projects saved with "Save project + audio" carry their clips
+      for (const [id, c] of Object.entries(raw.clips ?? {})) {
+        const bin = atob(c.data);
+        const bytes = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+        await putClip(id, new Blob([bytes], { type: c.type }));
+      }
+      studioEngine.stop();
+      useStudio.getState().load(p, 'Open project');
+      const missing: string[] = [];
+      const ctx = await unlockAudio();
+      for (const t of p.tracks) for (const r of t.regions) if (r.audio && !(await loadBuffer(r.audio.clipId, ctx).catch(() => null))) missing.push(r.name || t.name);
+      toast(missing.length ? `Opened. ${missing.length} audio clip(s) are not on this device.` : `Opened “${p.name}”`, missing.length ? 'info' : 'ok');
+    } catch (e) { toast((e as Error).message, 'error'); }
+  };
+
+  const newProject = () => {
+    if (dirty && !confirm('Start a new project? Unsaved changes stay in Undo history only.')) return;
+    studioEngine.stop();
+    useStudio.getState().load(blankProject(), 'New project');
+  };
+
+  // keyboard shortcuts (Studio tab only)
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const el = e.target as HTMLElement | null;
+      if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable)) return;
+      const s = useStudio.getState();
+      const mod = e.ctrlKey || e.metaKey;
+      const k = e.key.toLowerCase();
+      if (e.code === 'Space') { e.preventDefault(); play(); }
+      else if (mod && k === 'z' && !e.shiftKey) { e.preventDefault(); s.undo(); }
+      else if (mod && (k === 'y' || (k === 'z' && e.shiftKey))) { e.preventDefault(); s.redo(); }
+      else if (mod && k === 's') { e.preventDefault(); void save(); }
+      else if (mod && k === 'd') {
+        e.preventDefault();
+        const f = findRegion(s.project, s.selRegion);
+        if (f) { const d = duplicateRegion(f.region, f.region.start + f.region.length); s.edit('Duplicate region', (p) => updateTrack(p, f.track.id, (t) => ({ ...t, regions: [...t.regions, d] }))); s.select(f.track.id, d.id); }
+      } else if (mod) return;
+      else if (e.key === 'Enter' || e.key === 'Home') { e.preventDefault(); studioEngine.seek(s.project.loop.on ? s.project.loop.start : 0); }
+      else if (k === 'r') void record();
+      else if (k === 'c') s.edit('Metronome', (p) => ({ ...p, metronome: { ...p.metronome, on: !p.metronome.on } }));
+      else if (k === 'l') s.edit('Loop', (p) => ({ ...p, loop: { ...p.loop, on: !p.loop.on } }));
+      else if (k === 's' && !s.selNotes.length) {
+        const f = findRegion(s.project, s.selRegion);
+        const at = studioEngine.position;
+        if (f) {
+          const parts = splitRegionAt(s.project, f.region, at);
+          if (parts) s.edit('Split region', (p) => updateTrack(p, f.track.id, (t) => ({ ...t, regions: t.regions.flatMap((r) => (r.id === f.region.id ? parts : [r])) })));
+        }
+      } else if ((e.key === 'Delete' || e.key === 'Backspace') && s.selRegion && !s.selNotes.length && s.panel !== 'editor') {
+        const f = findRegion(s.project, s.selRegion);
+        if (f) { s.edit('Delete region', (p) => updateTrack(p, f.track.id, (t) => ({ ...t, regions: t.regions.filter((r) => r.id !== f.region.id) }))); s.select(f.track.id, null); }
+      } else if (k === '=' || k === '+') s.setView({ zoom: Math.min(160, s.zoom * 1.25) });
+      else if (k === '-') s.setView({ zoom: Math.max(4, s.zoom / 1.25) });
+      else return;
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  });
+
+  const set = (label: string, fn: (p: Project) => Project, merge?: string) => edit(label, fn, merge);
+  const end = projectEnd(project);
+
+  return (
+    <div className="studio" ref={rootRef}>
+      <div className="st-toolbar">
+        <div className="st-group">
+          <button className="st-btn" title="New project" onClick={newProject}><FilePlus2 size={17} /></button>
+          <button className="st-btn" title="Open project (.swarastudio.json)" onClick={() => openRef.current?.click()}><FolderOpen size={17} /></button>
+          <button className="st-btn" title="Save project (Ctrl+S)" onClick={() => void save()}><Save size={17} />{dirty && <i className="st-dot" />}</button>
+          <input ref={openRef} type="file" accept=".json,application/json" hidden onChange={(e) => { const f = e.target.files?.[0]; if (f) void open(f); e.target.value = ''; }} />
+        </div>
+        <div className="st-group">
+          <button className="st-btn" title={past.length ? `Undo ${lastLabel} (Ctrl+Z)` : 'Nothing to undo'} disabled={!past.length} onClick={undo}><Undo2 size={17} /></button>
+          <button className="st-btn" title="Redo (Ctrl+Y)" disabled={!future.length} onClick={redo}><Redo2 size={17} /></button>
+        </div>
+        <div className="st-group st-transport">
+          <button className="st-btn" title="Go to start (Enter)" onClick={() => studioEngine.seek(project.loop.on ? project.loop.start : 0)}><SkipBack size={17} /></button>
+          <button className="st-btn" title="Stop" onClick={() => { if (recording) void record(); else studioEngine.stop(); }}><Square size={16} /></button>
+          <button className={`st-btn st-play ${playing ? 'on' : ''}`} title="Play / pause (Space)" onClick={play}>{playing ? <Pause size={19} /> : <Play size={19} />}</button>
+          <button className={`st-btn st-rec ${recording ? 'on' : ''}`} title={recording ? 'Stop recording (R)' : 'Record audio on the armed track (R)'} onClick={() => void record()}><Circle size={16} fill="currentColor" /></button>
+          <button className={`st-btn ${project.loop.on ? 'on' : ''}`} aria-pressed={project.loop.on} title="Loop (L) — drag on the ruler's top strip to set the range" onClick={() => set('Loop', (p) => ({ ...p, loop: { ...p.loop, on: !p.loop.on } }))}><Repeat size={17} /></button>
+          <button className={`st-btn ${project.metronome.on ? 'on' : ''}`} aria-pressed={project.metronome.on} title="Metronome click (C)" onClick={() => set('Metronome', (p) => ({ ...p, metronome: { ...p.metronome, on: !p.metronome.on } }))}><Timer size={17} /></button>
+          <button className={`st-btn ${monitoring ? 'on' : ''}`} aria-pressed={monitoring} title="Hear the microphone through the speakers (use headphones)" onClick={() => void toggleMonitor()}><Headphones size={17} /></button>
+        </div>
+        <div className="st-lcd" title="Position: bar.beat.sixteenth and minutes:seconds">
+          <b>{formatBarsBeats(project, pos)}</b>
+          <span>{Math.floor(secs / 60)}:{(secs % 60).toFixed(1).padStart(4, '0')}</span>
+          {project.tempoMap?.length ? <span title="Tempo at the playhead">{tempoOf(project).bpmAt(pos).toFixed(1)} BPM</span> : null}
+          {recording && <em className="st-recflag"><Mic size={12} /> REC</em>}
+          {preparing && <em className="st-prepflag" title="Rendering instrument samples before playback">Preparing sounds {preparing[0]}/{preparing[1]}</em>}
+        </div>
+        <div className="st-group st-fields">
+          <label className="st-field" title={project.tempoMap?.length ? 'Starting tempo (beats per minute); later changes are in the tempo map' : 'Tempo (beats per minute)'}>BPM
+            <input type="number" min={40} max={240} value={project.bpm} onChange={(e) => { const v = Number(e.target.value); if (v >= 40 && v <= 240) set('Tempo', (p) => ({ ...p, bpm: v }), 'bpm'); }} />
+          </label>
+          <span className="st-popwrap">
+            <button className={`st-btn ${project.tempoMap?.length || project.meterMap?.length ? 'on' : ''}`} aria-expanded={tempoOpen} title="Tempo map: tempo changes, ramps and time-signature changes" onClick={() => setTempoOpen(!tempoOpen)}><Gauge size={17} /></button>
+            {tempoOpen && <TempoMapPanel project={project} position={pos} onClose={() => setTempoOpen(false)} />}
+          </span>
+          <label className="st-field" title="Time signature">Meter
+            <select value={`${project.timeSig.num}/${project.timeSig.den}`} onChange={(e) => { const [n, d] = e.target.value.split('/').map(Number); set('Time signature', (p) => ({ ...p, timeSig: { num: n, den: d } })); }}>
+              {['2/4', '3/4', '4/4', '5/4', '6/8', '7/8', '7/4', '12/8'].map((x) => <option key={x}>{x}</option>)}
+            </select>
+          </label>
+          <label className="st-field" title="Sa (tonic) — sets swara labels, raga snapping and generated parts">Sa
+            <select value={project.tonicMidi} onChange={(e) => set('Tonic', (p) => ({ ...p, tonicMidi: Number(e.target.value) }))}>
+              {Array.from({ length: 12 }, (_, i) => 55 + i).map((m) => <option key={m} value={m}>{noteName(m % 12)}</option>)}
+            </select>
+          </label>
+          <span className="st-raga" title="Raga used for swara labels and snapping (change it in Generate)">{raga.name}</span>
+        </div>
+        <div className="st-group st-right">
+          <label className="st-field" title="Grid / snap">Snap
+            <select value={snap} onChange={(e) => setView({ snap: e.target.value as Snap })}>{SNAPS.map((s) => <option key={s} value={s}>{s}</option>)}</select>
+          </label>
+          <button className="st-btn" title="Zoom out (-)" onClick={() => setView({ zoom: Math.max(4, zoom / 1.25) })}><ZoomOut size={17} /></button>
+          <button className="st-btn" title="Zoom in (+)" onClick={() => setView({ zoom: Math.min(160, zoom * 1.25) })}><ZoomIn size={17} /></button>
+        </div>
+      </div>
+      {recErr && <div className="st-banner">{recErr}</div>}
+      <div className="st-name">
+        <input value={project.name} size={Math.max(12, Math.min(60, project.name.length + 2))} aria-label="Project name" onChange={(e) => set('Rename project', (p) => ({ ...p, name: e.target.value }), 'name')} />
+        <span className="muted">{project.tracks.length} tracks · {Math.round(beatsToSeconds(project, end))} s · {lastLabel ? `last edit: ${lastLabel}` : 'no edits yet'}</span>
+      </div>
+      <div className="st-tl-wrap" style={{ flexBasis: `${split * 100}%` }}><Timeline /></div>
+      <div className="st-splitter" role="separator" aria-orientation="horizontal" aria-label="Resize timeline and editor" tabIndex={0} title="Drag to resize the timeline and the editor"
+        onPointerDown={startSplit} onKeyDown={(e) => { if (e.key === 'ArrowUp') setSplitSaved(split - 0.05); if (e.key === 'ArrowDown') setSplitSaved(split + 0.05); }} />
+      <div className="st-dock">
+        <div className="st-tabs" role="tablist">
+          {PANELS.map((p) => <button key={p.id} role="tab" aria-selected={panel === p.id} onClick={() => setView({ panel: p.id })}>{p.label}</button>)}
+        </div>
+        <div className={`st-dock-body ${panel === 'editor' ? 'fill' : ''}`}>
+          {panel === 'editor' && <RegionEditor />}
+          {panel === 'mixer' && <Mixer />}
+          {panel === 'generate' && <GeneratePanel />}
+          {panel === 'master' && <ExportPanel />}
+        </div>
+      </div>
+    </div>
+  );
+}

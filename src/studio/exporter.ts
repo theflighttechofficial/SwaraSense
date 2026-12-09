@@ -1,0 +1,410 @@
+// Studio export: WAV (16/24-bit PCM), loudness analysis, stems, Standard MIDI File (type 1) and MIDI import.
+import { DRUM_MAP, PPQ, trackChunk, vlq, type MEv } from '../engine/midi';
+import { getInstrument } from '../engine/voices';
+import { gamakaCurve, CURVE_RATE } from '../generate/gamaka';
+import type { NoteEv } from '../generate/types';
+import { audibleTracks } from './compile';
+import { resolvePatch, soundingPitch } from './instruments/host';
+import { getKit, padFor, padForNote } from './instruments/kits';
+import { newTrack, uid, type Patch, type Project, type Region, type StudioHit, type StudioNote, type Track } from './model';
+import { MeterMap, meterOf, tempoOf, type MeterPoint, type TempoPoint } from './tempo';
+
+// ------------------------------------------------------------------------------------------------ WAV
+
+export interface WavOpts {
+  bits?: 16 | 24;
+  /** scale so the sample peak hits this dBFS (null = no normalisation) */
+  normalizeTo?: number | null;
+}
+
+/** Encode channel data as PCM WAV (TPDF dither when reducing to 16-bit). */
+export function encodeWavPcm(channels: Float32Array[], sampleRate: number, opts: WavOpts = {}): Blob {
+  const bits = opts.bits ?? 24;
+  const ch = Math.max(1, Math.min(2, channels.length));
+  const len = channels[0]?.length ?? 0;
+  let gain = 1;
+  if (opts.normalizeTo != null) {
+    let peak = 0;
+    for (let c = 0; c < ch; c++) { const d = channels[c]; for (let i = 0; i < len; i++) { const a = Math.abs(d[i]); if (a > peak) peak = a; } }
+    if (peak > 0) gain = Math.pow(10, opts.normalizeTo / 20) / peak;
+  }
+  const bps = bits / 8;
+  const dataBytes = len * ch * bps;
+  const ab = new ArrayBuffer(44 + dataBytes);
+  const v = new DataView(ab);
+  const str = (o: number, s: string) => { for (let i = 0; i < s.length; i++) v.setUint8(o + i, s.charCodeAt(i)); };
+  str(0, 'RIFF'); v.setUint32(4, 36 + dataBytes, true); str(8, 'WAVE');
+  str(12, 'fmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, ch, true);
+  v.setUint32(24, sampleRate, true); v.setUint32(28, sampleRate * ch * bps, true); v.setUint16(32, ch * bps, true); v.setUint16(34, bits, true);
+  str(36, 'data'); v.setUint32(40, dataBytes, true);
+  let o = 44;
+  const max = bits === 24 ? 8388607 : 32767;
+  const lsb = 1 / max;
+  for (let i = 0; i < len; i++) {
+    for (let c = 0; c < ch; c++) {
+      let s = channels[c][i] * gain;
+      if (bits === 16) s += (Math.random() - Math.random()) * lsb;
+      s = Math.max(-1, Math.min(1, s));
+      const q = Math.round(s * max);
+      if (bits === 24) { v.setUint8(o, q & 255); v.setUint8(o + 1, (q >> 8) & 255); v.setUint8(o + 2, (q >> 16) & 255); }
+      else v.setInt16(o, q, true);
+      o += bps;
+    }
+  }
+  return new Blob([ab], { type: 'audio/wav' });
+}
+
+export function bufferChannels(buf: AudioBuffer): Float32Array[] {
+  const out: Float32Array[] = [];
+  for (let c = 0; c < Math.min(2, buf.numberOfChannels); c++) out.push(buf.getChannelData(c));
+  return out;
+}
+
+// ------------------------------------------------------------------------------------------------ loudness
+
+/** Biquad (RBJ / ITU-R BS.1770 K-weighting coefficients, recomputed for the sample rate). */
+function biquad(x: Float32Array, b0: number, b1: number, b2: number, a1: number, a2: number): Float32Array {
+  const y = new Float32Array(x.length);
+  let x1 = 0, x2 = 0, y1 = 0, y2 = 0;
+  for (let i = 0; i < x.length; i++) {
+    const xi = x[i];
+    const yi = b0 * xi + b1 * x1 + b2 * x2 - a1 * y1 - a2 * y2;
+    x2 = x1; x1 = xi; y2 = y1; y1 = yi; y[i] = yi;
+  }
+  return y;
+}
+
+function kWeight(x: Float32Array, sr: number): Float32Array {
+  // stage 1: high shelf (+4 dB above ~1.5 kHz)
+  {
+    const f0 = 1681.974450955533, G = 3.999843853973347, Q = 0.7071752369554196;
+    const K = Math.tan((Math.PI * f0) / sr), Vh = Math.pow(10, G / 20), Vb = Math.pow(Vh, 0.4996667741545416);
+    const a0 = 1 + K / Q + K * K;
+    x = biquad(x, (Vh + (Vb * K) / Q + K * K) / a0, (2 * (K * K - Vh)) / a0, (Vh - (Vb * K) / Q + K * K) / a0, (2 * (K * K - 1)) / a0, (1 - K / Q + K * K) / a0);
+  }
+  // stage 2: high pass (~38 Hz)
+  {
+    const f0 = 38.13547087602444, Q = 0.5003270373238773;
+    const K = Math.tan((Math.PI * f0) / sr);
+    const a0 = 1 + K / Q + K * K;
+    x = biquad(x, 1, -2, 1, (2 * (K * K - 1)) / a0, (1 - K / Q + K * K) / a0);
+  }
+  return x;
+}
+
+export interface Loudness {
+  /** integrated loudness, LUFS (BS.1770-4 gating) */
+  lufs: number;
+  /** sample peak, dBFS */
+  peak: number;
+  /** estimated true peak (4x linear-interpolated oversampling), dBTP */
+  truePeak: number;
+  /** loudness range proxy: difference between loud and quiet short-term blocks, LU */
+  range: number;
+}
+
+export function measureLoudness(channels: Float32Array[], sr: number): Loudness {
+  const ch = channels.length;
+  const weighted = channels.map((c) => kWeight(c, sr));
+  const block = Math.round(0.4 * sr), hop = Math.round(0.1 * sr);
+  const len = channels[0]?.length ?? 0;
+  const zs: number[] = [];
+  for (let s = 0; s + block <= len; s += hop) {
+    let z = 0;
+    for (let c = 0; c < ch; c++) { const w = weighted[c]; let acc = 0; for (let i = s; i < s + block; i++) acc += w[i] * w[i]; z += acc / block; }
+    zs.push(z);
+  }
+  const L = (z: number) => -0.691 + 10 * Math.log10(Math.max(z, 1e-12));
+  const abs = zs.filter((z) => L(z) > -70);
+  let lufs = -70;
+  if (abs.length) {
+    const rel = L(abs.reduce((a, b) => a + b, 0) / abs.length) - 10;
+    const gated = abs.filter((z) => L(z) > rel);
+    if (gated.length) lufs = L(gated.reduce((a, b) => a + b, 0) / gated.length);
+  }
+  const sorted = abs.map(L).sort((a, b) => a - b);
+  const q = (f: number) => sorted[Math.min(sorted.length - 1, Math.floor(f * sorted.length))] ?? -70;
+  let peak = 0, tp = 0;
+  for (const c of channels) {
+    for (let i = 0; i < c.length; i++) {
+      const a = Math.abs(c[i]);
+      if (a > peak) peak = a;
+      if (i > 0) {
+        // 4x oversampling with cubic (Catmull-Rom) interpolation between samples
+        const p0 = c[i - 2] ?? c[i - 1], p1 = c[i - 1], p2 = c[i], p3 = c[i + 1] ?? c[i];
+        for (const f of [0.25, 0.5, 0.75]) {
+          const y = 0.5 * (2 * p1 + (-p0 + p2) * f + (2 * p0 - 5 * p1 + 4 * p2 - p3) * f * f + (-p0 + 3 * p1 - 3 * p2 + p3) * f * f * f);
+          const ay = Math.abs(y);
+          if (ay > tp) tp = ay;
+        }
+      }
+    }
+  }
+  tp = Math.max(tp, peak);
+  const db = (x: number) => (x > 0 ? 20 * Math.log10(x) : -120);
+  return { lufs, peak: db(peak), truePeak: db(tp), range: sorted.length ? q(0.95) - q(0.1) : 0 };
+}
+
+/** Gain (linear) that brings `measured` to `targetLufs` without the true peak passing `ceilingDb`. */
+export function loudnessGain(measured: Loudness, targetLufs: number, ceilingDb = -1): number {
+  if (measured.lufs <= -69) return 1;
+  const want = targetLufs - measured.lufs;
+  const room = ceilingDb - measured.truePeak;
+  return Math.pow(10, Math.min(want, room) / 20);
+}
+
+export function applyGain(channels: Float32Array[], g: number): Float32Array[] {
+  if (g === 1) return channels;
+  return channels.map((c) => { const o = new Float32Array(c.length); for (let i = 0; i < c.length; i++) o[i] = c[i] * g; return o; });
+}
+
+// ------------------------------------------------------------------------------------------------ MIDI export
+
+const tick = (beats: number) => Math.round(beats * PPQ);
+const vel7 = (v: number) => Math.max(1, Math.min(127, Math.round(v * 127)));
+
+const tempoEv = (at: number, bpm: number): MEv => {
+  const us = Math.round(60000000 / bpm);
+  return { tick: at, data: [0xff, 0x51, 0x03, (us >> 16) & 255, (us >> 8) & 255, us & 255], order: 0 };
+};
+const meterEv = (at: number, num: number, den: number): MEv => ({ tick: at, data: [0xff, 0x58, 0x04, num, Math.round(Math.log2(den)), 24, 8], order: 1 });
+
+/** General MIDI program for a 2.0 patch (MIDI has no way to carry the patch itself). */
+function gmProgram(patch: Patch): number {
+  const P = patch.params;
+  if (typeof P.gm === 'number') return P.gm & 127;
+  const model = String(P.model ?? P.body ?? '');
+  const by: Record<string, Record<string, number>> = {
+    pluck: { nylon: 24, steel: 25, jazz: 26, electric: 27, bass: 33, upright: 32, veena: 104, sitar: 104, sarod: 104, harp: 46, santoor: 15, harpsichord: 6, clav: 7, banjo: 105, koto: 107, synth: 84 },
+    mallet: { marimba: 12, xylophone: 13, vibes: 11, glock: 9, celesta: 8, kalimba: 108, musicbox: 10, steelpan: 114, tubular: 14, bell: 14, bowl: 112, crotales: 9, jaltarang: 9 },
+    bowed: { violin: 40, viola: 41, cello: 42, bass: 43, section: 48, carnatic: 40, sarangi: 110 },
+    wind: { flute: 73, bansuri: 73, piccolo: 72, clarinet: 71, oboe: 68, bassoon: 70, sax: 65, trumpet: 56, trombone: 57, horn: 60, tuba: 58, nadaswaram: 111, shehnai: 111, harmonium: 20, shruti: 20, whistle: 78, choir: 52, vocal: 53 },
+    epiano: { rhodes: 4, wurli: 4, fm: 5, dyno: 4 },
+  };
+  const base: Record<string, number> = { piano: 0, epiano: 4, pluck: 25, mallet: 12, synth: 81, organ: 16, bowed: 48, wind: 73 };
+  return by[patch.engine]?.[model] ?? base[patch.engine] ?? 0;
+}
+
+/** Standard MIDI File type 1: conductor track (tempo map, meter map, markers) + one track per Studio track. */
+export function projectToMidi(p: Project, opts: { pitchBend?: boolean; includeMuted?: boolean } = {}): Blob {
+  const T = tempoOf(p);
+  const conductor: MEv[] = [];
+  // tempo changes; MIDI has no ramps, so a ramp is written as a tempo step every sixteenth note
+  const pts = T.points;
+  pts.forEach((pt, i) => {
+    const next = pts[i + 1];
+    if (next?.ramp) {
+      for (let b = pt.beat; b < next.beat - 1e-9; b += 0.25) conductor.push(tempoEv(tick(b), T.bpmAt(b + 0.125)));
+    } else conductor.push(tempoEv(tick(pt.beat), pt.bpm));
+  });
+  const M = meterOf(p);
+  conductor.push(meterEv(0, p.timeSig.num, p.timeSig.den));
+  for (const c of p.meterMap ?? []) conductor.push(meterEv(tick(M.barStart(c.bar)), c.num, c.den));
+  for (const m of p.markers) {
+    const b = Array.from(new TextEncoder().encode(m.name));
+    conductor.push({ tick: tick(m.t), data: [0xff, 0x06, ...vlq(b.length), ...b], order: 2 });
+  }
+  const chunks: number[][] = [trackChunk(conductor, p.name)];
+  const audible = audibleTracks(p);
+  let nextCh = 0;
+  for (const tr of p.tracks) {
+    if (tr.kind === 'audio') continue;
+    if (!opts.includeMuted && !audible.has(tr.id)) continue;
+    const ev: MEv[] = [];
+    const patch = resolvePatch(tr);
+    if (patch.engine === 'drumkit') {
+      // 2.0 kits: every pad carries its own note (General MIDI where one exists)
+      const kit = getKit(String(patch.params.kit ?? 'studio'));
+      const put = (beat: number, k: number, v: number) => { const on = tick(beat); ev.push({ tick: on, data: [0x99, k, vel7(v)], order: 3 }, { tick: on + PPQ / 8, data: [0x89, k, 0], order: 2 }); };
+      for (const r of tr.regions) {
+        for (const h of r.hits ?? []) { const pad = h.t >= 0 && h.t < r.length ? padFor(kit, h.s) : null; if (pad) put(r.start + h.t, pad.note, h.v); }
+        for (const n of r.notes ?? []) { const pad = n.t >= 0 && n.t < r.length ? padForNote(kit, n.p) : null; if (pad) put(r.start + n.t, pad.note, n.v); }
+      }
+      chunks.push(trackChunk(ev, tr.name));
+      continue;
+    }
+    if (tr.kind === 'drums') {
+      for (const r of tr.regions) for (const h of r.hits ?? []) {
+        if (h.t < 0 || h.t >= r.length) continue;
+        for (const k of DRUM_MAP[h.s] ?? []) {
+          const on = tick(r.start + h.t);
+          ev.push({ tick: on, data: [0x99, k, vel7(h.v)], order: 3 }, { tick: on + PPQ / 8, data: [0x89, k, 0], order: 2 });
+        }
+      }
+      chunks.push(trackChunk(ev, tr.name));
+      continue;
+    }
+    const ch = nextCh;
+    nextCh = nextCh + 1 === 9 ? 10 : (nextCh + 1) % 16; // skip the GM drum channel
+    const isDrone = tr.instrument === 'tanpura' && !tr.patch;
+    const legacy = !tr.patch;
+    const inst = getInstrument(tr.instrument);
+    const keyOf = (pitch: number) => (legacy ? pitch + (isDrone ? 0 : inst.octave) : soundingPitch(patch.params, pitch));
+    ev.push({ tick: 0, data: [0xc0 | ch, isDrone ? 104 : legacy ? inst.gm & 127 : gmProgram(patch)], order: 0 });
+    ev.push(
+      { tick: 0, data: [0xb0 | ch, 101, 0], order: 1 }, { tick: 0, data: [0xb0 | ch, 100, 0], order: 1 },
+      { tick: 0, data: [0xb0 | ch, 6, 2], order: 1 }, { tick: 0, data: [0xb0 | ch, 38, 0], order: 1 },
+      { tick: 0, data: [0xb0 | ch, 7, Math.max(0, Math.min(127, Math.round(tr.mix.volume * 100)))], order: 1 },
+      { tick: 0, data: [0xb0 | ch, 10, Math.max(0, Math.min(127, Math.round(64 + tr.mix.pan * 63)))], order: 1 },
+    );
+    for (const r of tr.regions) for (const n of r.notes ?? []) {
+      if (n.t < 0 || n.t >= r.length) continue;
+      const key = Math.max(0, Math.min(127, Math.round(keyOf(n.p))));
+      const on = tick(r.start + n.t);
+      const d = Math.min(n.d, r.length - n.t);
+      const off = Math.max(on + 1, tick(r.start + n.t + d) - 1);
+      ev.push({ tick: on, data: [0x90 | ch, key, vel7(n.v)], order: 3 }, { tick: off, data: [0x80 | ch, key, 0], order: 2 });
+      if (opts.pitchBend && n.g) {
+        const start = r.start + n.t;
+        const curve = gamakaCurve({ t: n.t, d, p: n.p, v: n.v, g: n.g } as NoteEv, T.dur(start, d));
+        if (curve) {
+          for (let k = on; k < off; k += PPQ / 16) {
+            const idx = Math.min(curve.length - 1, Math.round(T.dur(start, (k - on) / PPQ) * CURVE_RATE));
+            const bend = Math.max(0, Math.min(16383, Math.round(8192 + (curve[idx] / 200) * 8191)));
+            ev.push({ tick: k, data: [0xe0 | ch, bend & 127, (bend >> 7) & 127], order: 3 });
+          }
+          ev.push({ tick: off, data: [0xe0 | ch, 0, 64], order: 1 });
+        }
+      }
+    }
+    chunks.push(trackChunk(ev, tr.name));
+  }
+  const header = [0x4d, 0x54, 0x68, 0x64, 0, 0, 0, 6, 0, 1, (chunks.length >> 8) & 255, chunks.length & 255, (PPQ >> 8) & 255, PPQ & 255];
+  const out = new Uint8Array(header.length + chunks.reduce((a, c) => a + c.length, 0));
+  out.set(header, 0);
+  let o = header.length;
+  for (const c of chunks) { out.set(c, o); o += c.length; }
+  return new Blob([out], { type: 'audio/midi' });
+}
+
+// ------------------------------------------------------------------------------------------------ MIDI import
+
+interface ParsedTrack { name: string; notes: { t: number; d: number; p: number; v: number; ch: number }[]; program: number }
+
+/** Parse a Standard MIDI File (type 0 or 1). Times are returned in beats. */
+export function parseMidi(bytes: Uint8Array): {
+  bpm: number; num: number; den: number; tracks: ParsedTrack[]; markers: { t: number; name: string }[];
+  /** every tempo and time-signature event, in beats */
+  tempos: { beat: number; bpm: number }[]; meters: { beat: number; num: number; den: number }[];
+} {
+  const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const tag = (o: number) => String.fromCharCode(bytes[o], bytes[o + 1], bytes[o + 2], bytes[o + 3]);
+  if (tag(0) !== 'MThd') throw new Error('Not a MIDI file.');
+  const ntr = dv.getUint16(10);
+  const div = dv.getUint16(12);
+  if (div & 0x8000) throw new Error('SMPTE-timed MIDI files are not supported.');
+  let o = 8 + dv.getUint32(4);
+  let bpm = 120, num = 4, den = 4;
+  const tempos: { beat: number; bpm: number }[] = [];
+  const meters: { beat: number; num: number; den: number }[] = [];
+  const tracks: ParsedTrack[] = [];
+  const markers: { t: number; name: string }[] = [];
+  const dec = new TextDecoder();
+  for (let ti = 0; ti < ntr && o + 8 <= bytes.length; ti++) {
+    if (tag(o) !== 'MTrk') break;
+    const end = o + 8 + dv.getUint32(o + 4);
+    let i = o + 8, t = 0, status = 0;
+    const tr: ParsedTrack = { name: '', notes: [], program: -1 };
+    const open = new Map<number, { t: number; v: number }>();
+    const readVlq = () => { let v = 0, b = 0; do { b = bytes[i++]; v = (v << 7) | (b & 0x7f); } while (b & 0x80 && i < end); return v; };
+    while (i < end) {
+      t += readVlq();
+      let st = bytes[i];
+      if (st & 0x80) i++; else st = status;
+      if (st === 0xff) {
+        const type = bytes[i++]; const len = readVlq(); const data = bytes.subarray(i, i + len); i += len;
+        if (type === 0x03 && !tr.name) tr.name = dec.decode(data);
+        else if (type === 0x51 && len === 3) tempos.push({ beat: t / div, bpm: 60000000 / ((data[0] << 16) | (data[1] << 8) | data[2]) });
+        else if (type === 0x58 && len >= 2) meters.push({ beat: t / div, num: data[0], den: 2 ** data[1] });
+        else if (type === 0x06) markers.push({ t: t / div, name: dec.decode(data) });
+        else if (type === 0x2f) break;
+        continue;
+      }
+      if (st === 0xf0 || st === 0xf7) { const len = readVlq(); i += len; continue; }
+      status = st;
+      const kind = st & 0xf0, ch = st & 0x0f;
+      const a = bytes[i++];
+      const b = kind === 0xc0 || kind === 0xd0 ? 0 : bytes[i++];
+      const key = ch * 128 + a;
+      if (kind === 0x90 && b > 0) open.set(key, { t, v: b });
+      else if (kind === 0x80 || (kind === 0x90 && b === 0)) {
+        const s = open.get(key);
+        if (s) { tr.notes.push({ t: s.t / div, d: Math.max(1 / 64, (t - s.t) / div), p: a, v: s.v / 127, ch }); open.delete(key); }
+      } else if (kind === 0xc0 && tr.program < 0) tr.program = a;
+    }
+    tracks.push(tr);
+    o = end;
+  }
+  tempos.sort((a, b) => a.beat - b.beat);
+  meters.sort((a, b) => a.beat - b.beat);
+  if (tempos.length) bpm = tempos[0].bpm;
+  if (meters.length && meters[0].beat < 1e-9) { num = meters[0].num; den = meters[0].den; }
+  const r2 = (x: number) => Math.round(x * 100) / 100;
+  return { bpm: r2(bpm), num, den, tracks, markers, tempos: tempos.map((x) => ({ beat: x.beat, bpm: r2(x.bpm) })), meters };
+}
+
+/** Tempo and meter maps of a parsed MIDI file (meter changes that do not fall on a bar line are dropped). */
+export function midiMaps(m: ReturnType<typeof parseMidi>): { bpm: number; timeSig: { num: number; den: number }; tempoMap: TempoPoint[]; meterMap: MeterPoint[] } {
+  const tempoMap: TempoPoint[] = [];
+  for (const x of m.tempos) if (x.beat > 1e-6 && Math.abs(x.bpm - (tempoMap[tempoMap.length - 1]?.bpm ?? m.bpm)) > 0.005) tempoMap.push({ beat: Math.round(x.beat * 1e4) / 1e4, bpm: x.bpm });
+  const meterMap: MeterPoint[] = [];
+  for (const x of m.meters) {
+    if (x.beat < 1e-6) continue;
+    const M = new MeterMap(m.num, m.den, meterMap);
+    const b = M.barAt(x.beat);
+    if (Math.abs(b.beat - x.beat) > 1e-6) continue;
+    const prev = meterMap[meterMap.length - 1] ?? { num: m.num, den: m.den };
+    if (prev.num !== x.num || prev.den !== x.den) meterMap.push({ bar: b.bar, num: x.num, den: x.den });
+  }
+  return { bpm: m.bpm, timeSig: { num: m.num, den: m.den }, tempoMap, meterMap };
+}
+
+const GM_DRUM_TO_STROKE: Record<number, string> = {};
+for (const [s, keys] of Object.entries(DRUM_MAP)) if (keys.length === 1 && !(keys[0] in GM_DRUM_TO_STROKE)) GM_DRUM_TO_STROKE[keys[0]] = s;
+Object.assign(GM_DRUM_TO_STROKE, { 35: 'kick', 36: 'kick', 38: 'snare', 40: 'snare', 39: 'clap', 42: 'hat', 44: 'hat', 46: 'ohat', 49: 'crash', 57: 'crash', 37: 'rim', 45: 'tom', 47: 'tom', 48: 'tom_hi', 50: 'tom_hi', 41: 'tom', 54: 'tamb', 82: 'shaker' });
+
+/** Add the tracks of a MIDI file to a project (one region per track). */
+export function importMidiInto(p: Project, bytes: Uint8Array, fileName = 'MIDI'): Project {
+  const m = parseMidi(bytes);
+  const tracks: Track[] = [...p.tracks];
+  for (const pt of m.tracks) {
+    if (!pt.notes.length) continue;
+    const drums = pt.notes.filter((n) => n.ch === 9);
+    const tonal = pt.notes.filter((n) => n.ch !== 9);
+    const end = Math.max(...pt.notes.map((n) => n.t + n.d));
+    const length = Math.ceil(end / 4) * 4 || 4;
+    if (tonal.length) {
+      const t = newTrack('instrument', pt.name || `${fileName} ${tracks.length + 1}`, tracks.length, instrumentForProgram(pt.program));
+      const notes: StudioNote[] = tonal.map((n) => ({ t: n.t, d: n.d, p: n.p, v: Math.max(0.05, n.v) }));
+      t.regions = [{ id: uid('rgn'), name: pt.name || fileName, start: 0, length, notes } as Region];
+      tracks.push(t);
+    }
+    if (drums.length) {
+      const t = newTrack('drums', `${pt.name || fileName} drums`, tracks.length);
+      const hits: StudioHit[] = drums.map((n) => ({ t: n.t, s: GM_DRUM_TO_STROKE[n.p] ?? 'snare', v: Math.max(0.05, n.v) }));
+      t.regions = [{ id: uid('rgn'), name: pt.name || fileName, start: 0, length, hits }];
+      tracks.push(t);
+    }
+  }
+  // an empty project takes the file's tempo map and meter map; otherwise the project's timing is kept
+  if (p.tracks.some((t) => t.regions.length)) return { ...p, tracks, updatedAt: Date.now() };
+  const maps = midiMaps(m);
+  const out: Project = { ...p, bpm: Math.max(30, Math.min(300, maps.bpm)), timeSig: maps.timeSig, tracks, updatedAt: Date.now() };
+  if (maps.tempoMap.length) out.tempoMap = maps.tempoMap; else delete out.tempoMap;
+  if (maps.meterMap.length) out.meterMap = maps.meterMap; else delete out.meterMap;
+  return out;
+}
+
+function instrumentForProgram(gm: number): string {
+  if (gm < 0) return 'epiano';
+  if (gm < 16) return 'epiano';
+  if (gm >= 24 && gm < 32) return 'guitar';
+  if (gm >= 32 && gm < 40) return gm >= 38 ? 'synthBass' : 'bass';
+  if (gm >= 40 && gm < 48) return 'violin';
+  if (gm >= 48 && gm < 56) return 'strings';
+  if (gm >= 56 && gm < 64) return 'brass';
+  if (gm >= 72 && gm < 80) return gm === 78 ? 'whistle' : 'flute';
+  if (gm >= 80 && gm < 88) return 'synthLead';
+  if (gm >= 88 && gm < 96) return 'warmPad';
+  return 'epiano';
+}

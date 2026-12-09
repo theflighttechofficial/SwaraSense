@@ -91,8 +91,10 @@ app.whenReady().then(() => {
     return net.fetch(pathToFileURL(file).toString());
   });
   // microphone for Identify > Record and the Live tuner; nothing else
-  session.defaultSession.setPermissionRequestHandler((_wc, permission, cb) => cb(permission === 'media'));
-  session.defaultSession.setPermissionCheckHandler((_wc, permission) => permission === 'media');
+  // microphone (recording) and Web MIDI input (keyboards and controllers; no SysEx)
+  const ALLOWED = new Set(['media', 'midi']);
+  session.defaultSession.setPermissionRequestHandler((_wc, permission, cb) => cb(ALLOWED.has(permission)));
+  session.defaultSession.setPermissionCheckHandler((_wc, permission) => ALLOWED.has(permission));
   ipcMain.handle('save-file', async (e, name, data) => {
     const win = BrowserWindow.fromWebContents(e.sender);
     const { canceled, filePath } = await dialog.showSaveDialog(win, {

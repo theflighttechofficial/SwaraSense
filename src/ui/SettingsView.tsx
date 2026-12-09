@@ -87,7 +87,7 @@ export function SettingsView() {
 
       <div className="panel stack">
         <h3>About SwaraSense</h3>
-        <p className="muted">Version 1.3 · {platform() === 'desktop' ? 'Windows app' : platform() === 'android' ? 'Android app' : 'Web app'}. All analysis and synthesis run on your device; no audio leaves it.</p>
+        <p className="muted">Version {__APP_VERSION__} · {platform() === 'desktop' ? 'Windows app' : platform() === 'android' ? 'Android app' : 'Web app'}. All analysis and synthesis run on your device; no audio leaves it.</p>
         <p className="muted small">Raga identification is a best guess from pitch statistics. Film songs mix ragas and add outside notes, so confirm with your ears or a teacher.</p>
         <p className="muted small">Film-song attributions: {SONG_SOURCES.map((s, i) => <span key={s.url}>{i ? ' · ' : ''}<a href={s.url} target="_blank" rel="noreferrer">{s.title}</a></span>)}</p>
         <button className="btn" onClick={() => { try { localStorage.removeItem(STORAGE_KEY); localStorage.removeItem('ragalens.v1'); } catch { /* ignore */ } toast('Saved settings cleared. Reload to start fresh.', 'ok'); }}>Clear saved settings</button>

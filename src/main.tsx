@@ -15,3 +15,8 @@ if ('serviceWorker' in navigator && location.protocol === 'https:' && !(window a
     navigator.serviceWorker.register('./sw.js').catch(() => { /* not allowed here */ });
   });
 }
+
+// Audio self-test for automated checks (npm run test:audio). Loaded only when the page is opened with ?selftest.
+if (new URLSearchParams(location.search).has('selftest')) {
+  void import('./studio/selftest').then((m) => { (window as unknown as { __selftest: unknown }).__selftest = m; });
+}

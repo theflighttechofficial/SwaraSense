@@ -1,0 +1,144 @@
+# SwaraSense Studio: architecture, status and limitations
+
+This document covers the multitrack DAW workspace (the **Studio** tab) added in v1.4.0 on top of the existing
+SwaraSense app. Everything listed as done below is implemented and was checked as described in
+[Verification](#verification). Anything not listed as done is not implemented.
+
+The existing Identify, Ragas, Create, Compose, Tamil 2020s, Live and Practice screens are unchanged, except for two
+additions: songs from those screens can be opened in the Studio (player menu **Edit in Studio**), and the style
+library gained a Telugu group.
+
+## Phase 1: audit of the existing app (v1.3.0)
+
+| Area | What existed | How the Studio reuses it |
+|---|---|---|
+| UI shell | React 19 + Vite 8 + TS strict, one Zustand store (`src/state/store.ts`) persisted to localStorage, tabs rendered by `App.tsx` | New `studio` tab with its own Zustand store, so the DAW does not bloat the main store |
+| Song model | `Song` (`src/generate/types.ts`): 5 fixed tracks (`lead/counter/pad/bass/arp`) + percussion `hits` + tanpura `drone`, times in beats, pitches in semitones from Sa | Converted into a Studio project (`fromSong.ts`), so every generated part becomes an editable track |
+| Generator | `generateSong` (`src/generate/arrange.ts`): raga grammar, motifs, gamakas, harmony, bass, arps, percussion, section plans, hooks, drops, rap sections; deterministic seeds | Used unchanged by the Studio generator and by per-track regeneration |
+| Instruments | 21 Web Audio voices (`src/engine/voices.ts`) | Played through Studio channel strips. **All are synthesised; there are no sampled instruments** |
+| Percussion | 40+ synthesised strokes (`src/engine/drums.ts`), 18 kits (`src/generate/rhythm.ts`) | Drum tracks and the drum step grid |
+| Engine | `Player` (`src/engine/player.ts`): look-ahead scheduler over a sorted event list; `createGraph` builds 7 fixed channels + reverb + master compressor; same graph renders offline | Scheduler design kept; the graph is generalised into per-track channel strips (`src/studio/engine.ts`) |
+| Export | 16-bit WAV, MIDI type 1 with pitch-bend gamakas, zip, platform save for web/Electron/Android | MIDI chunk writer reused; new 16/24-bit WAV writer with loudness analysis |
+
+Limitations found in the audit: the fixed 5+2 channel layout cannot hold arbitrary tracks; there were no audio
+tracks, recording to a timeline, effects beyond one reverb and a master compressor, automation, or undo history.
+
+## Architecture decisions
+
+1. **Project model** (`src/studio/model.ts`): versioned plain JSON (`schema: 1`) validated and upgraded by
+   `migrateProject()`, which also rejects files from newer versions. Tracks are `instrument`, `drums` or `audio`, and
+   each holds regions. Notes store the **absolute written MIDI pitch**; an instrument's octave offset (bansuri sounds an
+   octave up, for example) is added at playback, like a transposing instrument. Gamaka targets are absolute pitches too.
+2. **Engine** (`src/studio/engine.ts`): the same look-ahead scheduler idea as the song player (25 ms tick, 250 ms
+   horizon). Each track gets a channel strip: 3-band EQ, waveshaper drive, compressor, pan, fader, meter, and post-fader
+   reverb and delay sends. The master chain is EQ, glue compressor, limiter, gain and meter. **One graph builder serves
+   live playback and offline rendering**, so exports sound like playback.
+3. **No AudioWorklet.** All DSP uses native Web Audio nodes, which already run on the audio thread. A worklet is only
+   needed for custom DSP (true-peak limiter, time-stretch), which is not implemented.
+4. **No new dependencies.** Everything is Web Audio, IndexedDB and TypeScript.
+5. **Undo/redo** keeps immutable project snapshots (up to 120 steps) in `src/studio/store.ts`. Continuous gestures
+   (dragging a region, moving a fader) merge into one undo step through a merge key.
+6. **Persistence**: the open project autosaves to localStorage (debounced). Recorded and imported audio is stored in
+   IndexedDB (`swarasense-studio` database, `clips` store) by clip id; the project only holds references and waveform
+   peaks. Project files are `.swarastudio.json`; **Save project + audio** embeds the audio (base64) so a project can
+   move to another computer.
+7. **Assistant** (`src/studio/assistant.ts`): a deterministic keyword parser that maps a sentence to generator
+   settings and lists what it understood. No model and no network. It never produces audio; audio always comes from
+   the synthesis engine.
+8. **Song player and Studio never play at once**: each pauses the other (`src/studio/ui/hooks.ts`).
+9. **Styling**: the Studio is a dark, dense surface scoped under `.studio`. It re-points the app's design tokens
+   inside that scope, so shared classes (`.btn`, `.chip`) follow the Studio palette without touching other screens.
+
+### Module map
+
+| File | Responsibility |
+|---|---|
+| `src/studio/model.ts` | Types, defaults, blank project, migration, project file format |
+| `src/studio/compile.ts` | Project to sorted event list; region bounds; metronome; mute/solo; automation interpolation |
+| `src/studio/engine.ts` | Channel strips, master chain, live scheduler, loop, seek, automation scheduling, recording, monitoring, offline render |
+| `src/studio/clips.ts` | IndexedDB audio storage, decoded-buffer cache, waveform peaks |
+| `src/studio/exporter.ts` | 16/24-bit WAV writer (TPDF dither for 16-bit), BS.1770 loudness, true-peak estimate, MIDI export and import |
+| `src/studio/fromSong.ts` | Song to project, per-track regeneration |
+| `src/studio/assistant.ts` | Rule-based request parser |
+| `src/studio/edit.ts` | Quantize, swing, humanize, transpose, raga snap, raga chords, legato, box selection |
+| `src/studio/store.ts` | Studio state, undo/redo, autosave, region helpers (split, duplicate, snap) |
+| `src/studio/open.ts` | Open a song from another screen in the Studio |
+| `src/studio/ui/*` | Studio view, timeline, region editors, mixer, dial control, generator, master and export panels, styles |
+
+## Phases
+
+- [x] Phase 1: audit and plan
+- [x] Phase 2: project model, timeline, transport, track system, scheduling
+- [x] Phase 3: piano roll, drum editor, instrument selection
+- [x] Phase 4: generator to editable multi-track project, per-track regeneration, rule-based assistant, lyric fit
+- [x] Phase 5: audio recording and import, mixer, effects, volume and pan automation
+- [x] Phase 6: offline render: WAV 16/24-bit, stems, MIDI, project files, loudness report, mastering presets
+- [ ] Phase 7: polish and performance (partly done; see Remaining)
+
+## Status by area
+
+| Area | Done | Not done |
+|---|---|---|
+| Timeline | Regions per section; move (also to another track of the same kind), resize, trim from the left, split at playhead (`S`), duplicate (`Ctrl+D`), delete; snap (bar, beat, 1/2 to 1/16, triplets); zoom (buttons, `+`/`-`, `Ctrl`+wheel); markers (double-click to add, rename, right-click to delete, click to jump); loop range by dragging the ruler strip; playhead follow; region previews (notes, hits, waveform) | Multi-region selection, copy/paste, region mute, tempo and meter changes over time |
+| Transport | Play/pause, stop, go to start, record, loop, metronome with accented downbeat, one-bar count-in, bars.beats.sixteenths and min:sec display, BPM, meter, Sa | Punch in/out, cycle recording with takes |
+| Piano roll | Add (click), move, resize, delete (double-click or `Del`), box select, `Shift` multi-select, arrow nudge and transpose; velocity lane; quantize with strength and swing; humanize; transpose and octave; raga snap while drawing; fix-to-raga; legato; raga-safe chords; ghost notes from other tracks; swara labels on the keyboard; out-of-raga rows shaded; type swaras (`S R G , P D S'`) to append notes | Editing a note's gamaka (gamakas are kept, played and marked with `~`, but not editable); Web MIDI keyboard input |
+| Drums | Step grid that follows Snap; palettes for drum kit, mridangam, tabla, folk and temple; velocity for new hits, soft hits with `Shift`; quantize, humanize, clear; preview by clicking a sound name | Per-hit velocity editing after entry, flams |
+| Instruments | 21 synthesised voices plus tanpura, chosen per track | Sampled instruments, editable synth parameters |
+| South Indian library | 26 styles, including 9 Tamil 2020s and 3 Telugu (mass, janapadam, melody); 18 kits; parai, thavil, mridangam, tabla, kanjira, ghatam and temple strokes | Audio loop library |
+| Generator | Style generator (style, raga, Sa, BPM, length, seed, catchy hook, drone); bring in the current song from Create, Tamil 2020s or Compose; **New take** re-writes one generated track and leaves all others untouched | Generating into a time range of an existing project |
+| Assistant and lyrics | Rule-based parser for style (Tamil and Telugu), raga name or mood, tempo, key, tala, drums, instruments, drone, length, hook, density, gamaka; shows what it understood; lyric fit table (syllables against notes per region, Tamil script and Latin) | Free-form conversation |
+| Recording and audio | Record from the default microphone onto the armed audio track (an audio track is created if none exists), count-in, timer-jitter correction, manual latency offset, input monitoring; import WAV/MP3/OGG/M4A/FLAC (whatever the platform decoder supports); clip gain, fade in/out, start offset, normalize; split and trim | Input device picker, takes and comping, time-stretch, pitch-shift, destructive editing |
+| Mixer and effects | Per track: low shelf, mid peak and high shelf EQ, compressor (threshold, ratio), drive, reverb and delay sends, pan, fader, mute, solo, peak meter. Master: EQ, glue compressor, limiter ceiling, reverb room size (applies live), echo time and feedback, fader, meter | Insert chains, buses and groups, sidechain |
+| Automation | Volume and pan lanes per track: click to add, drag to move, double-click to delete, clear; played back live, across loops and in exports | Effect and instrument parameter automation |
+| Mastering and export | 5 mastering presets; loudness targets (-9, -14, -16, -23 LUFS or off) with an estimated true-peak ceiling; report of integrated loudness, sample peak, estimated true peak and range; WAV 24-bit or 16-bit with TPDF dither, 44.1 or 48 kHz; stems as a .zip of WAVs (no master processing); MIDI type 1 (tempo, meter, markers, one track per instrument, drums on channel 10, gamakas as pitch bend); project files with or without audio; MIDI import | MP3 export, true-peak limiting |
+| UX | Dark studio surface, resizable timeline/editor split (drag or arrow keys), rotary dials with keyboard support, tooltips on every control, undo label, unsaved-changes dot, Studio keyboard shortcuts | Touch-optimised editing on phones (the Studio works on phones but is designed for a mouse and keyboard) |
+
+### Keyboard shortcuts (Studio tab)
+
+`Space` play/pause · `Enter`/`Home` go to start · `R` record · `C` metronome · `L` loop · `S` split region at playhead ·
+`Ctrl+D` duplicate region · `Del` delete selected region (outside the editor) or notes (in the piano roll) ·
+`Ctrl+Z` / `Ctrl+Y` undo / redo · `Ctrl+S` save project · `+`/`-` zoom · arrows move notes (`Shift` = octave) ·
+`Ctrl+A` select all notes. Number keys `1`–`9` still switch screens; other app letter shortcuts are off in the Studio.
+
+## Verification
+
+Run on Windows 11 for v1.4.0:
+
+- `npx tsc -b`: no errors.
+- `npm test`: 42 passed, 1 skipped (the zip test needs Python). `tests/studio.test.ts` covers project save and
+  reopen equality, migration of old or partial files, rejection of newer schemas, song-to-project note and hit
+  preservation at absolute pitch, single-track regeneration, event compilation and region clipping, metronome accents,
+  automation interpolation, solo, undo/redo with merged drags, split and duplicate, quantize/transpose/humanize, raga
+  snap and chords, the assistant (Tamil and Telugu, moods, negations, no false key from "in a" or "sad"), WAV 16/24-bit
+  headers and sample values, BS.1770 loudness of a 1 kHz sine (-20 LUFS expected), MIDI export and re-import, and a
+  Telugu style producing a full project.
+- `npm run build`: succeeds.
+- Browser smoke test (Microsoft Edge headless with a fake microphone, against the production build; figures are from
+  one run, and the generator seed differs per run): generated an
+  arrangement from "fast kuthu in mohanam with nadaswaram and whistle, 132 bpm" (6 tracks, 48 regions); playback
+  advanced the position; added a note and undid it; opened a drum region (58 hits); played with the mixer open
+  (7 strips); added 2 automation points; recorded from the microphone (new audio track and clip); exported MIDI
+  (25.7 KB), a 24-bit WAV mix (31.6 MB, -14.6 LUFS integrated against the -14 LUFS target, held back by the -1 dB peak
+  ceiling) and stems (221 MB zip); saved the project, cleared autosave, reloaded, reopened the file and confirmed the
+  project is identical. No console errors.
+
+Known test-environment quirk: on this machine a whole-suite Vitest run occasionally fails at worker start-up with
+"failed to find the current suite" and reports "no tests". Every file passes on its own and a re-run passes; this is
+not related to the code under test.
+
+## Remaining and known limitations
+
+- Tempo map and time-signature changes (one tempo and meter per project).
+- Time-stretch and pitch-shift of audio regions (would need an AudioWorklet phase vocoder).
+- True-peak limiting: the limiter is a fast compressor, so peaks can pass the ceiling by a fraction of a dB. True peak
+  is estimated (4× cubic interpolation) and the export gain respects it, but the limiter does not enforce it.
+- MP3 export (WAV only; no encoder is bundled).
+- Track folders, groups and bus routing (only the fixed reverb and delay aux buses).
+- Automation of effect and instrument parameters (volume and pan only).
+- Sampled instruments (all instruments are synthesised approximations).
+- Recording uses the system default input. Input latency is corrected by a manual offset (Master & export panel);
+  the device's reported output latency is shown as a guide.
+- Audio clips live in this device's browser storage (IndexedDB). A plain project file reopened on another device has
+  no audio; use **Save project + audio** to carry it.
+- Long projects use a lot of memory when exporting stems (each stem is rendered in full before it is encoded).
+- The Studio is laid out for desktop. It runs on Android, but editing is cramped on a phone.

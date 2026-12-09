@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { AudioLines, Wand2, PenLine, BookOpen, Mic, Timer, Keyboard, HelpCircle, Sparkles, Settings as Gear, Menu, Search, Flame } from 'lucide-react';
+import { AudioLines, Wand2, PenLine, BookOpen, Mic, Timer, Keyboard, HelpCircle, Sparkles, Settings as Gear, Menu, Search, Flame, SlidersHorizontal } from 'lucide-react';
 import { useStore, type Tab } from './state/store';
 import { getRaga } from './theory/ragas';
 import { noteName } from './theory/swaras';
@@ -11,6 +11,7 @@ import { LiveView } from './ui/LiveView';
 import { SettingsView } from './ui/SettingsView';
 import { PracticeView } from './ui/PracticeView';
 import { TamilView } from './ui/TamilView';
+import { StudioView } from './studio/ui/StudioView';
 import { ShortcutsModal, useGlobalShortcuts } from './ui/Shortcuts';
 import { HelpModal, Intro } from './ui/Help';
 import { SongWizard } from './ui/SongWizard';
@@ -28,6 +29,7 @@ const GROUPS: { name: string; items: NavItem[] }[] = [
       { id: 'create', label: 'Create', sub: 'Auto-make a song', icon: Wand2 },
       { id: 'tamil', label: 'Tamil 2020s', sub: 'Modern Tamil studio', icon: Flame, badge: 'New' },
       { id: 'compose', label: 'Compose', sub: 'Write your own tune', icon: PenLine },
+      { id: 'studio', label: 'Studio', sub: 'Multitrack DAW: edit, mix, export', icon: SlidersHorizontal, badge: 'New' },
     ],
   },
   {
@@ -51,6 +53,7 @@ const MOBILE_NAV: NavItem[] = [
   { id: 'create', label: 'Create', sub: '', icon: Wand2 },
   { id: 'tamil', label: 'Tamil', sub: '', icon: Flame },
   { id: 'compose', label: 'Compose', sub: '', icon: PenLine },
+  { id: 'studio', label: 'Studio', sub: '', icon: SlidersHorizontal },
   { id: 'ragas', label: 'Ragas', sub: '', icon: BookOpen },
   { id: 'live', label: 'Live', sub: '', icon: Mic },
   { id: 'practice', label: 'Practice', sub: '', icon: Timer },
@@ -201,11 +204,12 @@ export default function App() {
           <button className="icon-btn" aria-label="Help" title="Help & music words" onClick={() => setHelpOpen('')}><HelpCircle size={20} /></button>
           <button className="icon-btn topbar-settings" aria-label="Settings" onClick={() => setTab('settings')}><Gear size={20} /></button>
         </header>
-        <main className="content page" key={tab}>
+        <main className={`content page ${tab === 'studio' ? 'content-studio' : ''}`} key={tab}>
           {tab === 'identify' && <IdentifyView />}
           {tab === 'create' && <CreateView />}
           {tab === 'compose' && <ComposeView />}
           {tab === 'tamil' && <TamilView />}
+          {tab === 'studio' && <StudioView />}
           {tab === 'ragas' && <RagasView />}
           {tab === 'live' && <LiveView />}
           {tab === 'practice' && <PracticeView />}
