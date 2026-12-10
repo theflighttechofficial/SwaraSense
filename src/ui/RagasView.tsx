@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Play, Wand2, PenLine, Star, Shuffle, Copy, Sun } from 'lucide-react';
+import { Play, Wand2, PenLine, Star, Shuffle, Copy, Sun, Music2 } from 'lucide-react';
 import { useStore } from '../state/store';
 import { RAGAS, MOODS, getRaga, melaOf, janyasOf, similarRagas, grahaBhedam, searchRagas, type Raga } from '../theory/ragas';
 import { SONG_SOURCES } from '../theory/songs';
@@ -11,6 +11,7 @@ import { player } from '../engine/player';
 import { randomSeed } from '../generate/rng';
 import { ScreenTips, Term } from './Help';
 import { ragaFeel } from '../theory/feel';
+import { MeterBars, RagaGuide, playRagaHook } from './RagaGuide';
 
 type Filter = 'popular' | 'favorites' | 'films' | 'all' | 'mela' | 'pentatonic' | 'vakra';
 
@@ -55,6 +56,7 @@ export function RagasView() {
         <>Tap a raga to <b>hear its scale</b>, see famous film songs, and make a song in it.</>,
         <>Tap ☆ to keep favourites. Press <b>Surprise me</b> to discover something new.</>,
       ]} />
+      {!q && <RagaGuide />}
       {!q && (
         <div className="today panel">
           <KolamMini raga={today} size={64} />
@@ -144,6 +146,7 @@ function DetailBody({ r, onCreate, onCompose, onOpen }: { r: Raga; onCreate: () 
             <span className="feel big-feel">{ragaFeel(r).tagline}</span>
             <p>{ragaFeel(r).describe}</p>
           </div>
+          <MeterBars raga={r} />
           {r.aliases.length > 0 && <span className="muted small">Also called {r.aliases.join(', ')}</span>}
           <p className="muted small">
             {r.isMela ? <><Term k="melakarta">Parent raga</Term> no. {r.mela} · {r.chakra} chakra</> : <><Term k="janya">Child raga</Term> of <a href="#" onClick={(e) => { e.preventDefault(); onOpen(mela.id); }}>{mela.name}</a> ({r.mela})</>} · {r.notes.length} notes
@@ -159,6 +162,7 @@ function DetailBody({ r, onCreate, onCompose, onOpen }: { r: Raga; onCreate: () 
           </div>
           <div className="row">
             <button className="btn" onClick={() => playScale(r.id, 'both')}><Play size={16} /> Hear it</button>
+            <button className="btn" onClick={() => playRagaHook(r)} title="A short catchy hook in a style that suits this raga"><Music2 size={16} /> Hear it in a tune</button>
             <button className="btn primary" onClick={onCreate}><Wand2 size={16} /> Make a song in {r.name}</button>
             <button className="btn ghost" onClick={onCompose}><PenLine size={16} /> Write my own tune</button>
           </div>

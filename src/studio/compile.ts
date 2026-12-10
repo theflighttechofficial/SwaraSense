@@ -1,6 +1,9 @@
 // Flatten a Studio project into a time-sorted event list for the scheduler and offline renderer.
 import type { Project, StudioHit, StudioNote, Track } from './model';
 import { performNotes } from './instruments/guitar';
+import { withDefaultArt, withSlides } from './instruments/artic';
+import { pedalNotes } from './instruments/pedal';
+import { arpNotes } from './instruments/arp';
 import { meterOf, tempoOf } from './tempo';
 
 export type StudioEv =
@@ -15,11 +18,13 @@ export function audibleTracks(p: Project): Set<string> {
   return new Set(p.tracks.filter((t) => !t.mix.mute && (!anySolo || t.mix.solo)).map((t) => t.id));
 }
 
-function trackEvents(tr: Track, out: StudioEv[], bpmAt: (beat: number) => number) {
+function trackEvents(tr: Track, out: StudioEv[], bpmAt: (beat: number) => number, nextBar: (beat: number) => number) {
   for (const r of tr.regions) {
     const end = r.start + r.length;
-    // guitar tracks strum and re-voice chords here; every other track gets its stored notes unchanged
-    if (r.notes) for (const n of performNotes(tr, r, bpmAt)) {
+    // a plucked-string patch's default articulation marks the unmarked notes, "slide in" marks become pitch slides, guitar tracks strum and re-voice chords, synths with the arpeggiator on
+    // play their chords as arpeggios, and keyboards with a sustain pedal setting hold their notes; every other track
+    // gets its stored notes unchanged
+    if (r.notes) for (const n of pedalNotes(tr, r, arpNotes(tr, r, performNotes(tr, withSlides(withDefaultArt(tr, r)), bpmAt)), nextBar)) {
       const t = r.start + n.t;
       if (n.t < 0 || t >= end - 1e-6) continue; // notes outside the region are hidden, not deleted
       out.push({ t, kind: 'note', track: tr.id, n, d: Math.min(n.d, end - t) });
@@ -39,9 +44,10 @@ function trackEvents(tr: Track, out: StudioEv[], bpmAt: (beat: number) => number
  */
 export function compileEvents(p: Project, opts: { onlyTrack?: string; metronome?: boolean; until?: number } = {}): StudioEv[] {
   const out: StudioEv[] = [];
-  const T = tempoOf(p);
+  const T = tempoOf(p), M = meterOf(p);
   const bpmAt = (b: number) => T.bpmAt(b);
-  for (const tr of p.tracks) if (!opts.onlyTrack || tr.id === opts.onlyTrack) trackEvents(tr, out, bpmAt);
+  const nextBar = (b: number) => { const bar = M.barAt(b); return bar.beat + bar.beats; };
+  for (const tr of p.tracks) if (!opts.onlyTrack || tr.id === opts.onlyTrack) trackEvents(tr, out, bpmAt, nextBar);
   if (opts.metronome) {
     const end = opts.until ?? Math.max(p.lengthBeats, ...out.map((e) => e.t + 1));
     // one click per denominator unit, accented on each downbeat, following time-signature changes

@@ -116,7 +116,8 @@ export function paramsForProject(p: Project): GenParams {
   const stored = p.source?.params as Partial<GenParams> | undefined;
   const style = ((stored?.style ?? p.source?.style) as StyleId) in STYLES ? ((stored?.style ?? p.source?.style) as StyleId) : 'film80s';
   const base = paramsForStyle(style, { ragaId: p.ragaId, tonicPc: ((p.tonicMidi % 12) + 12) % 12, tonicOctave: Math.floor(p.tonicMidi / 12) - 1 });
-  return { ...base, ...(stored ?? {}), ragaId: p.ragaId, bpm: p.bpm, style };
+  // Projects saved before generator version 2 regenerate tracks with version 1, so a seed gives the same part as before.
+  return { ...base, ...(p.source ? { genVersion: 1 } : {}), ...(stored ?? {}), ragaId: p.ragaId, bpm: p.bpm, style };
 }
 
 /**

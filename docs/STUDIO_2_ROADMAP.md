@@ -109,7 +109,8 @@ worker bootstrap failure rather than a test bug. It could not be reproduced afte
 
 ```
 src/studio/
-  model.ts         schema 2: patches, buses, inserts, sends, automation map, tempo/meter maps, CC data, drum patterns, takes, freeze
+  model.ts         schema 2: patches, buses, inserts, sends, automation map, tempo/meter maps, CC data, drum patterns, takes, freeze;
+                   schema 3 adds sampler zones
   tempo.ts         tempo map (steps and linear ramps) and meter map; every beat <-> second conversion
   compile.ts       events: notes, hits, audio, CC lanes, sustain pedal, arpeggiator, drum patterns with probability
   engine.ts        live and offline graph: instrument hosts, channel strips, buses, inserts, sends, sidechain, automation
@@ -117,7 +118,8 @@ src/studio/
   fx/              effect registry, node-based effects, AudioWorklet kernels and loader, reverb impulse generators
   audio/           time-stretch, pitch-shift, transient detection, slicing, clip operations
   master/          offline true-peak limiter and loudness targeting, MP3 wrapper
-  library/         user presets, favourites, recents, sample import and verification
+  library/         sample store (IndexedDB), WAV reader, user presets, folders, favourites, recents, search, sound packs,
+                   auto-mapping, root-note detection
   project/         templates, backups, archives
   midi/            Web MIDI input and computer-keyboard input
 src/compose/       musical context, scales and chords, style profiles, pattern library, specialised composers, arranger, lyrics, sentence interpreter
@@ -132,19 +134,37 @@ Web Audio wiring is tested in Edge through `npm run test:audio`.
 
 ## Phase plan
 
+The plan was re-ordered on 2026-12-09, when the second 2.0 brief arrived after phases 1-3. Phases 1-3 are unchanged and are not rebuilt.
+
 | Phase | Scope |
 |---|---|
-| 1 | Audit and architecture (this document), test fixture, Vitest configuration |
-| 2 | Instrument engine, sample playback, tempo map, schema 2 |
-| 3 | Keyboards, synthesisers, guitars, basses, drums, orchestral and Indian instruments |
-| 4 | Sound library browser, presets, sample import and management |
-| 5 | Composition engine with shared context and specialised composers; international styles |
-| 6 | Tamil, Telugu, Malayalam, Kannada, Bollywood and pan-Indian composers |
-| 7 | Piano roll (CC, pitch bend, tuplets, tools, arpeggiator, MIDI input, gamaka editor) and drum machine |
-| 8 | Recording (devices, meters, takes, loop recording) and audio editing (stretch, pitch, slicing) |
-| 9 | Effects, buses, groups, sidechain, meters, automation of any parameter |
-| 10 | Mastering and export (float WAV, MP3, selections, archives, limiter), project management |
-| 11 | Interface integration, performance, regression and audio tests, release |
+| 1 | Audit and architecture (this document), test fixture, Vitest configuration (done) |
+| 2 | Instrument engine, sample playback, tempo map, schema 2 (done) |
+| 3 | Factory instruments, instrument picker, drum kits in the editor, guitar engine (done) |
+| 4 | Sound browser, preset editing and user presets, sample manager, user sampler, sound packs (done) |
+| 5 | Instrument editors (keyboard, synthesiser, guitar studios), amp and pedalboard, improved realism, new presets (done) |
+| 6 | Composition engines with a shared musical context (melody, hook, chords, bass, drums, guitar, keys, strings, counter-melody, sections, arranger), four intelligence levels, per-track regeneration |
+| 7 | Tamil, Telugu, Malayalam, Kannada, Bollywood and international genre composers; full-song production wizard |
+| 8 | Piano roll (CC, pitch bend, probability, tuplets, arpeggiator, chord tool, MIDI input, gamaka editor) and drum machine (patterns, steps, flams, rolls, Euclidean, grooves, fills) |
+| 9 | Audio editing (stretch, independent pitch shift, warping, slicing, transients, crossfades) and recording (inputs, meters, arming, takes, loop recording) |
+| 10 | Effects rack, buses, groups, folders, sends, sidechain, automation of any parameter |
+| 11 | Mastering and export (MP3, float WAV, sample rates, selections, true-peak limiter, reports, cancellation), performance, final integration |
+
+2.0.0-preview.4 was a user-requested slice between phases 5 and 6: melody variety per style, a raga guide, a Cinema 2026 brief and
+styles, idea mixing, a lyric helper, auto-tune, vocal presets and a quick mix. These are composing and mixing helpers. They do not
+replace the Phase 6 and 7 composition engines, which are still to do. See the preview.4 entry in the progress log.
+
+### Status when the second brief arrived (2.0.0-preview.1)
+
+- **In place**: everything in phases 1-3 below; the 1.4 Studio (timeline, piano roll with raga snap and swara typing, step grid, audio
+  recording with count-in and latency offset, audio regions with trim, split, gain and fades, channel strips, volume and pan automation,
+  mastering presets with loudness targets, WAV 16/24, stems, MIDI and project export); the 1.4 generator (26 styles, per-track new takes,
+  sentence assistant, Song Wizard, Tamil 2020s studio).
+- **Modelled but not played**: CC lanes, drum-machine patterns, audio takes, buses, inserts, sends, freeze and record-input fields exist in
+  schema 2 and survive migration, but the engine does not read them yet.
+- **Missing**: sound browser and user presets, sampler, instrument editors, amp simulation, specialised composers and genre profiles,
+  CC and gamaka editing, MIDI input, pattern sequencer, time-stretch and pitch-shift, input selection and takes, effects rack and routing,
+  automation beyond volume and pan, MP3 and float WAV export, true-peak limiting, render cancellation.
 
 ---
 
@@ -341,10 +361,10 @@ import (4), CC lane scheduling into the host modulation sources (7), drum-patter
 - Strum direction cannot yet be set per chord (planned with the Phase 7 piano-roll articulations).
 - The piano roll and MIDI export show the notes as written, not as strummed and voiced.
 - The picker lists factory presets only. User presets, favourites and the sound browser are Phase 4. A preset with edited parameters
-  still shows the preset's name.
+  still shows the preset's name. (All resolved in Phase 4.)
 - Kit pads have parameters in the model (`pad.<id>.tune/decay/tone/level/pan`), but there is no editor for them yet (Phase 7 drum
-  machine).
-- The mixer does not show the instrument name.
+  machine). (Resolved in Phase 4: the instrument editor has a pad table.)
+- The mixer does not show the instrument name. (Resolved in Phase 4.)
 - Offline render time varies with machine load: the 1.4.0 fixture took 28-38 s in this phase's runs, against 85-105 s measured in
   Phase 2. The legacy code path did not change, so this is not an improvement to claim.
 
@@ -353,5 +373,441 @@ import (4), CC lane scheduling into the host modulation sources (7), drum-patter
 Vite's `define`, so it cannot drift from the installer. Installed over 1.4.0: saved settings and projects in the user-data folder were kept,
 with a copy made first in `%APPDATA%\SwaraSense-backup-1.4.0`.
 
-**Remaining for later phases**: sound browser, user presets and sampler with sample import (4); per-pad editing and the drum machine (7);
-per-chord strum direction and CC lanes (7); instrument name in the mixer (9).
+**Remaining for later phases** (phase numbers as re-planned on 2026-12-09): sound browser, user presets, sampler with sample import,
+per-pad editing and the instrument name in the mixer were done in Phase 4; the drum machine, per-chord strum direction and CC lanes are
+Phase 8.
+
+### Phase 4: sound browser, user presets, instrument editor, sampler, sound packs (done)
+
+**Implemented and exercised**
+
+- *Sound library storage* (`src/studio/library/{kv,library,sampleStore,hash}.ts`). An IndexedDB database (`swarasense-library`) holds
+  samples, sample metadata, user presets, installed packs and small settings (folders, favourites, recents). The app asks for persistent
+  storage the first time a sample is imported. Samples are content-addressed: the id is `smp_` plus the first 32 hex digits of the
+  file's SHA-256, so a file imported twice is stored once, and packs, presets and projects all point at the same copy. Decoded samples
+  stay in memory in a least-recently-used cache capped at 512 MB. The tests run the same code against an in-memory store.
+- *Sound browser* (`ui/SoundBrowser.tsx`, `library/{search,meta}.ts`), the new Sounds tab:
+  - sources: all sounds, favourites, recently used, my sounds, each user folder, each installed pack, the sample library and the pack
+    manager;
+  - filters: kind (sounds for the selected track, instruments, drum kits, everything), category and subcategory, 16 genre chips and
+    8 mood chips;
+  - search over names, descriptions, categories and tags. A small table of related words (bansuri and flute, for example) widens the
+    search. Related words count for less than the typed words and must match a whole word in a name or tag, so "flute" does not find
+    the steel pan through "pan";
+  - every factory preset has a subcategory and genre and mood tags, assigned by hand in `meta.ts`; a test checks that all 133 are
+    covered;
+  - preview plays a fixed phrase without changing the track: Sa, Pa, upper Sa and a fifth chord inside the instrument's range, or one bar
+    of kick, snare and hi-hat on a kit (the first pads of a sampled kit);
+  - "Use" (or a double-click) puts the sound on the selected track when the kind matches, and otherwise adds a new track. It is one
+    undoable edit and goes into Recently used.
+- *User presets and folders* (`library/{library,presetIO}.ts`):
+  - save the current sound as a new preset with a name, folder, description, and genre and mood tags; update, rename, move or delete it;
+  - create, rename and remove folders (removing a folder moves its presets to the top level; nothing is deleted);
+  - export one preset or a whole view as `.swarapreset.json`. Import checks every parameter against the engine's specification, drops
+    what does not fit, and lists what it dropped;
+  - preset files hold parameters and zone settings, not audio.
+- *Track picker* (`ui/InstrumentPicker.tsx`, `instruments/pick.ts`). After the factory groups come "My sounds" and one group per
+  installed pack, filtered by track kind. A sound whose parameters differ from its preset shows "(edited)". A patch from another device
+  shows "(not in this library)" and still plays, because the project carries the whole patch.
+- *Instrument editor* (`ui/InstrumentEditor.tsx`), the new Instrument tab:
+  - every parameter of the track's engine, grouped and labelled from the parameter specifications, as dials, menus and switches.
+    Double-click resets a dial to the preset's value;
+  - Play, an optional "Play after changes" (a short phrase 450 ms after the last change), Revert, Update (own presets), Save as new
+    preset, Export and Browse sounds;
+  - drum kits get a pad table: tune, decay, level and pan for every pad, plus Tone only for the drum models whose sound the tone
+    parameter changes. A test renders every model at two tone settings to decide this, and it removed the thavil from the list;
+  - a track on a classic 1.4 voice shows a notice with two ways forward (choose a 2.0 sound, or start a sampler instrument) instead of
+    controls that would do nothing;
+  - the header says what the engine is (`ENGINE_INFO` in `ui/sounds.ts`): a physical model rendered to memory, real-time synthesis, or
+    sample playback. The choir line says that only vowels are sung, no words.
+- *Sampler engine* (`instruments/sampler.ts`) and *editor* (`ui/SamplerEditor.tsx`):
+  - zones (`SampleZone` in `model.ts`): root, key range, velocity range, fine tune, gain, pan, start and end, sustain loop and loop
+    points, pitch tracking on or off, normalise, mono, choke group, and a pad name for kits;
+  - zones that answer the same key and velocity take turns (round robin); stacked velocity ranges make velocity layers; samples spread
+    over the keyboard make a multisample;
+  - instrument settings: polyphony, mono/legato with glide, one-shot, velocity curve and amount, an ADSR, and a filter (12 or 24 dB
+    low-pass, high-pass, band-pass) with key tracking, velocity amount and its own ADSR;
+  - a choke group cuts off the other zones in the group (open and closed hi-hat);
+  - sampled kits use the factory kits' pad names, and a hit the kit lacks falls back as it does on a factory kit;
+  - import: WAV read in TypeScript (8, 16, 24 and 32-bit integer, 32-bit float, WAVE_FORMAT_EXTENSIBLE; root note, fine tune and the
+    first loop from the `smpl` chunk); OGG, Opus, FLAC and MP3 through the platform decoder where the device supports them;
+  - auto-map: note names (C4, F#3, Db5) and MIDI numbers in file names, dynamics markings (pp to ff) as velocity layers, round-robin tags.
+    A file with no usable name gets its root from YIN pitch detection. The middle-C convention (C3 or C4) is a setting. Adding files to
+    an instrument re-spreads the keys and keeps each zone's own settings;
+  - key map, zone list, a waveform with draggable start, end and loop markers, and Detect root (YIN, which also sets the fine tune to
+    cancel the measured cents);
+  - missing samples: the track header shows a warning, the editor lists them with Relink, and their zones play silence instead of
+    failing.
+- *Sample manager* (in the Sounds tab): every imported sample with its length, format, root, loop, source (import or pack) and the
+  presets that use it; preview; deleting is refused while a preset or the open project (undo history included) uses the sample;
+  "New sampler track" and "New sampled kit track".
+- *Sound packs* (`library/packs.ts`, `platform/unzip.ts`):
+  - a `.swarapack` is a ZIP holding `manifest.json` (format, version, name, author, pack version, licence, description), the presets and
+    the samples;
+  - installing checks every entry's CRC and every sample's SHA-256 against its id. Packs without a licence are refused, and so are ZIP64
+    archives;
+  - the licence is shown in the browser and stored with each sample;
+  - removing a pack deletes its presets, and deletes only the samples that no other pack, user import, preset or the open project (undo
+    history included) uses. The report says how many were kept;
+  - "Make a pack" builds a pack from chosen user presets and their samples; the licence field is required.
+- *Projects* (`model.ts`, `ui/StudioView.tsx`, `ui/ExportPanel.tsx`):
+  - plain Save stores sample ids, not audio;
+  - "Save project + audio" embeds the samples, as it already did for recorded clips. Opening the file imports them into the library
+    (one copy per file, by hash);
+  - opening a project whose samples are not on this device says so and points to Relink;
+  - schema 3 adds sampler zones. A file is written as schema 3 only when a track uses the sampler, and every other project is still
+    written as schema 2. So 2.0.0-preview.1 opens every project without a sampler, and refuses sampler projects with its "made by a newer
+    SwaraSense" message instead of silently dropping their zones.
+- *Mixer*: each channel strip names the track's sound under the track name, marked "(edited)" when changed.
+- *A test-harness bug the sampler checks found*: `estimatePitch` (`instruments/dsp.ts`, used by the audio self-tests) treated the edge
+  of its search range as a peak and read tones at or below 110 Hz as about 1960 Hz. Fixed. The sampler itself had been right.
+
+**Files**: new `src/studio/library/{automap,hash,kv,library,meta,packs,pitch,presetIO,sampleStore,search,wav}.ts`,
+`src/studio/instruments/sampler.ts`, `src/platform/unzip.ts`, `src/studio/ui/{SoundBrowser,InstrumentEditor,SamplerEditor}.tsx`,
+`src/studio/ui/sounds.ts`, `src/studio/selftestSampler.ts`, `tests/{library,sounds}.test.ts`, `scripts/test-ui.mjs`; changed `model.ts`,
+`engine.ts`, `store.ts`, `selftest.ts`, `instruments/{host,params,pick,dsp}.ts`, `platform/zip.ts`,
+`ui/{Timeline,PianoRoll,InstrumentPicker,StudioView,ExportPanel,Mixer,Dial}.tsx`, `ui/studio.css`, `scripts/test-audio.mjs`.
+
+**Tests**
+
+- `npx vitest run`: 146 passed, 1 skipped (the zip test needs Python). New tests in `tests/library.test.ts` and `tests/sounds.test.ts`
+  cover:
+  - SHA-256 test vectors; WAV round trips at every bit depth, extensible headers and `smpl` chunks;
+  - auto-mapping from names, dynamics and round-robin tags, drum mapping onto free notes, and re-spreading;
+  - zone choice, detune, gain, playable span and pads;
+  - preset files (validation, dropped parameters, round trip);
+  - the ZIP reader (stored and deflate entries, CRC failures);
+  - packs (build, read, an altered sample refused, a missing licence refused, the removal plan);
+  - the library store against an in-memory database;
+  - metadata for every factory preset, search ranking and related words;
+  - user presets in the picker, "(edited)", audition range and sound names;
+  - YIN root detection (A4; C4 at 48 kHz; +20 cents; E1; E6 at 96 kHz; noise, silence and short files rejected);
+  - the Tone dial against renders of every drum model;
+  - schema 2 and schema 3 file writing.
+- `npm run test:audio` (headless Edge, real engine): 36 checks pass, 16 of them new for the sampler: in tune across the keyboard, trimmed
+  length, loop sustain, velocity layers, round robin, fixed pitch, gain and normalise, stereo and mono, pan, filter, choke, stand-in
+  pads, a missing sample is silent, Opus import (encoded in the browser with MediaRecorder), an IndexedDB round trip, and pack install
+  and removal.
+- `npm run test:ui` (new; headless Edge drives the real interface): 32 checks pass. They cover the browser counts (117 instrument
+  presets, 133 in all, 16 kits), search, chips, subcategories, Use, favourites, recents, picker values, the mixer strip name, parameter
+  editing with "(edited)", saving a preset, undo, a sampler built from four WAV files (three named, one detected), dragging a marker,
+  the loop switch, Detect root, saving a project with audio (schema 3, four samples embedded), making, installing and removing a pack
+  (samples in use kept), and reopening the saved 2.0 project and the 1.4.0 fixture. No page errors.
+- `npx tsc -b` and `npm run build` succeed.
+- One full Vitest run failed one test and took 1662 s while other heavy processes were running. The failing test's name was not
+  captured. The next four full runs passed, in 25 to 102 s.
+
+**Limitations (honest)**
+
+- Sampler playback:
+  - no crossfades between velocity layers or neighbouring zones; layers switch at their boundaries;
+  - loops are hard loops with no crossfade and no zero-crossing snap, so a badly placed loop clicks;
+  - pitch changes by resampling, so a sample played far from its root changes length and timbre. There is no time-stretching or formant
+    preservation (Phase 9);
+  - the envelope and filter belong to the instrument, not to each zone;
+  - no release samples, legato transitions or key switches;
+  - samples are decoded fully into memory (512 MB cap, least recently used dropped first). There is no streaming from disk, so very
+    large multisamples need a lot of memory.
+- Import:
+  - the WAV reader, and the SHA-256 fallback used where Web Crypto is missing, run on the main thread, so importing a long file can stall
+    the interface briefly;
+  - files other than WAV go through the platform decoder, which resamples to 48 kHz and does not read their root or loop metadata;
+  - no SFZ, SF2, EXS or Kontakt import; no destructive editing (cut, fade, reverse); no waveform zoom.
+- Auto-map depends on file names following common conventions. YIN pitch detection works on single notes with a clear pitch; it refuses
+  noise, chords and very short files instead of guessing.
+- Search is keyword matching with a small related-word table, not semantic search. The factory tags were assigned by hand and are a
+  judgement. The preview phrase is fixed.
+- Preset files carry no audio; sharing a sampler preset with its samples needs a pack.
+- Pack licences are declared by the pack's author. SwaraSense shows and stores them but cannot verify them. Packs are not signed.
+  ZIP64 archives (over 4 GB or 65,535 files) are refused.
+- The library is kept per device and per browser profile, with no sync. In a browser, clearing the site's data deletes it.
+- Projects with sampler tracks are schema 3 and do not open in 2.0.0-preview.1. Plain Save stores references only, so moving such a
+  project to another device needs "Save project + audio" or a pack.
+- The UI test was run on desktop Edge only. The Android build was not tested in this phase.
+
+**Build**: packaged as `2.0.0-preview.2` (`release/SwaraSense-Setup-2.0.0-preview.2.exe` and the portable exe). Preview.1 was
+uninstalled first and preview.2 installed per user; the user-data folder was kept, with a copy made first in
+`%APPDATA%\SwaraSense-backup-2.0.0-preview.1`. A read-only launch of the installed app (Playwright's Electron driver, no clicks)
+reported version 2.0.0-preview.2, loaded the main window with its saved settings, and logged no page errors.
+
+**Remaining for later phases**: keyboard, synthesiser and guitar editors with amp and pedalboard (5); the drum machine, per-chord strum
+direction and CC lanes (8); time-stretching for samples (9); per-zone effects (10).
+
+### Phase 5: amp and pedalboard, playing technique, keyboard and synthesiser realism, new presets (done)
+
+**Implemented and exercised**
+
+- *Instrument effects* (`src/studio/fx/{specs,chain,curves}.ts`, `ui/Pedalboard.tsx`):
+  - 11 units in a fixed order, as on a pedalboard: compressor, auto-wah, drive (overdrive, distortion, fuzz), amp (clean, crunch,
+    lead and bass models with bass, middle, treble, presence and master), cabinet (1x12, 2x12, 4x12, bass 4x10, with a microphone
+    position), chorus, phaser, tremolo or auto-pan, rotary speaker (slow and fast), delay (mono, ping-pong, tape with wow and
+    saturation) and reverb (room, hall, plate, spring);
+  - 57 settings: 46 controls plus an on switch per unit. They are ordinary patch parameters (`fx.<unit>.<param>`), so presets, user
+    presets, packs, undo, the sound browser and "(edited)" treat them like any other parameter. Every 2.0 engine has them, the sampler
+    and drum kits included; the classic 1.4 voices and the tanpura do not;
+  - the chain is built from native Web Audio nodes (wave shapers with oversampling, biquads, delays, a convolver, oscillators as LFOs),
+    so it runs the same way live, in the offline renderer, in Electron and in the Android WebView, with no AudioWorklet;
+  - effect settings are left out of the rendered-sample cache keys, so changing an effect never re-renders a piano or a guitar;
+  - delay and tremolo can follow the tempo. An export runs on for the chain's tail (echoes and reverb). The compressor's 6 ms look-ahead
+    is compensated by starting that instrument's notes 6 ms earlier;
+  - level matching: the drive, amp and compressor gains are worked out so that a sine at -22 dBFS RMS (a typical instrument level)
+    leaves each unit at about the level it went in (measured +0.1 to +2.0 dB). Switching a pedal on does not make the track jump in
+    level, and the amp's master knob is the volume;
+  - the pedalboard shows the units on the board in signal order, each with a footswitch (bypass keeps the settings), its controls and a
+    remove button, plus an "Add effect" menu that puts a unit in its place in the chain.
+- *Studio layouts* (`ui/InstrumentEditor.tsx`): the editor names the studio a sound belongs to (keyboard, synthesizer, guitar, bass,
+  Indian and world strings, orchestral and Indian, drum kit, sampler) and calls the effects "Amp & pedalboard" on guitars and basses.
+  These are labels and arrangements of the one instrument editor, not separate editors.
+- *Guitar* (`instruments/guitar.ts`, `ui/PianoRoll.tsx`):
+  - voice leading, opt-in as "Smooth changes": the six best shapes of every chord are compared across the whole progression (dynamic
+    programming over hand position and the number of strings that change), so the hand moves as little as possible;
+  - power chords: root, fifth and octave on neighbouring low strings, in the lowest position that keeps the root near the written bass;
+  - Travis picking (an alternating thumb bass on the beats, fingers in between, a pinch on the first beat of every four) and arpeggio
+    picking (bass, then up and down the top strings), in eighths or sixteenths. Every picked note rings to the end of its chord;
+  - strum, picking, voicing, smooth changes and chord style sit in the note editor's tool bar and in the instrument editor.
+- *Articulations* (`instruments/artic.ts`, `ui/PianoRoll.tsx`), chosen per note in the piano roll (one menu for the selected notes; a
+  mark is drawn on each note) and stored in the note's `a` field, which schema 2 already had:
+  - on every engine: staccato (at most 0.12 s, with a short release on rendered instruments), accent (velocity x1.25), ghost note
+    (velocity x0.45), and slide-in where the instrument can bend: a gamaka slide from the previous note, when that note is within an
+    octave;
+  - on drum kits: accent and ghost note;
+  - played by the engine itself: palm mute, harmonic and slap on plucked strings (rendered as their own samples); pizzicato, tremolo,
+    staccato and accent on bowed strings (a different bow stroke); staccato, accent and flutter-tongue on winds;
+  - a plucked-string sound can set the articulation of unmarked notes (the Slap Bass and Slide Guitar presets use this).
+- *Keyboards*: sympathetic string resonance on the piano (strings an octave, a twelfth and two octaves above and below ring along,
+  building up after the attack); a velocity curve (soft, linear, hard) and stereo spread (low notes left, high notes right) on every
+  rendered engine; a sustain pedal on piano, electric piano and mallets, with three automatic modes: legato (each note holds until the
+  next onset), bar (to the end of the bar) and hold (to the end of the region).
+- *Bass*: a fretless body, with a resonant filter sweep just after the attack for the fretless "mwah".
+- *Bowed strings*: bow stroke (normal, spiccato, tremolo), tremolo speed (6 to 20 strokes a second) and an expression swell that leans
+  into held notes. *Winds*: tonguing (a short consonant noise burst and a quicker attack) and flutter-tongue (about 25 Hz).
+- *Synthesizer*: an arpeggiator (up, down, up-down, random but repeatable, or in the order played; 1/4 to 1/32 including triplets, on
+  the song's grid; one to four octaves; gate) and an eight-step sequencer as a source in the modulation matrix (locked to the tempo,
+  restarting with each note, optional glide). The step editor says when the sequencer is not routed anywhere and so is not heard.
+- *29 new factory presets*, 162 in all: Studio Grand, Parlour Upright, Digital Stage Piano, Ambient Piano, Cinematic Piano; Suitcase
+  Tine (auto-pan), Reed EP Tremolo; Synth Piano; Rotary Drawbar Organ; Synth Brass; Ambient Texture, Step-Mod Pad; Arp Pluck; Cinematic
+  Impact, Downlifter; Crunch Electric, Distorted Power Chords, Lead Electric, Funk Wah Guitar, Ambient Swell Guitar, Fingerpicked
+  Acoustic, Slide Guitar (open G); Slap Bass, Fretless Bass, Funk Bass, Modern Pop Bass; Tremolo Strings, Spiccato Strings, Expressive
+  Solo Cello. Each one has subcategory, genre and mood metadata, and the audio checks find every pair of presets different. The 133
+  earlier presets are unchanged: a test compares them with a snapshot taken from 2.0.0-preview.2.
+- *Bugs found and fixed*:
+  - offline renders began with every compressor fully compressed (a DynamicsCompressorNode starts that way), so notes at the very start
+    of an export came out quiet. Renders now run 0.5 s of silent pre-roll and trim it off. In stems of the preview.2 compatibility
+    project, the first quarter-second of the drums is now 8.4 dB louder than in preview.2's export, and the guitar, synth bass and violin
+    are 5.0, 3.5 and 2.3 dB louder, in line with the same notes a moment later;
+  - the first effect presets were far too loud (up to +25 dB): their gains had been tuned on loud test tones, and the compressor added
+    its own make-up gain on top of the one Web Audio already applies. Fixed by the level matching above;
+  - in the sound browser's preview, a preset with an articulation for unmarked notes (Slap Bass) was silent, because the articulation
+    was only applied on the playback path. The instrument host now applies it to every note it plays;
+  - the swara entry box read "one swara per beat beat" when the snap was set to a beat.
+
+**Compatibility**
+
+- No schema change: projects are still written as schema 2, or schema 3 when a track uses the sampler. Everything new is stored as
+  patch parameters and note articulations.
+- Two fixtures were written by 2.0.0-preview.2 itself (`scripts/make-compat-fixtures.mjs` serves that build's web assets from the
+  release `app.asar` and drives it in Edge): a generated arrangement on six engines (bowed, wind, plucked, synth, piano, drum kit) with
+  one edited sound, saved as schema 2, and the same project with a sampler track saved with its samples as schema 3. Both open in the
+  unit tests and in the UI test, compile, and save back in the schema they came in. The 1.4.0 fixture still opens with its seven tracks
+  on their classic voices.
+- None of the new playback features switches on by itself: for every track of the three fixtures, the tests check that the
+  articulation, slide, arpeggiator and pedal steps return the notes untouched, that no effect is active, and that voice leading and
+  power chords are off.
+- Stems of the schema 2 fixture were exported from preview.2 and from this build and compared sample by sample. The renderer is not
+  bit-exact even against itself (bow and breath noise and other random detail make two exports of the same build differ by -16 to
+  -35 dB relative to the signal), so the comparison is against that spread. With the pre-roll switched off for the test, every stem
+  differs from preview.2's by no more than two of this build's own exports differ from each other. With the pre-roll on, the starts
+  are louder (above), and the violin, flute and synth bass stems also differ in waveform, because their free-running vibrato and
+  LFOs start half a second earlier relative to the notes. Their level per half-second matches preview.2's (median +0.03 dB), and their
+  octave-band spectra match within 1 dB, except the synth bass above 8 kHz (-4 dB).
+- 2.0.0-preview.2 opens projects saved by this build. A copy of the fixture with drive and delay settings, smooth changes, sixteenth
+  picking, an articulation for unmarked notes, an arpeggiator, step-sequencer routing and palm-mute and accent marks was opened in
+  preview.2 and saved again: every parameter and every mark was still there. Preview.2 plays such a project without the Phase 5
+  features (dry, no articulations, no arpeggio).
+
+**Files**: new `src/studio/fx/{specs,chain,curves}.ts`, `src/studio/instruments/{artic,arp,pedal}.ts`, `src/studio/ui/Pedalboard.tsx`,
+`src/studio/{selftestFx,selftestPlay}.ts`, `tests/{fx,artic,perform,compat}.test.ts`,
+`tests/fixtures/{presets-2.0-preview.2,project-2.0-preview.2.swarastudio,project-2.0-preview.2-sampler.swarastudio}.json`,
+`scripts/make-compat-fixtures.mjs`; changed `compile.ts`, `engine.ts`, `selftest.ts`,
+`instruments/{guitar,host,dsp,realtime,params,presets,render}.ts`, `library/meta.ts`,
+`ui/{InstrumentEditor,PianoRoll,ParamControl}.tsx`, `ui/studio.css`, `scripts/{test-audio,test-ui}.mjs`,
+`tests/{guitar,library,presets}.test.ts`.
+
+**Tests**
+
+- `npx vitest run`: 208 passed, 1 skipped (the zip test needs Python). New since Phase 4:
+  - effects (15): parameter registration, the cache keys, chain order, tempo sync, tail length, shaper curves (bounded, monotonic,
+    harmonics grow with drive, overdrive asymmetric, fuzz gating), and the reverb impulses (repeatable, decorrelated, decay time, early
+    reflections, tone, the spring's chirps);
+  - guitar (13 more, 27 in all): ranked shapes per chord, hand-move costs, the voice-leading path (checked against every combination),
+    power chords (root, fifth and octave of the written bass), Travis and arpeggio patterns at both note values;
+  - articulations (8), the pedal, arpeggiator and realism parameters (20), compatibility with 1.4.0 and preview.2 projects (5), and the
+    snapshot of the 133 earlier presets.
+- `npm run test:audio` (headless Edge, real engine): 74 checks pass, 38 of them new:
+  - effects (19): drive harmonics and asymmetry, amp gain and tone stack, cabinet roll-off, chorus width, phaser notches, tremolo rate,
+    depth and tempo sync, auto-pan, rotary speeds, synced delay and its feedback, ping-pong sides, reverb decay times, auto-wah, the
+    compressor's range, a guitar through four units rendering cleanly with its tail, level matching, and look-ahead compensation;
+  - playing (19): synth and rendered staccato, accents and ghost notes (synth and drum kit), slide-in, arpeggio picking, power chords,
+    the first note of an export at full level, stereo spread, the sustain pedal, sympathetic resonance, the fretless "mwah", swell,
+    spiccato, tremolo speed, tonguing, flutter-tongue (25.1 Hz), the arpeggiator's pitches and the step modulation;
+  - the preset checks now cover 145 instrument presets: all audible, in tune, every pair different, loudness within -7.2 to +6.8 dB of
+    the median.
+- `npm run test:ui`: 51 checks pass, 19 of them new: the pedalboard (add two units and see them in chain order, edit a pedal control,
+  bypass, remove, undo), the guitar controls in the note editor (Travis picking offers the note value, a tuning offers smooth changes,
+  power chords hide it), the chord tool, the articulation menu and its marks, the step editor and its "not heard yet" hint, and the two
+  preview.2 projects. No page errors.
+- `npx tsc -b` and `npm run build` succeed.
+
+**Limitations (honest)**
+
+- Effects:
+  - the order is fixed, and there is one chain per track. Free routing, buses, sends, sidechain and automation of effect settings are
+    Phase 10;
+  - the amp and cabinet are built from wave shapers and filters and checked against the targets in the audio checks; they are not
+    captures of real amplifiers or measured cabinet responses. Reverbs use generated impulse responses, not recorded spaces;
+  - tempo-synced delay and tremolo use the tempo at the start of the song and do not follow a tempo map;
+  - there is no noise gate;
+  - a setting changed during playback is applied by rebuilding the track's instrument and effect chain, not by a smooth change of the
+    running sound;
+  - level matching relies on the compressor make-up gain defined in the Web Audio specification. It was measured in Edge only.
+- Articulations:
+  - accent and ghost notes work through velocity, so how much they change depends on how strongly the instrument responds to velocity
+    (on the synth, that is the patch's velocity amount);
+  - a slide always comes from the previous note, and only when it is within an octave; a note that already has a gamaka keeps it;
+  - only plucked strings can set an articulation for unmarked notes;
+  - strum direction still cannot be set per chord (Phase 8).
+- The sustain pedal is played automatically from the chosen mode. There is no recorded pedal (MIDI CC 64), and the CC lanes in the
+  project model are still not played (Phase 8). Staccato notes stay short with the pedal down.
+- Sympathetic resonance is part of each note's rendered sample, so it does not change with the pedal, as it would on a real piano.
+- The fretless "mwah" is a filter-sweep approximation, not a model of the string against the fingerboard.
+- The step sequencer restarts with every note; it has no free-running mode, and its speed is set by the tempo when the note starts.
+- Strums, picking patterns, arpeggios and pedal lengths are worked out at playback from the notes as written. MIDI export still writes
+  the notes as written.
+- Voice leading is off unless "Smooth changes" is ticked, so older projects keep their chord shapes.
+- Exports of older projects are not sample-identical to preview.2's, because of the pre-roll fix and the shifted phase of free-running
+  modulation described above. Exports were never bit-exact, because of random noise in several engines.
+- The new presets' tags were assigned by hand. The loudness spread grew from -6.4 to +6.6 dB to -7.2 to +6.8 dB of the median.
+- The UI test ran on desktop Edge only. The Android build was not tested in this phase.
+
+**Build**: packaged as `2.0.0-preview.3` (`release/SwaraSense-Setup-2.0.0-preview.3.exe` and the portable exe). The user-data folder
+was copied to `%APPDATA%\SwaraSense-backup-2.0.0-preview.2`, preview.2 was uninstalled silently, and preview.3 was installed per user;
+the user data was kept. A read-only launch of the installed app (Playwright's Electron driver, no clicks) reported version
+2.0.0-preview.3 from both the app and the preload bridge, loaded the main window with its saved settings, and logged no page errors.
+
+**Remaining for later phases**: the composition engines (6) and genre composers (7); per-chord strum direction, CC lanes including a
+recorded sustain pedal, and MIDI input (8); effect routing, buses, sends, sidechain and effect automation (10); exporting the performed
+notes (strums, picking, arpeggios) to MIDI (11).
+
+### 2.0.0-preview.4: melody variety, raga guide, Cinema 2026, idea mixing, lyrics, auto-tune, quick mix (user-requested slice)
+
+The user reported that every raga and style produced a similar range of tune, that the raga names meant nothing to them, and asked
+for 2026 cinema music with a brief inside the app, easy mixing and composing, varied catchy lyrics, and auto-tune. This slice answers
+that request. It sits between phases 5 and 6 and does not replace the Phase 6 and 7 composition engines.
+
+**Melody variety (generator version 2)**
+
+- Cause found: all styles shared one melody writer. Rhythm cells, register, leap size and hook shape were the same for every style,
+  so only the raga's notes and the backing changed.
+- `src/generate/phrasing.ts` defines 23 melody feels (for example kriti, ballad, gaana, trap flow, mass BGM, lo-fi loop, stadium).
+  Each feel sets rhythm cells with rests, phrase-end holds, breaths, pickups, register centre and span, leap and repeat weights,
+  contours, start and target notes, and a hook form (repeat, call and answer, sequence, AABA). Every style maps to one feel.
+- Small per-seed variations of the feel use their own random stream, so the main stream of the generator is unchanged.
+- Measured across styles on the same raga and seed (version 2): mean lead pitch from 4.8 semitones above Sa (trap) to 10.2 (Tamil
+  kuthu); mean note length from 0.44 beats (trap) to 1.01 beats (cinematic); leap and repeat ratios differ per feel. Before the change
+  the mean pitch differed by about 0.45 semitone across styles.
+- `GenParams.genVersion` selects the writer. New songs use version 2. Settings, Tamil state, backups and Studio projects saved by
+  earlier builds load as version 1 and reproduce their old takes. 104 version-1 songs are fingerprinted in
+  `tests/fixtures/generator-v1-fingerprints.json` and still match byte for byte.
+- Create and the Studio generator have a "Melody feel" choice: match the style, any feel, or "Original melody writer (1.x takes)".
+
+**Raga guide (Ragas tab)**
+
+- Feeling tiles, one per Song Wizard mood, list the ragas hand-picked for that mood.
+- Each raga shows four meters worked out from its scale: colour (dark to bright, from raised and lowered notes), notes (5 to 7),
+  flavour (familiar to exotic, high when two neighbouring notes are three semitones apart) and melody path (straight to zig-zag).
+  These are rule-based descriptions of the scale, not listening tests.
+- "Same tune in different ragas" plays one fixed 16-beat tune written in scale degrees, so only the raga changes. Ragas can be added
+  to the comparison as chips. A "Hear it in a tune" button plays a short hook in the raga.
+
+**Cinema 2026 brief and styles (Create tab)**
+
+- A new style group, Cinema 2026, with six styles: anthem, melody, bounce, BGM, sad and rap hook. There are now 6 groups and 32 styles.
+- A brief inside the app describes eight traits of South Indian film music up to mid-2026, each with how to get it in SwaraSense, and
+  six one-click recipes that set style, raga, tempo and feel. The brief describes general traits. It does not copy any film or song.
+
+**Idea mixing and restyle (Create tab)**
+
+- "Compare 3 ideas and mix the best parts" generates three takes (A, B, C) with the same settings and different seeds. Each section
+  can be played and chosen from any take, and the mix becomes the current song. Takes with the same settings share section times, so
+  sections join on the beat.
+- The recipe (seeds and choices) is stored in `GenParams.ideas`, so a mixed song reproduces from its settings. Older builds ignore
+  the field and play take A.
+- "Same tune, another style" keeps every setting that shapes the melody and changes the backing style, so the lead notes stay
+  identical.
+
+**Lyric helper (Create and Tamil tabs)**
+
+- Writes lines for each section of the song from original phrase banks in six themes (love, heartbreak, mass, dance, friendship,
+  motivation), in Tanglish, Tamil script, English, or a mix with rap sections in Tanglish.
+- Lines are scored for syllable fit to the section's notes, for the line's role in the section, and for rhyme with the previous line.
+  A line already used in the sheet costs much more than any other choice, and lines and words from recent sheets are penalised.
+  The memory of recent sheets is kept on the device (`swarasense.lyricMemory.v1`) and can be cleared.
+- The helper adds lines below the user's lyrics. It never replaces them.
+
+**Auto-tune (Studio, audio regions)**
+
+- `src/studio/tune.ts`: YIN pitch detection (16 kHz copy, 10 ms hop), a correction curve with retune speed, amount, humanize and
+  0.65-semitone hysteresis, and TD-PSOLA resynthesis with phase-locked pitch marks. Presets: natural (90 ms), pop (25 ms), hard (0 ms).
+- Target notes come from the song's raga or all 12 notes. Processing yields to the UI, so it does not block playback controls.
+- Non-destructive: the original recording stays in storage, the region points to it in `audio.src`, and the settings are kept in
+  `audio.tune`. "Remove" goes back to the original. Older builds ignore the new field and play the tuned audio.
+- Measured: in unit tests, synthetic voices that were off pitch end within 8 cents of the target note after the hard preset, and an
+  in-tune voice is changed by less than 6 cents on average. In the UI test, a clip 40 cents sharp was corrected by 40 cents on average.
+
+**Vocal presets and Quick mix (Studio)**
+
+- Five vocal sound presets (pop, ballad, rap, phone, double) set the track's EQ, compressor, drive, sends and pan in one click.
+- Quick mix renders each track alone, measures its loudness, and sets faders relative to the lead by role (drums, bass, pads and so
+  on), then applies one of five mix styles (balanced, vocal up front, club, cinematic, lo-fi). No fader is set above 1.2. The whole
+  change is one undo step.
+- Both use the existing channel-strip controls, because insert effects are not built yet (Phase 10).
+
+**Other fix**
+
+- "Save project + audio" did not include audio from recording takes. It now bundles every take and the original recording behind a
+  tuned region.
+
+**Tests**
+
+- New unit tests: `generator-variety` (9), `guide` (6), `lyrics` (9), `tune` (9), `mixpresets` (4), `ideas` (6). In all, 251 unit
+  tests pass in 23 files (1 skipped), 74 of 74 audio checks pass, and 64 of 64 UI checks pass, including opening a 1.4.0 project and a
+  2.0 preview project.
+- The 13 new UI checks cover auto-tune, the vocal compressor preset, Quick mix, removing auto-tune, the six Cinema 2026 styles, the
+  brief and a recipe, idea mixing, restyle, lyrics in Create, the feeling finder, same-tune playback, and lyrics added below existing
+  text in the Tamil tab.
+
+**Limitations**
+
+- There is no singing voice. SwaraSense does not synthesise vocals. Lyrics are text for the user to sing or record.
+- Lyrics are rule-based, built from fixed phrase banks with no language model. The Tamil and Tanglish lines should be checked by a
+  native speaker before release. Variety is limited by the size of the banks.
+- Auto-tune expects one voice at a time. Chords, heavy reverb or noise confuse the pitch detector. It has no formant control and no
+  real-time mode.
+- The raga meters are rule-based summaries of the scale. They do not describe gamakas or how a raga is sung.
+- The Cinema 2026 brief describes general traits as known up to mid-2026. It is not a study of current charts.
+- Quick mix and vocal presets only use the channel strip. True insert chains, buses and sidechain wait for Phase 10.
+- Idea mixing swaps whole sections. It cannot mix within a section.
+- The UI test ran on desktop Edge only. The Android build was not tested in this slice.
+
+**Files**: new `src/generate/phrasing.ts`, `src/generate/ideas.ts`, `src/generate/cinema2026.ts`, `src/theory/guide.ts`,
+`src/lyrics/bank.ts`, `src/lyrics/write.ts`, `src/studio/tune.ts`, `src/studio/mixpresets.ts`, `src/ui/RagaGuide.tsx`,
+`src/ui/CinemaBrief.tsx`, `src/ui/LyricHelper.tsx`, `src/ui/IdeasPanel.tsx`; changed `arrange.ts`, `melody.ts`, `styles.ts`,
+`assistant.ts`, `store.ts`, `fromSong.ts`, `model.ts` (optional `tune` field, schema stays 3), `TamilView.tsx`, `CreateView.tsx`,
+`RagasView.tsx`, `GeneratePanel.tsx`, `PianoRoll.tsx`, `Mixer.tsx`, `ExportPanel.tsx` and the style sheets.
+
+**Build**: packaged as `2.0.0-preview.4` (`release/SwaraSense-Setup-2.0.0-preview.4.exe` and the portable exe). The user-data folder
+was copied to `%APPDATA%\SwaraSense-backup-2.0.0-preview.3`, preview.3 was uninstalled silently, and preview.4 was installed per user;
+the user data was kept. A read-only launch of the installed app (Playwright's Electron driver, no clicks) reported version
+2.0.0-preview.4 from both the app and the preload bridge, loaded the main window with its saved settings, and logged no page errors.
+
+**Remaining for later phases**: unchanged from preview.3. Phase 6 (composition engines) is next.

@@ -7,7 +7,7 @@ import {
 } from 'lucide-react';
 import { useStore, type TamilState } from '../state/store';
 import { STYLES, type StyleId } from '../generate/styles';
-import { generateSong, paramsForStyle, type GenParams } from '../generate/arrange';
+import { GEN_VERSION, generateSong, paramsForStyle, type GenParams } from '../generate/arrange';
 import { lineBeatsFor, TALAS } from '../generate/rhythm';
 import { randomSeed } from '../generate/rng';
 import { BLOCKS, BLOCK_ORDER, TEMPLATES, VIBES, VIBE_BY_STYLE, blockNames, blocksFromTemplate, lyricSkeleton, newBlock, planFromBlocks, type BlockType } from '../generate/tamil';
@@ -21,6 +21,7 @@ import { KolamMini } from './Kolam';
 import { Timeline, usePlayhead } from './charts';
 import { ScreenTips, Term } from './Help';
 import { playScale } from './actions';
+import { LyricHelper } from './LyricHelper';
 import type { Song } from '../generate/types';
 
 const ICONS: Record<string, typeof Heart> = {
@@ -31,7 +32,7 @@ function studioParams(t: TamilState, tonicPc: number, tonicOctave: number, plan 
   const st = STYLES[t.vibe] ?? STYLES.tKuthu;
   const ragaName = getRaga(t.ragaId).name;
   return {
-    ...paramsForStyle(st.id, { ragaId: t.ragaId, tonicPc, tonicOctave, seed: t.seed }),
+    ...paramsForStyle(st.id, { ragaId: t.ragaId, tonicPc, tonicOctave, seed: t.seed, genVersion: t.genVersion ?? 1 }),
     bpm: t.bpm ?? st.bpm[2],
     plan,
     catchy: t.catchy,
@@ -68,7 +69,7 @@ export function TamilView() {
   const seconds = Math.round((totalLines * L * 60) / bpm);
 
   // the full song is generated (silently) so lyrics can be checked against the real tune
-  const paramsKey = JSON.stringify([t.vibe, t.ragaId, t.seed, bpm, t.catchy, t.blocks, tonicPc, tonicOctave]);
+  const paramsKey = JSON.stringify([t.vibe, t.ragaId, t.seed, bpm, t.catchy, t.blocks, tonicPc, tonicOctave, t.genVersion]);
   const preview = useMemo<Song>(() => generateSong(studioParams(t, tonicPc, tonicOctave)), [paramsKey]); // eslint-disable-line react-hooks/exhaustive-deps
   const hookNotes = useMemo(() => {
     const hook = generateSong(studioParams(t, tonicPc, tonicOctave, HOOK_PLAN));
@@ -81,8 +82,8 @@ export function TamilView() {
     setTamil({ vibe: id, ragaId: keepRaga ? t.ragaId : v.ragas[0], template: v.template, blocks: blocksFromTemplate(v.template), bpm: null });
   };
 
-  const playHook = (seed = t.seed) => {
-    const p = studioParams({ ...t, seed }, tonicPc, tonicOctave, HOOK_PLAN);
+  const playHook = (seed = t.seed, genVersion = t.genVersion) => {
+    const p = studioParams({ ...t, seed, genVersion }, tonicPc, tonicOctave, HOOK_PLAN);
     const s = generateSong({ ...p, title: `Hook · ${p.title}` });
     setSong(s, 'tamil');
     player.load(s);
@@ -92,8 +93,8 @@ export function TamilView() {
 
   const newHook = () => {
     const seed = randomSeed();
-    setTamil({ seed });
-    playHook(seed);
+    setTamil({ seed, genVersion: GEN_VERSION });
+    playHook(seed, GEN_VERSION);
   };
 
   const build = (over?: Partial<TamilState>) => {
@@ -113,7 +114,7 @@ export function TamilView() {
     const v = VIBES[Math.floor(Math.random() * VIBES.length)];
     const over: Partial<TamilState> = {
       vibe: v.style, ragaId: v.ragas[Math.floor(Math.random() * v.ragas.length)], template: v.template,
-      blocks: blocksFromTemplate(v.template), seed: randomSeed(), bpm: null, title: '',
+      blocks: blocksFromTemplate(v.template), seed: randomSeed(), genVersion: GEN_VERSION, bpm: null, title: '',
     };
     setTamil(over);
     build(over);
@@ -316,6 +317,7 @@ export function TamilView() {
             <button className="btn small" onClick={() => setTamil({ lyrics: (t.lyrics.trim() ? t.lyrics.trim() + '\n\n' : '') + lyricSkeleton(t.blocks) })}><ListMusic size={14} /> Add section headers</button>
             {t.lyrics && <button className="btn small ghost" onClick={() => setTamil({ lyrics: '' })}>Clear</button>}
           </div>
+          <LyricHelper blocks={t.blocks} song={preview} lineBeats={L} style={style.id} lyrics={t.lyrics} onApply={(lyrics) => setTamil({ lyrics })} />
           <div className="panel flat stack" style={{ gap: 6 }}>
             <div className="row"><Lightbulb size={16} /><b>Tips for a {vibe.short.toLowerCase()} song</b></div>
             <ul className="list-plain">{vibe.tips.map((x) => <li key={x}>{x}</li>)}</ul>

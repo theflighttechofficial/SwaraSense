@@ -3,10 +3,12 @@ import type { Kit } from './rhythm';
 
 export type StyleId = 'classical' | 'film80s' | 'synth90s' | 'kuthu' | 'romantic' | 'devotional' | 'lofi' | 'meditation' | 'modernPop' | 'edm' | 'trap' | 'indie' | 'cinematic' | 'rnb'
   | 'tKuthu' | 'tGaana' | 'tMelody' | 'tMass' | 'tRap' | 'tIndie' | 'tSoup' | 'tFolk' | 'tRetro'
-  | 'teMass' | 'teFolk' | 'teMelody';
-export type StyleGroup = 'tamil' | 'telugu' | 'modern' | 'retro' | 'traditional';
+  | 'teMass' | 'teFolk' | 'teMelody'
+  | 'c26Anthem' | 'c26Melody' | 'c26Bounce' | 'c26Bgm' | 'c26Sad' | 'c26RapHook';
+export type StyleGroup = 'cinema26' | 'tamil' | 'telugu' | 'modern' | 'retro' | 'traditional';
 
 export const STYLE_GROUPS: { id: StyleGroup; name: string; blurb: string }[] = [
+  { id: 'cinema26', name: 'Cinema 2026', blurb: 'Current South Indian film sounds: chant anthems, minimal melodies, bounce dance numbers, hero BGM, sad songs and rap with a sung hook' },
   { id: 'tamil', name: 'Tamil 2020s', blurb: 'Kuthu anthems, gaana, soft melodies, mass BGM, Tamil rap and indie' },
   { id: 'telugu', name: 'Telugu', blurb: 'Mass beats, janapadam folk with dappu, and soft Telugu film melodies' },
   { id: 'modern', name: 'Modern (2010s – today)', blurb: 'Current film pop, EDM, trap, indie and cinematic sounds' },
@@ -248,6 +250,56 @@ export const STYLES: Record<StyleId, Style> = {
     harmony: 'chords', bass: 'syncopated', arp: true, counter: 'fills',
     instruments: { lead: 'violin', counter: 'flute', pad: 'warmPad', bass: 'bass', arp: 'guitar' },
     drone: false, structure: 'full', reverb: 0.32, swing: 0, register: 'mid',
+  },
+
+  // ---- Cinema 2026: general current film-music traits (see src/generate/cinema2026.ts for the brief) ----
+  c26Anthem: {
+    id: 'c26Anthem', group: 'cinema26', feel: 'Stadium-size hero anthem: a short chant hook the crowd shouts back, brass and nadaswaram over taiko, 808 and choir.', name: 'Chant anthem',
+    blurb: 'Brass lead, nadaswaram answers, choir pad, 808 and big mass drums. Simple, shoutable hook.',
+    bpm: [138, 156, 148], tala: 'keherwa', kit: 'mass', density: 0.55, gamaka: 0.3, gamakaStyle: 'film',
+    harmony: 'chords', bass: 'pulse', arp: true, counter: 'response',
+    instruments: { lead: 'brass', counter: 'nadaswaram', pad: 'choir', bass: 'synthBass', arp: 'pluck' },
+    drone: false, structure: 'full', reverb: 0.3, swing: 0, register: 'high',
+  },
+  c26Melody: {
+    id: 'c26Melody', group: 'cinema26', feel: 'Minimal modern love melody: a close, soft vocal line with lots of space, warm keys and a deep soft 808.', name: 'Minimal melody',
+    blurb: 'Vocal-style lead, electric piano, warm pad, soft snaps and sub bass. Few notes, lots of air.',
+    bpm: [76, 92, 84], tala: 'keherwa', kit: 'melody2k', density: 0.32, gamaka: 0.45, gamakaStyle: 'film',
+    harmony: 'chords', bass: 'root', arp: true, counter: 'fills',
+    instruments: { lead: 'voice', counter: 'epiano', pad: 'warmPad', bass: 'synthBass', arp: 'epiano' },
+    drone: false, structure: 'full', reverb: 0.38, swing: 0, register: 'mid',
+  },
+  c26Bounce: {
+    id: 'c26Bounce', group: 'cinema26', feel: 'Mid-tempo dance number with a swung 3-3-2 bounce: parai and thavil over a four-on-the-floor kick and a rolling bass.', name: 'Bounce dance number',
+    blurb: 'Nadaswaram or whistle hook, plucks, syncopated bass, kuthu × EDM drums at a laid-back bounce tempo.',
+    bpm: [108, 122, 116], tala: 'keherwa', kit: 'kuthuEdm', density: 0.55, gamaka: 0.3, gamakaStyle: 'film',
+    harmony: 'chords', bass: 'syncopated', arp: true, counter: 'fills',
+    instruments: { lead: 'whistle', counter: 'nadaswaram', pad: 'synthPad', bass: 'synthBass', arp: 'pluck' },
+    drone: false, structure: 'full', reverb: 0.2, swing: 0.2, register: 'mid',
+  },
+  c26Bgm: {
+    id: 'c26Bgm', group: 'cinema26', feel: 'Hero entry BGM: a slow, huge string-and-brass theme with choir, cinematic drums and a deep pulse underneath.', name: 'Hero BGM theme',
+    blurb: 'String lead, brass answers, choir, cinematic drums. A short theme you can loop under a scene.',
+    bpm: [84, 100, 92], tala: 'keherwa', kit: 'epic', density: 0.45, gamaka: 0.35, gamakaStyle: 'film',
+    harmony: 'chords', bass: 'pulse', arp: false, counter: 'response',
+    instruments: { lead: 'strings', counter: 'brass', pad: 'choir', bass: 'synthBass', arp: 'pluck' },
+    drone: false, structure: 'short', reverb: 0.5, swing: 0, register: 'mid',
+  },
+  c26Sad: {
+    id: 'c26Sad', group: 'cinema26', feel: 'Sad song: an aching vocal-style line, violin answers and soft guitar, slow and bare until the last chorus.', name: 'Sad song',
+    blurb: 'Vocal-style lead, violin, warm pad, acoustic bass and guitar with a soft shaker.',
+    bpm: [64, 80, 72], tala: 'keherwa', kit: 'soft', density: 0.32, gamaka: 0.6, gamakaStyle: 'film',
+    harmony: 'chords', bass: 'root', arp: true, counter: 'shadow',
+    instruments: { lead: 'voice', counter: 'violin', pad: 'warmPad', bass: 'bass', arp: 'guitar' },
+    drone: false, structure: 'full', reverb: 0.42, swing: 0, register: 'mid',
+  },
+  c26RapHook: {
+    id: 'c26RapHook', group: 'cinema26', feel: 'Rap verses with a sung hook: trap hats and 808 under a sitar loop, with a melodic chorus between the verses.', name: 'Rap + sung hook',
+    blurb: 'Vocal-style hook, sitar loop, synth pad, 808 bass and trap drums. Leaves room to rap.',
+    bpm: [140, 160, 150], tala: 'keherwa', kit: 'trap', density: 0.45, gamaka: 0.4, gamakaStyle: 'film',
+    harmony: 'chords', bass: 'syncopated', arp: true, counter: 'fills',
+    instruments: { lead: 'voice', counter: 'sitar', pad: 'synthPad', bass: 'synthBass', arp: 'pluck' },
+    drone: false, structure: 'full', reverb: 0.25, swing: 0, register: 'mid',
   },
 };
 

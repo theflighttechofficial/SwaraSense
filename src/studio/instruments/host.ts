@@ -14,10 +14,14 @@ import type { Patch, StudioHit, StudioNote, Track } from '../model';
 import { samples } from './cache';
 import { performNotes } from './guitar';
 import { fallbackFor, getKit, padFor, padForNote, type KitDef, type PadDef } from './kits';
-import { bowedVoice, driveCurve, num, organVoice, str, synthVoice, windVoice, type NoteReq, type Params, type Voice, type VoiceHost } from './realtime';
+import { bowedVoice, driveCurve, num, organVoice, str, synthVoice, velCurve, windVoice, type NoteReq, type Params, type Voice, type VoiceHost } from './realtime';
 import { LAYERS, layerGain, layerOf, pitchGroup, renderParams, ROUND_ROBIN, specKey, type DrumSpec, type NoteSpec, type RenderedEngine, type RenderSpec } from './render';
+import { samplerPadFor, samplerVoice, zonesAt } from './sampler';
+import { loadSample, sampleBuffer, samplePeak } from '../library/sampleStore';
+import { buildFxChain } from '../fx/chain';
+import { articulate, defaultArt, withDefaultArt } from './artic';
 
-export type EngineId = 'classic' | 'classic-drums' | 'tanpura' | 'drumkit' | RenderedEngine | 'synth' | 'organ' | 'bowed' | 'wind';
+export type EngineId = 'classic' | 'classic-drums' | 'tanpura' | 'drumkit' | RenderedEngine | 'synth' | 'organ' | 'bowed' | 'wind' | 'sampler';
 
 const REALTIME: Record<string, (h: VoiceHost, P: Params, n: NoteReq) => Voice> = { synth: synthVoice, organ: organVoice, bowed: bowedVoice, wind: windVoice };
 const RENDERED = new Set<string>(['piano', 'epiano', 'pluck', 'mallet']);
@@ -93,10 +97,10 @@ export function trackSpecs(t: Track, tonicHz: number): RenderSpec[] {
     const kind = patch.engine as RenderedEngine;
     const rp = renderParams(kind, P);
     // the notes as performed (guitar voicings move chord notes to other pitches); timing does not matter here
-    for (const r of t.regions) for (const n of performNotes(t, r, () => 120)) {
+    for (const r of t.regions) for (const n of performNotes(t, withDefaultArt(t, r), () => 120)) {
       if (!visible(r, n.t)) continue;
       const midi = soundingPitch(P, n.p);
-      const layer = layerOf(n.v);
+      const layer = layerOf(velCurve(articulate(kind, n, 1).v, str(P, 'velcurve', 'linear')));
       const art = kind === 'pluck' && n.a && PLUCK_ARTS.has(n.a) ? n.a : '';
       add(`${pitchGroup(kind, midi).root}|${layer}|${art}`, ROUND_ROBIN[kind], (rr) => noteSpec(kind, rp, midi, layer, rr, art));
     }
@@ -109,7 +113,7 @@ export function trackSpecs(t: Track, tonicHz: number): RenderSpec[] {
     };
     for (const r of t.regions) {
       for (const h of r.hits ?? []) if (visible(r, h.t)) hitPad(padFor(kit, h.s), h.v);
-      for (const n of r.notes ?? []) if (visible(r, n.t)) hitPad(padForNote(kit, n.p), n.v);
+      for (const n of r.notes ?? []) if (visible(r, n.t)) hitPad(padForNote(kit, n.p), articulate('drumkit', n, 1).v);
     }
   }
   for (const c of counts.values()) for (let rr = 0; rr < Math.min(c.rr, c.n); rr++) out.push(c.make(rr));
@@ -135,6 +139,8 @@ export interface HostEnv {
   /** where the host's output goes (the track's channel strip input) */
   dest: AudioNode;
   tonicHz: number;
+  /** tempo at the start of the song, for tempo-synced delays and tremolos (120 when not given) */
+  bpm?: number;
 }
 
 type ModName = 'bend' | 'mod' | 'at' | 'expr' | 'cut' | 'res' | 'wt' | 'fm';
@@ -201,6 +207,15 @@ export class TrackHost {
       tail.connect(lp); tail = lp;
       this.owned.push(lp);
     }
+    // the instrument's own effects (amp, cabinet, pedals, delay, reverb: fx/chain.ts); nothing is added when all are off
+    const fx = buildFxChain(ctx, this.P, { bpm: env.bpm ?? 120 });
+    if (fx) {
+      tail.connect(fx.input); tail = fx.output;
+      this.owned.push(...fx.nodes);
+      this.fxSources = fx.sources;
+      this.fxTail = fx.tail;
+      this.lead += fx.latency;
+    }
     // expression (CC 11) as a gain stage: base 1 plus the 'expr' modulation source (0 = no change)
     const expr = ctx.createGain();
     expr.gain.value = 1;
@@ -212,6 +227,9 @@ export class TrackHost {
   }
 
   private exprGain: GainNode | null = null;
+  private fxSources: AudioScheduledSourceNode[] = [];
+  /** seconds the effects ring on after the last voice (delay echoes, reverb) */
+  fxTail = 0;
 
   /** A host-level modulation source (pitch bend in cents, mod wheel 0..1, aftertouch 0..1, expression offset, macros). */
   modParam(name: ModName): AudioParam | null {
@@ -289,21 +307,30 @@ export class TrackHost {
       case 'classic':
       case 'classic-drums': {
         const inst = getInstrument(this.legacyVoice);
-        const curve = gamakaCurve({ t: n.t, d: durBeats, p: n.p, v: n.v, g: n.g } as NoteEv, sec);
-        inst.play({ ctx, out: this.input, noise }, { t: time, dur: sec, freq: midiToHz(n.p + inst.octave), vel: n.v, curve });
+        const A = articulate(this.engine, n, sec);
+        const curve = gamakaCurve({ t: n.t, d: durBeats, p: n.p, v: A.v, g: n.g } as NoteEv, A.sec);
+        inst.play({ ctx, out: this.input, noise }, { t: time, dur: A.sec, freq: midiToHz(n.p + inst.octave), vel: A.v, curve });
         return;
       }
       case 'drumkit': {
         const pad = padForNote(this.kit!, n.p);
-        if (pad) this.playPad(pad, time, n.v);
+        if (pad) this.playPad(pad, time, articulate('drumkit', n, sec).v);
         return;
       }
     }
     this.prune();
     const P = this.P;
     const midi = soundingPitch(P, n.p);
+    // a plucked-string patch's articulation for unmarked notes (compiled playback has applied it already; live keys,
+    // MIDI input and previews come here directly)
+    if (!n.a) { const d = defaultArt({ patch: this.patch }); if (d) n = { ...n, a: d }; }
+    // generic articulations (accent, ghost, staccato); the ones an engine renders itself pass through as `art`
+    const A = articulate(this.engine, n, sec);
+    if (A.v !== n.v) n = { ...n, v: A.v };
+    sec = A.sec;
     const curve = gamakaCurve({ t: n.t, d: durBeats, p: n.p, v: n.v, g: n.g } as NoteEv, sec);
-    if (RENDERED.has(this.engine)) { this.playRendered(this.engine as RenderedEngine, n, midi, time, sec, curve); return; }
+    if (RENDERED.has(this.engine)) { this.playRendered(this.engine as RenderedEngine, n, midi, time, sec, curve, A.stacc); return; }
+    if (this.engine === 'sampler') { this.playSampler(zonesAt(this.patch.zones ?? [], midi, Math.max(1, Math.round(n.v * 127))), midi, n, time, sec, curve, bpm); return; }
     const voiceFn = REALTIME[this.engine];
     if (!voiceFn) return;
     // mono instruments glide from the note still held; polyphonic ones steal the oldest voice past the limit
@@ -315,8 +342,36 @@ export class TrackHost {
       }
     } else this.limitPolyphony(time, Math.max(1, num(P, 'poly', 16)));
     const taps: [AudioNode, AudioNode][] = [];
-    const voice = voiceFn(this.scope(taps), P, { time, dur: sec, midi, vel: n.v, curve, art: n.a, glideFrom, bpm });
-    this.voices.push({ start: time, off: time + sec, end: voice.end, midi, stop: (at, fast) => voice.stop(at, fast), taps });
+    const t0 = this.lead ? Math.max(this.env.ctx.currentTime, time - this.lead) : time;
+    const voice = voiceFn(this.scope(taps), P, { time: t0, dur: sec, midi, vel: n.v, curve, art: n.a, glideFrom, bpm });
+    this.voices.push({ start: t0, off: t0 + sec, end: voice.end, midi, stop: (at, fast) => voice.stop(at, fast), taps });
+  }
+
+  /**
+   * Play one of the sampler zones in `cands` (several: they take turns). A sample that is not decoded yet is loaded in
+   * the background and the note stays silent, like a missing file.
+   */
+  private playSampler(cands: number[], midi: number, n: StudioNote, time: number, sec: number, curve: Float32Array | null, bpm: number): void {
+    if (!cands.length) return;
+    const zones = this.patch.zones ?? [];
+    const z = zones[cands.length > 1 ? cands[this.nextRR(`s|${cands.join(',')}`, cands.length)] : cands[0]];
+    const buf = sampleBuffer(z.sample);
+    if (!buf) { this.misses++; void loadSample(z.sample); return; }
+    const P = this.P;
+    if (z.choke) {
+      for (const v of this.voices) if (v.choke === z.choke && v.end > time && v.start < time) { v.stop(time, true); v.end = Math.min(v.end, time + 0.06); }
+    }
+    const mono = num(P, 'mono', 0) > 0;
+    let glideFrom: number | null = null;
+    if (mono) {
+      for (const v of this.voices) {
+        if (v.off > time + 1e-4 && v.start < time) { glideFrom = v.midi; v.stop(time, true); v.end = Math.min(v.end, time + 0.06); v.off = time; }
+      }
+    } else this.limitPolyphony(time, Math.max(1, num(P, 'poly', 32)));
+    const taps: [AudioNode, AudioNode][] = [];
+    const at = this.lead ? Math.max(this.env.ctx.currentTime, time - this.lead) : time;
+    const voice = samplerVoice(this.scope(taps), P, { time: at, dur: sec, midi, vel: n.v, curve, art: n.a, glideFrom, bpm }, z, buf, samplePeak(z.sample));
+    this.voices.push({ start: at, off: at + sec, end: voice.end, midi, pad: z.pad, choke: z.choke, stop: (t, fast) => voice.stop(t, fast), taps });
   }
 
   /** Find a rendered sample: the exact one, another round robin, a neighbouring pitch group, or another layer. */
@@ -344,9 +399,10 @@ export class TrackHost {
     return null;
   }
 
-  private playRendered(kind: RenderedEngine, n: StudioNote, midi: number, time: number, sec: number, curve: Float32Array | null): void {
+  private playRendered(kind: RenderedEngine, n: StudioNote, midi: number, time: number, sec: number, curve: Float32Array | null, stacc = false): void {
     const P = this.P;
-    const layer = layerOf(n.v);
+    const v = velCurve(n.v, str(P, 'velcurve', 'linear'));
+    const layer = layerOf(v);
     const art = kind === 'pluck' && n.a && PLUCK_ARTS.has(n.a) ? n.a : '';
     const rr = this.nextRR(`${Math.round(midi)}|${layer}`, ROUND_ROBIN[kind]);
     const found = this.findNote(kind, midi, layer, rr, art);
@@ -356,9 +412,14 @@ export class TrackHost {
       if (v.midi === midi && v.end > time && v.start < time) { v.stop(time, kind === 'pluck'); v.end = Math.min(v.end, time + (kind === 'pluck' ? 0.06 : 0.25)); }
     }
     this.limitPolyphony(time, Math.max(1, num(P, 'poly', 48)));
-    const release = num(P, 'release', RELEASE[kind]);
-    const gain = layerGain(n.v, layer) * num(P, 'level', 1) * TRIM[kind];
-    this.startSample(found.buf, time, { shift: found.shift, curve, sec, gain, release, pan: 0, midi });
+    const set = num(P, 'release', RELEASE[kind]);
+    // staccato: the damper (or the fretting hand) stops the note quickly, even on instruments that ring out
+    const release = stacc ? Math.min(set < 0 ? 0.08 : set, 0.08) : set;
+    const gain = layerGain(v, layer) * num(P, 'level', 1) * TRIM[kind];
+    const at = this.lead ? Math.max(this.env.ctx.currentTime, time - this.lead) : time;
+    // stereo spread by pitch, as heard from the player's seat: low notes left, high notes right
+    const pan = num(P, 'spread', 0) * Math.max(-1, Math.min(1, (midi - 64) / 30));
+    this.startSample(found.buf, at, { shift: found.shift, curve, sec, gain, release, pan, midi });
   }
 
   private startSample(buf: AudioBuffer, time: number, o: { shift: number; curve: Float32Array | null; sec: number | null; gain: number; release: number; pan: number; midi: number; pad?: string; choke?: string }): void {
@@ -422,6 +483,18 @@ export class TrackHost {
       if (s) playStroke({ ctx: this.env.ctx, out: this.input, noise: this.env.noise, tonicHz: this.env.tonicHz }, s, time, h.v);
       return;
     }
+    if (this.engine === 'sampler') {
+      // a sampler kit: the zones mapped to the hit's pad (or the nearest stand-in), at their recorded pitch
+      const zones = this.patch.zones ?? [];
+      const pad = samplerPadFor(zones, h.s);
+      if (!pad) return;
+      const v127 = Math.max(1, Math.round(h.v * 127));
+      const cands = zones.map((z, i) => (z.pad === pad && v127 >= z.vlo && v127 <= z.vhi ? i : -1)).filter((i) => i >= 0);
+      const root = cands.length ? zones[cands[0]].root : 60;
+      // a hit has no length: the sample plays to its end (or to its release when it loops)
+      this.playSampler(cands, root, { t: 0, d: 4, p: root, v: h.v }, time, 30, null, 120);
+      return;
+    }
     if (!this.kit) return; // 2.0 melodic instruments have no drum pads
     const pad = padFor(this.kit, h.s);
     if (pad) this.playPad(pad, time, h.v);
@@ -465,14 +538,14 @@ export class TrackHost {
   /** Replaced by a new host (patch edited while playing): sounding notes ring out, then the nodes are released. */
   retire(): void {
     if (isLegacyEngine(this.engine)) return;
-    const tail = Math.max(0, ...this.voices.map((v) => v.end)) - this.env.ctx.currentTime;
-    setTimeout(() => this.dispose(), Math.min(15, Math.max(0.2, tail + 0.2)) * 1000);
+    const tail = Math.max(0, ...this.voices.map((v) => v.end)) - this.env.ctx.currentTime + this.fxTail;
+    setTimeout(() => this.dispose(), Math.min(25, Math.max(0.2, tail + 0.2)) * 1000);
   }
 
   dispose(): void {
     const now = this.env.ctx.currentTime;
     this.stopAll(now);
-    for (const s of Object.values(this.mods)) { try { s.stop(now + 0.1); } catch { /* stopped */ } }
+    for (const s of [...Object.values(this.mods), ...this.fxSources]) { try { s.stop(now + 0.1); } catch { /* stopped */ } }
     for (const n of this.owned) { try { n.disconnect(); } catch { /* gone */ } }
     this.voices = [];
   }

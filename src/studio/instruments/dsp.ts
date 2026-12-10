@@ -172,9 +172,18 @@ export interface PianoParams {
   /** prepared-piano objects on the strings 0..1 */ prepared: number;
   /** per-note tuning wander (vintage) 0..1 */ wobble: number;
   /** number of unison strings 1..2 */ strings: number;
+  /** sympathetic resonance of the undamped strings 0..1 */ res: number;
 }
 
-export const PIANO_DEFAULTS: PianoParams = { bright: 0.6, decay: 1, inharm: 1, detune: 1.2, hammer: 0.12, body: 0.5, felt: 0, noise: 0.3, tone: 0, prepared: 0, wobble: 0, strings: 2 };
+export const PIANO_DEFAULTS: PianoParams = { bright: 0.6, decay: 1, inharm: 1, detune: 1.2, hammer: 0.12, body: 0.5, felt: 0, noise: 0.3, tone: 0, prepared: 0, wobble: 0, strings: 2, res: 0 };
+
+/**
+ * Strings that ring in sympathy with a struck note when their dampers are up: [semitones from the note, which of
+ * the note's partials they answer, which of their own harmonics does]. Above the note, a string's fundamental meets
+ * one of the note's harmonics; below it, one of the string's harmonics meets the note's fundamental. The strings
+ * are tuned in equal temperament, so the twelfths and thirds sit a few cents off the pure ratios and beat gently.
+ */
+const SYMPATHETIC: [number, number, number][] = [[12, 2, 1], [19, 3, 1], [24, 4, 1], [28, 5, 1], [31, 6, 1], [-12, 1, 2], [-19, 1, 3], [-24, 1, 4]];
 
 export function renderPiano(midi: number, vel: number, params: Partial<PianoParams> = {}, sr = RENDER_SR, seed = 1): Float32Array {
   const P = { ...PIANO_DEFAULTS, ...params };
@@ -200,6 +209,23 @@ export function renderPiano(midi: number, vel: number, params: Partial<PianoPara
       addMode(out, sr, fk * Math.pow(2, cents / 1200), amp * 0.68, tk, 0, 0);
       addMode(out, sr, fk * Math.pow(2, -cents / 1200), amp * 0.32, tk * 2.8, 0, 0);
     } else addMode(out, sr, fk, amp, tk, 0, 0);
+  }
+  // sympathetic resonance: each answering string builds up over a few tens of milliseconds through the bridge and
+  // then decays slowly (it is only lightly coupled); weaker for strings answering with a higher harmonic
+  if (P.res > 0) {
+    for (const [semi, k, h] of SYMPATHETIC) {
+      const m = midi + semi;
+      if (m < 21 || m > 108) continue;
+      const f = hz(m) * h * Math.pow(2, wob / 1200);
+      if (f >= nyq) continue;
+      const comb = Math.abs(Math.sin(Math.PI * k * P.hammer));
+      const ak = (comb + 0.05) * Math.pow(k, -0.55) / (1 + Math.pow(k / kc, 2.2));
+      const amp = 0.3 * P.res * ak / h;
+      const tk = (1.6 * tau1) / (1 + 3 * Math.pow(f / 2600, 1.25));
+      const phase = r() * TAU;
+      addMode(out, sr, f, amp, tk, 0, phase);
+      addMode(out, sr, f, -amp, 0.04, 0, phase); // the difference rises from zero: a slow onset
+    }
   }
   // prepared piano: screws and rubber on the strings add metallic, inharmonic partials and buzz
   if (P.prepared > 0) {
@@ -307,6 +333,8 @@ export const BODIES: Record<string, BodyDef> = {
   jazz: { modes: [['peaking', 300, 1, 3]], lp: 2600, hp: 80, pickup: true, decay: 1.2 },
   bass: { modes: [['peaking', 90, 1.5, 3], ['peaking', 800, 1, 2]], lp: 3000, hp: 30, pickup: true, decay: 1.6 },
   upright: { modes: [['peaking', 72, 4, 8], ['peaking', 150, 3, 4], ['peaking', 400, 2, -3]], lp: 1800, hp: 35, decay: 0.8 },
+  // fretless bass: stopped by the fingertip, so a softer edge, longer sustain and the vocal "mwah" (see renderPluck)
+  fretless: { modes: [['peaking', 90, 1.5, 3], ['peaking', 750, 1.2, 2]], lp: 2400, hp: 30, pickup: true, decay: 1.9 },
   veena: { modes: [['peaking', 140, 4, 6], ['peaking', 430, 3, 4], ['peaking', 1600, 2, 3]], hp: 60, decay: 1.5 },
   sitar: { modes: [['peaking', 170, 3, 4], ['peaking', 1200, 2, 4], ['peaking', 3200, 2, 4]], hp: 90, decay: 1.6 },
   harp: { modes: [['peaking', 160, 2, 4], ['peaking', 520, 2, 2]], lp: 7000, hp: 50, decay: 1.6 },
@@ -386,6 +414,17 @@ export function renderPluck(midi: number, vel: number, params: Partial<PluckPara
   const nz = P.noise * (art === 'slap' ? 3 : 1);
   if (nz > 0) addNoise(out, sr, r, art === 'slap' ? 0.01 : 0.006, nz * 0.25 * vel, [new Biquad('highpass', 1500, 0.7, sr), new Biquad('lowpass', 7000, 0.7, sr)]);
   if (P.body === 'upright') addSweep(out, sr, 120, 70, 0.02, 0.05, 0.25 * vel, 0);
+  // fretless "mwah": the string rolls onto the fingerboard, so a vowel-like resonance opens up after the attack and
+  // slowly closes again (a peaking filter swept 420 Hz -> ~1.3 kHz -> back, re-tuned every 32 samples)
+  if (P.body === 'fretless') {
+    const bq = new Biquad('peaking', 420, 2.5, sr, 0);
+    const gain = 7 * (0.5 + 0.5 * vel);
+    for (let i = 0; i < out.length; i += 32) {
+      const t = i / sr, x = t / 0.09;
+      bq.set('peaking', 420 + 900 * x * Math.exp(1 - x), 2.5, sr, gain);
+      for (let k = i; k < Math.min(out.length, i + 32); k++) out[k] = bq.run(out[k]);
+    }
+  }
   rampIn(out, 0.0004 * sr);
   tilt(out, P.tone, sr);
   fadeOut(out, Math.min(0.25, len / sr / 3), sr);
@@ -460,6 +499,11 @@ function cymbalPartials(r: () => number, n: number, lo: number, hi: number): num
   for (let i = 0; i < n; i++) out.push(lo * Math.pow(hi / lo, r()));
   return out;
 }
+
+/** Drum models whose sound depends on the `tone` parameter (the instrument editor shows a pad Tone control only for these). */
+export const DRUM_TONE_MODELS: ReadonlySet<DrumModel> = new Set<DrumModel>([
+  'kick', 'snare', 'clap', 'hat', 'cymbal', 'tom', 'conga', 'bongo', 'taiko', 'timpani', 'frame', 'shaker', 'chenda', 'urumi', 'morsing', 'riser', 'noise',
+]);
 
 /** Render one drum hit. `rr` picks a round-robin variation; `tonicHz` lets tuned Indian drums follow Sa. */
 export function renderDrum(model: DrumModel, params: DrumParams, vel: number, sr = RENDER_SR, rr = 0, tonicHz = 277.18): Float32Array {
@@ -770,8 +814,9 @@ export function estimatePitch(buf: Float32Array, sr: number, lo = 40, hi = 2000,
     corr[lag] = s;
     if (s > best) { best = s; bestLag = lag; }
   }
-  // prefer the shortest lag that is almost as strong (avoids octave errors)
-  for (let lag = minLag; lag < bestLag; lag++) if ((corr[lag] ?? 0) > best * 0.92 && (corr[lag] ?? 0) >= (corr[lag - 1] ?? 0) && (corr[lag] ?? 0) >= (corr[lag + 1] ?? 0)) { bestLag = lag; break; }
+  // prefer the shortest lag that is almost as strong (avoids octave errors); only a real peak counts, not the edge of
+  // the search range (for low notes the correlation at the shortest lag is still high without being a peak)
+  for (let lag = minLag + 1; lag < bestLag; lag++) if (corr[lag] > best * 0.92 && corr[lag] > corr[lag - 1] && corr[lag] >= corr[lag + 1]) { bestLag = lag; break; }
   if (!bestLag) return 0;
   const y0 = corr[bestLag - 1] ?? 0, y1 = corr[bestLag], y2 = corr[bestLag + 1] ?? 0;
   const d = (y0 - 2 * y1 + y2) !== 0 ? (0.5 * (y0 - y2)) / (y0 - 2 * y1 + y2) : 0;

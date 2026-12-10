@@ -3,10 +3,14 @@
 // Schema 2 (SwaraSense 2.0) adds instrument patches, insert effects, buses and sends, automation of any parameter,
 // tempo and meter maps, MIDI controller data, drum patterns, audio takes and track freezing.
 // Every schema 2 field is optional or has a default, so schema 1 (1.4.0) projects load unchanged.
+// Schema 3 (2.0.0-preview.2) adds sampler instruments: key and velocity zones of the user's own samples (Patch.zones).
+// Files are written with the lowest schema that keeps everything in them (see schemaFor), so a project that does not
+// use a sampler is still schema 2 and opens in 2.0.0-preview.1; one that does is refused there with a clear message
+// instead of losing its zones.
 import type { Gamaka } from '../generate/types';
 import { meterOf, tempoOf, type MeterPoint, type TempoPoint } from './tempo';
 
-export const SCHEMA = 2;
+export const SCHEMA = 3;
 
 export type TrackKind = 'instrument' | 'drums' | 'audio';
 export type ParamValue = number | string;
@@ -41,6 +45,11 @@ export interface AudioClipRef {
   peaks?: number[];
   /** non-destructive processing: the untouched source clip and what was applied to make `clipId` */
   src?: { clipId: string; ratio: number; semis: number; reversed?: boolean };
+  /**
+   * Auto-tune settings that produced `clipId` from `src.clipId` (2.0.0-preview.4). Older versions ignore this
+   * field and play the tuned clip as recorded audio; nothing is lost.
+   */
+  tune?: { scale: 'raga' | 'chromatic'; speed: number; amount: number; humanize: number; ragaId: string; tonicMidi: number };
 }
 
 /** Continuous MIDI controller lanes stored in a region: pitch bend -1..1, mod wheel, expression, sustain pedal, aftertouch 0..1 */
@@ -100,6 +109,47 @@ export interface TrackMix {
   delay: number; // send 0..1 to the Echo return
 }
 
+/**
+ * One sample of a sampler instrument, mapped onto a key range and a velocity range. Zones that cover the same key and
+ * velocity take turns (round robin). Times are seconds into the sample; the original file is never modified.
+ */
+export interface SampleZone {
+  /** sample id in the sample library (derived from the SHA-256 of the original file) */
+  sample: string;
+  /** file name: shown to the user, and used to find the sample again when it is missing */
+  name: string;
+  /** MIDI note at which the sample plays at its recorded pitch */
+  root: number;
+  /** key range, MIDI notes, inclusive */
+  lo: number;
+  hi: number;
+  /** velocity range 1..127, inclusive */
+  vlo: number;
+  vhi: number;
+  /** fine tuning, cents */
+  tune?: number;
+  /** gain, dB */
+  gain?: number;
+  pan?: number;
+  /** playable part of the sample (end absent or 0: to the end of the file) */
+  start?: number;
+  end?: number;
+  /** sustain loop between loopStart and loopEnd while the note is held */
+  loop?: boolean;
+  loopStart?: number;
+  loopEnd?: number;
+  /** false: the sample plays at its recorded pitch whatever the key (drums, effects); absent means true */
+  track?: boolean;
+  /** raise the sample to full scale from its measured peak */
+  normalize?: boolean;
+  /** sum a stereo sample to mono */
+  mono?: boolean;
+  /** zones in the same choke group cut each other off */
+  choke?: string;
+  /** the drum pad this zone answers to on drum tracks (a stroke name such as kick, snare, hat) */
+  pad?: string;
+}
+
 /** An instrument: a sound engine and its parameters (flat keys such as "filter.cutoff"). */
 export interface Patch {
   /** preset this patch came from (factory id or user preset id) */
@@ -107,6 +157,8 @@ export interface Patch {
   engine: string;
   name: string;
   params: Record<string, ParamValue>;
+  /** sampler instruments: the mapped samples */
+  zones?: SampleZone[];
 }
 
 export interface FxSlot { id: string; type: string; on: boolean; params: Record<string, ParamValue> }
@@ -320,9 +372,41 @@ function slots(x: unknown): FxSlot[] | undefined {
   return x.filter((s) => isObj(s) && typeof s.type === 'string').map((s) => ({ id: String(s.id ?? uid('fx')), type: String(s.type), on: s.on !== false, params: params(s.params) }));
 }
 
+const key = (x: unknown, d: number) => Math.max(0, Math.min(127, Math.round(num(x, d))));
+const vel = (x: unknown, d: number) => Math.max(1, Math.min(127, Math.round(num(x, d))));
+const clampN = (x: unknown, lo: number, hi: number) => (typeof x === 'number' && Number.isFinite(x) ? Math.max(lo, Math.min(hi, x)) : undefined);
+
+/** Validate sampler zones: zones without a sample are dropped, ranges are clamped and ordered, unknown fields are dropped. */
+export function zonesOf(x: unknown): SampleZone[] | undefined {
+  if (!Array.isArray(x)) return undefined;
+  const out: SampleZone[] = [];
+  for (const z of x) {
+    if (!isObj(z) || typeof z.sample !== 'string' || !z.sample) continue;
+    const root = key(z.root, 60);
+    let lo = key(z.lo, root), hi = key(z.hi, root);
+    if (lo > hi) [lo, hi] = [hi, lo];
+    let vlo = vel(z.vlo, 1), vhi = vel(z.vhi, 127);
+    if (vlo > vhi) [vlo, vhi] = [vhi, vlo];
+    const zone: SampleZone = { sample: z.sample, name: String(z.name ?? 'Sample'), root, lo, hi, vlo, vhi };
+    const nums: [keyof SampleZone, number, number][] = [['tune', -1200, 1200], ['gain', -60, 24], ['pan', -1, 1], ['start', 0, 3600], ['end', 0, 3600], ['loopStart', 0, 3600], ['loopEnd', 0, 3600]];
+    for (const [k, a, b] of nums) { const v = clampN(z[k], a, b); if (v !== undefined && v !== 0) (zone as unknown as Record<string, number>)[k] = v; }
+    if (z.loop === true) zone.loop = true;
+    if (z.track === false) zone.track = false;
+    if (z.normalize === true) zone.normalize = true;
+    if (z.mono === true) zone.mono = true;
+    if (typeof z.choke === 'string' && z.choke) zone.choke = z.choke;
+    if (typeof z.pad === 'string' && z.pad) zone.pad = z.pad;
+    out.push(zone);
+  }
+  return out;
+}
+
 function patchOf(x: unknown): Patch | undefined {
   if (!isObj(x) || typeof x.engine !== 'string') return undefined;
-  return { id: String(x.id ?? x.engine), engine: x.engine, name: String(x.name ?? x.engine), params: params(x.params) };
+  const out: Patch = { id: String(x.id ?? x.engine), engine: x.engine, name: String(x.name ?? x.engine), params: params(x.params) };
+  const zones = zonesOf(x.zones);
+  if (zones) out.zones = zones;
+  return out;
 }
 
 function patterns(x: unknown): DrumPattern[] | undefined {
@@ -428,9 +512,20 @@ export function migrateProject(raw: unknown): Project {
   return out;
 }
 
+/** The lowest schema that keeps everything in a project: 3 when it uses sampler zones, otherwise 2. */
+export function schemaFor(p: Project): number {
+  return p.tracks.some((t) => t.patch?.zones) ? 3 : 2;
+}
+
+/** A project as written to disk or local storage, stamped with the lowest schema that keeps it intact. */
+export function projectForFile(p: Project): Project {
+  return { ...p, schema: schemaFor(p) };
+}
+
 /** Wrapper written to .swarastudio.json files. */
-export function projectFile(p: Project): string {
-  return JSON.stringify({ app: 'SwaraSense', kind: 'studio', schema: SCHEMA, savedAt: new Date().toISOString(), project: p });
+export function projectFile(p: Project, extra: Record<string, unknown> = {}): string {
+  const q = projectForFile(p);
+  return JSON.stringify({ app: 'SwaraSense', kind: 'studio', schema: q.schema, savedAt: new Date().toISOString(), project: q, ...extra });
 }
 
 /** Track output target, defaulting to the master bus; unknown bus ids fall back to master. */

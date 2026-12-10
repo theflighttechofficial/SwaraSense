@@ -19,11 +19,16 @@ import { RegionEditor } from './PianoRoll';
 import { Mixer } from './Mixer';
 import { GeneratePanel } from './GeneratePanel';
 import { ExportPanel } from './ExportPanel';
+import { SoundBrowser } from './SoundBrowser';
+import { InstrumentEditor } from './InstrumentEditor';
+import { initLibrary, importSampleFiles, useLibrary } from '../library/library';
+import { projectSamples } from '../engine';
 import './studio.css';
 
 const SNAPS: Snap[] = ['off', 'bar', 'beat', '1/2', '1/4', '1/8', '1/16', '1/3', '1/6'];
 const PANELS: { id: Panel; label: string }[] = [
-  { id: 'editor', label: 'Editor' }, { id: 'mixer', label: 'Mixer' }, { id: 'generate', label: 'Generate' }, { id: 'master', label: 'Master & export' },
+  { id: 'editor', label: 'Editor' }, { id: 'sounds', label: 'Sounds' }, { id: 'instrument', label: 'Instrument' }, { id: 'mixer', label: 'Mixer' },
+  { id: 'generate', label: 'Generate' }, { id: 'master', label: 'Master & export' },
 ];
 
 function fileSafe(s: string) { return s.replace(/[^\w\- ]+/g, '').trim().replace(/\s+/g, '-') || 'project'; }
@@ -57,6 +62,9 @@ export function StudioView() {
     window.addEventListener('pointermove', move);
     window.addEventListener('pointerup', up);
   };
+
+  // the sound library (user presets, packs, samples) lives in IndexedDB; load it once
+  useEffect(() => { if (!useLibrary.getState().ready) void initLibrary(); }, []);
 
   const secs = beatsToSeconds(project, pos);
   const raga = getRaga(project.ragaId);
@@ -120,21 +128,31 @@ export function StudioView() {
 
   const open = async (f: File) => {
     try {
-      const raw = JSON.parse(await f.text()) as { clips?: Record<string, { type: string; data: string }> };
+      const raw = JSON.parse(await f.text()) as { clips?: Record<string, { type: string; data: string }>; samples?: Record<string, { name: string; type: string; data: string }> };
       const p = migrateProject(raw);
-      // projects saved with "Save project + audio" carry their clips
-      for (const [id, c] of Object.entries(raw.clips ?? {})) {
-        const bin = atob(c.data);
+      const bytesOf = (data: string) => {
+        const bin = atob(data);
         const bytes = new Uint8Array(bin.length);
         for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-        await putClip(id, new Blob([bytes], { type: c.type }));
+        return bytes;
+      };
+      // projects saved with "Save project + audio" carry their clips and sampler samples
+      for (const [id, c] of Object.entries(raw.clips ?? {})) await putClip(id, new Blob([bytesOf(c.data)], { type: c.type }));
+      const embedded = Object.values(raw.samples ?? {});
+      if (embedded.length) {
+        const res = await importSampleFiles(embedded.map((x) => ({ name: x.name, type: x.type, bytes: bytesOf(x.data) })));
+        if (res.failed.length) toast(`${res.failed.length} embedded sample(s) could not be read`, 'error');
       }
       studioEngine.stop();
       useStudio.getState().load(p, 'Open project');
       const missing: string[] = [];
       const ctx = await unlockAudio();
       for (const t of p.tracks) for (const r of t.regions) if (r.audio && !(await loadBuffer(r.audio.clipId, ctx).catch(() => null))) missing.push(r.name || t.name);
-      toast(missing.length ? `Opened. ${missing.length} audio clip(s) are not on this device.` : `Opened “${p.name}”`, missing.length ? 'info' : 'ok');
+      if (!useLibrary.getState().ready) await initLibrary();
+      const have = new Set(useLibrary.getState().samples.map((x) => x.id));
+      const lost = projectSamples(p).filter((id) => !have.has(id)).length;
+      const parts = [missing.length ? `${missing.length} audio clip(s)` : '', lost ? `${lost} sampler sample(s)` : ''].filter(Boolean);
+      toast(parts.length ? `Opened. ${parts.join(' and ')} are not on this device${lost ? ' (relink them in Instrument)' : ''}.` : `Opened “${p.name}”`, parts.length ? 'info' : 'ok');
     } catch (e) { toast((e as Error).message, 'error'); }
   };
 
@@ -255,8 +273,10 @@ export function StudioView() {
         <div className="st-tabs" role="tablist">
           {PANELS.map((p) => <button key={p.id} role="tab" aria-selected={panel === p.id} onClick={() => setView({ panel: p.id })}>{p.label}</button>)}
         </div>
-        <div className={`st-dock-body ${panel === 'editor' ? 'fill' : ''}`}>
+        <div className={`st-dock-body ${panel === 'editor' || panel === 'sounds' ? 'fill' : ''}`}>
           {panel === 'editor' && <RegionEditor />}
+          {panel === 'sounds' && <SoundBrowser />}
+          {panel === 'instrument' && <InstrumentEditor />}
           {panel === 'mixer' && <Mixer />}
           {panel === 'generate' && <GeneratePanel />}
           {panel === 'master' && <ExportPanel />}

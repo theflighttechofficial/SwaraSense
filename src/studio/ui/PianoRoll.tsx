@@ -7,13 +7,22 @@ import { Grammar } from '../../generate/grammar';
 import { parseNotation } from '../../generate/notation';
 import { STROKE_NAMES } from '../../engine/drums';
 import { studioEngine } from '../engine';
-import { classicStroke } from '../instruments/host';
+import { classicStroke, resolvePatch } from '../instruments/host';
+import { ARTICULATIONS, articulationsFor } from '../instruments/artic';
 import { getKit, padFor } from '../instruments/kits';
+import { samplerPadFor, samplerPads } from '../instruments/sampler';
 import { STRUM_MODES, TUNINGS, VOICINGS } from '../instruments/guitar';
 import { secondsBetween, type Project, type Region, type StudioHit, type StudioNote, type Track } from '../model';
 import { useStudio, updateRegion, findRegion, snapBeat, snapStep, splitRegionAt, duplicateRegion, updateTrack } from '../store';
 import { quantize, transpose, humanize, snapToRaga, chordNotes, inRaga, nearestRagaPitch, notesInBox, legato, setVelocity } from '../edit';
 import { usePosition } from './hooks';
+import { TUNE_PRESETS, autotuneChannels, type TuneSettings } from '../tune';
+import { VOCAL_PRESETS } from '../mixpresets';
+import { loadBuffer, peaksOf, putClip } from '../clips';
+import { encodeWavPcm } from '../exporter';
+import { unlockAudio } from '../../engine/context';
+import { uid } from '../model';
+import { useStore } from '../../state/store';
 
 const KEY_H = 14;
 const LOW = 24, HIGH = 108;
@@ -249,6 +258,19 @@ function PianoRoll({ track, region, project }: { track: Track; region: Region; p
     setSwaraText('');
   };
 
+  // articulation of the selected notes: one value, or "*" when they differ
+  const arts = articulationsFor(resolvePatch(track).engine);
+  const selArt = !selNotes.length ? '' : selNotes.every((i) => (notes[i]?.a ?? '') === (notes[selNotes[0]]?.a ?? '')) ? notes[selNotes[0]]?.a ?? '' : '*';
+  const setArt = (a: string) => {
+    if (a === '*' || !selNotes.length) return;
+    setNotes(a ? `Articulation: ${ARTICULATIONS[a]?.label ?? a}` : 'Clear articulation', (ns) => ns.map((n, i) => {
+      if (!selNotes.includes(i)) return n;
+      const m = { ...n };
+      if (a) m.a = a; else delete m.a;
+      return m;
+    }));
+  };
+
   const rows = Array.from({ length: HIGH - LOW + 1 }, (_, i) => HIGH - i);
   const local = pos - region.start;
   const centre = notes.length ? notes.reduce((a, n) => a + n.p, 0) / notes.length : project.tonicMidi + 6;
@@ -259,6 +281,16 @@ function PianoRoll({ track, region, project }: { track: Track; region: Region; p
         <button className={`st-mini ${ragaSnap ? 'on' : ''}`} aria-pressed={ragaSnap} title={`New and moved notes snap to ${raga.name}`} onClick={() => setRagaSnap(!ragaSnap)}><Magnet size={13} /> Raga snap</button>
         <button className={`st-mini ${ghosts ? 'on' : ''}`} aria-pressed={ghosts} title="Show other tracks' notes faintly" onClick={() => setGhosts(!ghosts)}><Ghost size={13} /> Ghosts</button>
         {track.patch?.engine === 'pluck' && <PlayingControls track={track} />}
+        {arts.length > 0 && <>
+          <span className="st-sep" />
+          <label className="st-inline" title={selNotes.length ? `How the selected notes are played: ${arts.map((a) => `${ARTICULATIONS[a].label} (${ARTICULATIONS[a].help})`).join('; ')}` : 'Select notes to choose how they are played'}>
+            Articulation <select aria-label="Articulation" disabled={!selNotes.length} value={selArt} onChange={(e) => setArt(e.target.value)}>
+              {selArt === '*' && <option value="*">(mixed)</option>}
+              <option value="">Normal</option>
+              {arts.map((a) => <option key={a} value={a}>{ARTICULATIONS[a].label}</option>)}
+            </select>
+          </label>
+        </>}
         <span className="st-sep" />
         <button className="st-mini" title="Quantize the selection (or all notes) to the snap grid" onClick={() => applySel('Quantize', (ns) => quantize(ns, step, qStrength, swing))}>Quantize</button>
         <label className="st-inline" title="Quantize strength">str <input type="range" min={0.1} max={1} step={0.05} value={qStrength} onChange={(e) => setQStrength(Number(e.target.value))} /> {Math.round(qStrength * 100)}%</label>
@@ -279,7 +311,7 @@ function PianoRoll({ track, region, project }: { track: Track; region: Region; p
       </div>
       {showSwara && <div className="st-swara">
         <input value={swaraText} onChange={(e) => setSwaraText(e.target.value)} onKeyDown={(e) => { e.stopPropagation(); if (e.key === 'Enter') addSwaras(); }}
-          placeholder={`Type swaras to append in ${raga.name}, e.g. S R G , P D S'  (one swara per ${snap === 'off' ? '1/2' : snap} beat)`} aria-label="Swara entry" />
+          placeholder={`Type swaras to append in ${raga.name}, e.g. S R G , P D S'  (one swara per ${snap === 'off' ? '1/2 beat' : snap === 'beat' || snap === 'bar' ? snap : `${snap} beat`})`} aria-label="Swara entry" />
         <button className="st-mini" onClick={addSwaras}>Add</button>
         {swaraErr && <span className="st-err">{swaraErr}</span>}
         <span className="muted">appends after the last note · comma = hold · ' = upper octave · . = lower octave</span>
@@ -311,8 +343,9 @@ function PianoRoll({ track, region, project }: { track: Track; region: Region; p
                 style={{ left: n.t * zoomX, width: Math.max(4, n.d * zoomX - 1), top: (HIGH - n.p) * KEY_H + 1, height: KEY_H - 2, ['--c' as string]: track.color, opacity: 0.45 + n.v * 0.55 }}
                 onPointerDown={(e) => onNoteDown(e, i, false)} onPointerMove={onMove} onPointerUp={onUp}
                 onDoubleClick={(e) => { e.stopPropagation(); setNotes('Delete note', (ns) => ns.filter((_, k) => k !== i)); setSelNotes([]); }}
-                title={`${labelFor(raga, ((n.p - project.tonicMidi) % 12 + 12) % 12)} · ${NOTE_NAMES[n.p % 12]}${Math.floor(n.p / 12) - 1} · vel ${Math.round(n.v * 127)}${n.g && n.g.kind !== 'plain' ? ` · gamaka: ${n.g.kind}` : ''}`}>
+                title={`${labelFor(raga, ((n.p - project.tonicMidi) % 12 + 12) % 12)} · ${NOTE_NAMES[n.p % 12]}${Math.floor(n.p / 12) - 1} · vel ${Math.round(n.v * 127)}${n.g && n.g.kind !== 'plain' ? ` · gamaka: ${n.g.kind}` : ''}${n.a ? ` · ${ARTICULATIONS[n.a]?.label ?? n.a}` : ''}`}>
                 {n.g && n.g.kind !== 'plain' && <b className="st-gam">~</b>}
+                {n.a && <b className="st-art" data-art={n.a}>{ARTICULATIONS[n.a]?.mark ?? n.a}</b>}
                 <i className="st-nedge" onPointerDown={(e) => onNoteDown(e, i, true)} />
               </div>
             ))}
@@ -327,7 +360,7 @@ function PianoRoll({ track, region, project }: { track: Track; region: Region; p
 }
 
 const VOICING_LABELS: Record<string, string> = { off: 'As written', ...Object.fromEntries(Object.entries(TUNINGS).map(([k, t]) => [k, t.name])) };
-const STRUM_LABELS: Record<string, string> = { off: 'Off', auto: 'Auto', down: 'Down', up: 'Up' };
+const STRUM_LABELS: Record<string, string> = { off: 'Off', auto: 'Auto', down: 'Down', up: 'Up', travis: 'Travis picking', arpeggio: 'Arpeggio picking' };
 
 /** Strum and chord-voicing settings of a plucked-string track. Applied at playback; the notes here stay as written. */
 function PlayingControls({ track }: { track: Track }) {
@@ -338,19 +371,35 @@ function PlayingControls({ track }: { track: Track }) {
   const strum = typeof P.strum === 'string' ? P.strum : 'off';
   const voicing = typeof P.voicing === 'string' ? P.voicing : 'off';
   const speed = typeof P['strum.speed'] === 'number' ? P['strum.speed'] : 30;
+  const style = P['chord.style'] === 'power' ? 'power' : 'full';
+  const div = P['pick.div'] === 0.25 ? 0.25 : 0.5;
+  const picking = strum === 'travis' || strum === 'arpeggio';
   return (
     <>
       <span className="st-sep" />
-      <label className="st-inline" title="Chords are strummed at playback. Auto follows the rhythm: down on the beat, up in between">
+      <label className="st-inline" title="Chords are strummed or finger-picked at playback. Auto follows the rhythm: down on the beat, up in between. Travis: alternating thumb bass with the fingers on top. Arpeggio: bass, then up and down the top strings">
         Strum <select value={strum} onChange={(e) => set('strum', e.target.value, 'Strum')}>{STRUM_MODES.map((m) => <option key={m} value={m}>{STRUM_LABELS[m]}</option>)}</select>
       </label>
-      {strum !== 'off' && (
+      {strum !== 'off' && !picking && (
         <label className="st-inline" title="Time across the strings (faster when played harder)">
           <input type="range" min={0} max={150} step={1} value={speed} aria-label="Strum time" onChange={(e) => set('strum.speed', Number(e.target.value), 'Strum time')} /> {speed} ms
         </label>
       )}
+      {picking && (
+        <label className="st-inline" title="Note value of the picking pattern">
+          Picking <select value={div} aria-label="Picking note value" onChange={(e) => set('pick.div', Number(e.target.value), 'Picking note value')}><option value={0.5}>Eighths</option><option value={0.25}>Sixteenths</option></select>
+        </label>
+      )}
       <label className="st-inline" title="Chords are re-voiced to fit this tuning at playback; the notes you see stay as written">
         Voicing <select value={voicing} onChange={(e) => set('voicing', e.target.value, 'Chord voicing')}>{VOICINGS.map((v) => <option key={v} value={v}>{VOICING_LABELS[v] ?? v}</option>)}</select>
+      </label>
+      {voicing !== 'off' && style === 'full' && (
+        <label className="st-inline" title="Voice leading: choose each chord's shape with the next and previous ones in mind, so the hand moves as little as possible">
+          <input type="checkbox" checked={P['voice.lead'] === 1} onChange={(e) => set('voice.lead', e.target.checked ? 1 : 0, 'Voice leading')} /> Smooth changes
+        </label>
+      )}
+      <label className="st-inline" title="Power chords: root, fifth and octave on the low strings, for rock and metal rhythm parts">
+        Chords <select value={style} aria-label="Chord style" onChange={(e) => set('chord.style', e.target.value, 'Chord style')}><option value="full">Full</option><option value="power">Power (5)</option></select>
       </label>
     </>
   );
@@ -402,14 +451,20 @@ function DrumGrid({ track, region, project }: { track: Track; region: Region; pr
   const cell = Math.max(16, Math.min(40, 26 * (0.25 / step)));
   const zoomX = cell / step;
   const used = [...new Set(hits.map((h) => h.s))];
-  // a 2.0 kit lists its own pads; the classic percussion lists the 1.4 strokes of the chosen palette
+  // a 2.0 kit lists its own pads, a sampler kit the pads of its zones; the classic percussion lists the 1.4 strokes of the chosen palette
   const kitId = track.patch?.engine === 'drumkit' ? track.patch.params.kit : undefined;
   const kit = track.patch?.engine === 'drumkit' ? getKit(typeof kitId === 'string' ? kitId : undefined) : null;
-  const base = kit ? kit.pads.map((p) => p.id) : PALETTES[palette].filter((s) => STROKE_NAMES.includes(s));
+  const sampled = track.patch?.engine === 'sampler' ? samplerPads(track.patch.zones ?? []) : null;
+  const base = kit ? kit.pads.map((p) => p.id) : sampled ? sampled.map((p) => p.id) : PALETTES[palette].filter((s) => STROKE_NAMES.includes(s));
   const rows = [...used, ...base.filter((s) => !used.includes(s))];
   /** Row label; a hit the current sound set lacks shows what plays instead, or that it is silent. */
   const label = (s: string): string => {
     const name = s.replace(/_/g, ' ');
+    if (sampled) {
+      const pad = samplerPadFor(track.patch!.zones ?? [], s);
+      const padName = (id: string) => sampled.find((p) => p.id === id)?.name ?? id.replace(/_/g, ' ');
+      return !pad ? `${name} (silent)` : pad === s ? padName(s) : `${name} → ${padName(pad)}`;
+    }
     if (kit) {
       const pad = padFor(kit, s);
       return !pad ? `${name} (silent)` : pad.id === s ? pad.name : `${name} → ${pad.name}`;
@@ -433,8 +488,8 @@ function DrumGrid({ track, region, project }: { track: Track; region: Region; pr
   return (
     <div className="st-drums">
       <div className="st-pr-tools">
-        {kit
-          ? <span className="st-inline" title="Rows are this kit's pads; choose another kit in the track header">{kit.name}</span>
+        {kit || sampled
+          ? <span className="st-inline" title="Rows are this kit's pads; choose another kit in the track header">{kit ? kit.name : track.patch!.name}</span>
           : <label className="st-inline">Sounds <select value={palette} onChange={(e) => setPalette(e.target.value)}>{Object.keys(PALETTES).map((k) => <option key={k}>{k}</option>)}</select></label>}
         <label className="st-inline" title="Velocity for new hits (Shift-click = half)">velocity <input type="range" min={0.1} max={1} step={0.05} value={vel} onChange={(e) => setVel(Number(e.target.value))} /> {Math.round(vel * 127)}</label>
         <button className="st-mini" title="Quantize hits to the grid" onClick={() => setHits('Quantize hits', (hs) => hs.map((h) => ({ ...h, t: Math.round(h.t / step) * step })))}>Quantize</button>
@@ -485,6 +540,93 @@ function AudioEditor({ track, region, project }: { track: Track; region: Region;
         <label className="st-inline" title="Where in the recording this region starts">Start offset <input type="range" min={0} max={Math.max(0, a.duration - secs)} step={0.005} value={Math.min(a.offset, Math.max(0, a.duration - secs))} onChange={(e) => set('Clip offset', { offset: Number(e.target.value) }, `off-${region.id}`)} /> {a.offset.toFixed(3)} s</label>
         <button className="st-mini" title="Set clip gain so the loudest peak reaches -1 dBFS" onClick={() => { const m = Math.max(0.001, ...pk); set('Normalize clip', { gain: Math.min(4, 0.891 / m) }); }}>Normalize</button>
         <span className="muted">{a.duration.toFixed(2)} s recorded · region plays {secs.toFixed(2)} s · drag the region's edges on the timeline to trim</span>
+      </div>
+      <AutoTune track={track} region={region} project={project} />
+      <div className="st-tune-row">
+        <b>Vocal sound</b>
+        {VOCAL_PRESETS.map((v) => (
+          <button key={v.id} className="st-mini" title={`${v.hint}. Sets this track's EQ, compressor, drive, pan and sends in the Mixer.`} onClick={() => edit(`Vocal sound: ${v.name}`, (p) => updateTrack(p, track.id, (t) => ({ ...t, mix: { ...t.mix, ...v.mix } })))}>{v.name}</button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+const yieldUi = () => new Promise<void>((r) => setTimeout(r, 0));
+
+/** Non-destructive auto-tune: the original clip is kept in `audio.src` and re-processed on every change. */
+function AutoTune({ track, region, project }: { track: Track; region: Region; project: Project }) {
+  const { edit } = useStudio();
+  const toast = useStore((s) => s.toast);
+  const a = region.audio!;
+  const [s, setS] = useState<TuneSettings>(() => (a.tune ? { scale: a.tune.scale, speed: a.tune.speed, amount: a.tune.amount, humanize: a.tune.humanize } : TUNE_PRESETS[0].s));
+  const [busy, setBusy] = useState(false);
+  const [report, setReport] = useState<string>('');
+  const raga = getRaga(project.ragaId);
+  const tonicName = NOTE_NAMES[((project.tonicMidi % 12) + 12) % 12];
+
+  const apply = async () => {
+    setBusy(true);
+    try {
+      const ctx = await unlockAudio();
+      const srcId = a.src?.clipId ?? a.clipId;
+      const buf = await loadBuffer(srcId, ctx);
+      if (!buf) { toast('The original recording is missing, so it cannot be tuned', 'error'); return; }
+      const chans = Array.from({ length: buf.numberOfChannels }, (_, c) => buf.getChannelData(c));
+      const { out, report: rep } = await autotuneChannels(chans, buf.sampleRate, s, project.tonicMidi, raga.notes, yieldUi);
+      const id = uid('clip');
+      await putClip(id, encodeWavPcm(out, buf.sampleRate, { bits: 24 }));
+      const tuned = ctx.createBuffer(out.length, out[0].length, buf.sampleRate);
+      out.forEach((d, c) => tuned.getChannelData(c).set(d));
+      edit('Auto-tune clip', (p) => updateRegion(p, track.id, region.id, (r) => ({
+        ...r,
+        audio: { ...r.audio!, clipId: id, peaks: peaksOf(tuned, 800), src: { clipId: srcId, ratio: 1, semis: 0 }, tune: { ...s, ragaId: project.ragaId, tonicMidi: project.tonicMidi } },
+      })));
+      setReport(rep.voiced < 0.05 ? 'No clear sung pitch found: is this a single voice?' : `Sung parts: ${Math.round(rep.voiced * 100)}% · average correction ${Math.round(rep.meanCents)} cents · largest ${Math.round(rep.maxCents)} cents`);
+    } catch (e) {
+      toast(`Auto-tune failed: ${e instanceof Error ? e.message : String(e)}`, 'error');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const remove = () => {
+    if (!a.src) return;
+    edit('Remove auto-tune', (p) => updateRegion(p, track.id, region.id, (r) => {
+      const { src, tune, ...rest } = r.audio!;
+      void tune;
+      return { ...r, audio: { ...rest, clipId: src!.clipId } };
+    }));
+    setReport('');
+  };
+
+  return (
+    <div className="st-tune">
+      <div className="st-tune-head">
+        <b>Auto-tune</b>
+        <span className="muted">for one voice at a time · the original recording is kept, so you can change or remove it</span>
+      </div>
+      <div className="st-tune-row">
+        {TUNE_PRESETS.map((p) => (
+          <button key={p.id} className="st-mini" title={p.hint} aria-pressed={s.speed === p.s.speed && s.humanize === p.s.humanize && s.amount === p.s.amount} onClick={() => setS({ ...p.s, scale: s.scale })}>{p.name}</button>
+        ))}
+        <label className="st-inline">Notes
+          <select value={s.scale} onChange={(e) => setS({ ...s, scale: e.target.value as TuneSettings['scale'] })}>
+            <option value="raga">{raga.name} on {tonicName} (song raga)</option>
+            <option value="chromatic">All 12 notes</option>
+          </select>
+        </label>
+      </div>
+      <div className="st-tune-row">
+        <label className="st-inline" title="How fast a note is pulled to pitch. 0 = instant (robotic effect)">Retune speed <input type="range" min={0} max={200} step={5} value={s.speed} onChange={(e) => setS({ ...s, speed: Number(e.target.value) })} /> {s.speed} ms</label>
+        <label className="st-inline" title="How far toward the right note">Amount <input type="range" min={0} max={1} step={0.05} value={s.amount} onChange={(e) => setS({ ...s, amount: Number(e.target.value) })} /> {Math.round(s.amount * 100)}%</label>
+        <label className="st-inline" title="Keep the singer's vibrato and gamaka slides">Humanize <input type="range" min={0} max={1} step={0.05} value={s.humanize} onChange={(e) => setS({ ...s, humanize: Number(e.target.value) })} /> {Math.round(s.humanize * 100)}%</label>
+      </div>
+      <div className="st-tune-row">
+        <button className="btn small primary" disabled={busy} onClick={() => void apply()}>{busy ? 'Tuning…' : a.src ? 'Re-tune with these settings' : 'Auto-tune this clip'}</button>
+        {a.src && <button className="btn small" disabled={busy} onClick={remove}>Remove auto-tune</button>}
+        {a.tune && !busy && <span className="muted">Tuned: {a.tune.scale === 'raga' ? `${getRaga(a.tune.ragaId).name} notes` : 'all 12 notes'}, {a.tune.speed} ms</span>}
+        {report && <span className="muted">{report}</span>}
       </div>
     </div>
   );

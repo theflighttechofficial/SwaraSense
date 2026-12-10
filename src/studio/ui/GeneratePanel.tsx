@@ -3,7 +3,8 @@
 import { useMemo, useState } from 'react';
 import { Sparkles, Wand2, RefreshCw, Import, Dices } from 'lucide-react';
 import { useStore } from '../../state/store';
-import { generateSong, type GenParams } from '../../generate/arrange';
+import { GEN_VERSION, generateSong, type GenParams } from '../../generate/arrange';
+import { PHRASINGS, phrasingFor, type PhrasingId } from '../../generate/phrasing';
 import { STYLE_GROUPS, stylesIn, STYLES, type StyleId, type Structure } from '../../generate/styles';
 import { randomSeed } from '../../generate/rng';
 import { RAGAS, getRaga } from '../../theory/ragas';
@@ -82,8 +83,15 @@ export function GeneratePanel() {
         <h3><Wand2 size={16} /> Style generator</h3>
         <div className="st-form">
           <label>Style
-            <select value={form.style} onChange={(e) => { const st = e.target.value as StyleId; const s = STYLES[st]; setForm({ ...form, style: st, bpm: s.bpm[2], tala: s.tala, structure: s.structure, kit: s.kit, instruments: { ...s.instruments }, drone: s.drone, density: s.density, gamaka: s.gamaka }); }}>
+            <select value={form.style} onChange={(e) => { const st = e.target.value as StyleId; const s = STYLES[st]; setForm({ ...form, genVersion: GEN_VERSION, style: st, bpm: s.bpm[2], tala: s.tala, structure: s.structure, kit: s.kit, instruments: { ...s.instruments }, drone: s.drone, density: s.density, gamaka: s.gamaka }); }}>
               {STYLE_GROUPS.map((g) => <optgroup key={g.id} label={g.name}>{stylesIn(g.id).map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</optgroup>)}
+            </select>
+          </label>
+          <label title={(form.genVersion ?? 1) >= 2 ? phrasingFor(form.style, form.phrasing).feel : 'This seed uses the original melody writer so it reproduces the earlier take. Pick a style or a random seed to use melody feels.'}>Melody feel
+            <select value={(form.genVersion ?? 1) >= 2 ? form.phrasing ?? '' : 'v1'} onChange={(e) => setForm({ ...form, genVersion: e.target.value === 'v1' ? 1 : GEN_VERSION, phrasing: e.target.value && e.target.value !== 'v1' ? (e.target.value as PhrasingId) : undefined })}>
+              <option value="">Match the style ({phrasingFor(form.style).name})</option>
+              {Object.values(PHRASINGS).map((ph) => <option key={ph.id} value={ph.id}>{ph.name}</option>)}
+              <option value="v1">Original melody writer (1.x takes)</option>
             </select>
           </label>
           <label>Raga
@@ -99,12 +107,12 @@ export function GeneratePanel() {
             <select value={form.structure} onChange={(e) => setForm({ ...form, structure: e.target.value as Structure, plan: undefined })}>{STRUCTURES.map((s) => <option key={s.v} value={s.v}>{s.l}</option>)}</select>
           </label>
           <label>Seed
-            <span className="st-seed"><input type="number" value={form.seed} onChange={(e) => setForm({ ...form, seed: Number(e.target.value) || 1 })} /><button className="st-mini icon" title="Random seed" onClick={() => setForm({ ...form, seed: randomSeed() })}><Dices size={14} /></button></span>
+            <span className="st-seed"><input type="number" value={form.seed} onChange={(e) => setForm({ ...form, seed: Number(e.target.value) || 1 })} /><button className="st-mini icon" title="Random seed" onClick={() => setForm({ ...form, seed: randomSeed(), genVersion: GEN_VERSION })}><Dices size={14} /></button></span>
           </label>
           <label className="st-check"><input type="checkbox" checked={!!form.catchy} onChange={(e) => setForm({ ...form, catchy: e.target.checked })} /> Catchy repeated hook</label>
           <label className="st-check"><input type="checkbox" checked={form.drone} onChange={(e) => setForm({ ...form, drone: e.target.checked })} /> Tanpura drone</label>
         </div>
-        <p className="muted">{STYLES[form.style].feel}</p>
+        <p className="muted">{STYLES[form.style].feel}{(form.genVersion ?? 1) >= 2 ? ` Melody: ${phrasingFor(form.style, form.phrasing).feel}` : ' Melody: original 1.x writer, so this seed gives the same take as before.'}</p>
         <div className="st-row-btns">
           <button className="btn primary small" onClick={() => build(form, 'Generate arrangement')}><Wand2 size={15} /> Generate arrangement</button>
           {song && <button className="btn small" onClick={fromSong} title="Turn the song from Create, Tamil 2020s or Compose into editable Studio tracks"><Import size={15} /> Bring in “{song.title}”</button>}

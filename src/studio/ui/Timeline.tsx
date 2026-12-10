@@ -1,6 +1,6 @@
 // Arrange view: ruler, markers, loop range, tracks with regions, automation lanes and the playhead.
 import { useEffect, useRef, useState, type PointerEvent as RPE } from 'react';
-import { Trash2, Plus, Drum, Music2, AudioLines, FileAudio, FileMusic, Activity } from 'lucide-react';
+import { Trash2, Plus, Drum, Music2, AudioLines, FileAudio, FileMusic, Activity, AlertTriangle } from 'lucide-react';
 import { useStore } from '../../state/store';
 import { unlockAudio } from '../../engine/context';
 import { studioEngine } from '../engine';
@@ -13,6 +13,9 @@ import { meterOf } from '../tempo';
 import { usePosition } from './hooks';
 import { InstrumentPicker } from './InstrumentPicker';
 import { applyPick, auditionOf } from '../instruments/pick';
+import { patchSamples } from '../instruments/sampler';
+import { touchRecent, useLibrary } from '../library/library';
+import { useUserLookup } from './sounds';
 
 const ROW = 66;
 const AUTO_ROW = 54;
@@ -324,8 +327,20 @@ function Grid({ total, bpb, zoom, bars }: { total: number; bpb: number; zoom: nu
   );
 }
 
+/** Sampler samples of a track that are not in this device's library (null until the library has loaded). */
+function useMissingSamples(t: Track): string[] | null {
+  const ready = useLibrary((s) => s.ready);
+  const samples = useLibrary((s) => s.samples);
+  if (t.patch?.engine !== 'sampler') return [];
+  if (!ready) return null;
+  const have = new Set(samples.map((x) => x.id));
+  return patchSamples(t.patch).filter((id) => !have.has(id));
+}
+
 function TrackHeader({ t, project, onDelete }: { t: Track; project: Project; onDelete: () => void }) {
-  const { edit, select } = useStudio();
+  const { edit, select, setView } = useStudio();
+  const lookup = useUserLookup();
+  const missing = useMissingSamples(t);
   const set = (label: string, fn: (tr: Track) => Track, merge?: string) => edit(label, (p) => updateTrack(p, t.id, fn), merge);
   return (
     <div className="st-head" onPointerDown={() => select(t.id, null)} style={{ ['--c' as string]: t.color }}>
@@ -338,11 +353,16 @@ function TrackHeader({ t, project, onDelete }: { t: Track; project: Project; onD
           {t.kind === 'audio' && <button className={`st-ms ${t.armed ? 'on r' : ''}`} aria-pressed={!!t.armed} title="Arm for recording" onClick={() => edit('Arm track', (p) => ({ ...p, tracks: p.tracks.map((x) => ({ ...x, armed: x.id === t.id ? !t.armed : x.kind === 'audio' ? false : x.armed })) }))}>R</button>}
           {(t.kind === 'instrument' || t.kind === 'drums') && (
             <InstrumentPicker track={t} onPick={(v) => {
-              const next = applyPick(t, v);
+              const next = applyPick(t, v, lookup);
               if (next === t) return;
-              set('Change instrument', (tr) => applyPick(tr, v));
-              void studioEngine.preview(next, auditionOf(next, project.tonicMidi), project);
+              set('Change instrument', (tr) => applyPick(tr, v, lookup));
+              if (next.patch) void touchRecent(next.patch.id);
+              void studioEngine.preview(next, auditionOf(next, project.tonicMidi, lookup), project);
             }} />
+          )}
+          {missing && missing.length > 0 && (
+            <button className="st-mini icon st-warn" title={`${missing.length} sample(s) of this sampler instrument are not on this device. Open Instrument to relink them.`}
+              onClick={() => { select(t.id, null); setView({ panel: 'instrument' }); }}><AlertTriangle size={13} /></button>
           )}
           {t.kind === 'audio' && <span className="st-kind">Audio</span>}
           <input className="st-vol" type="range" min={0} max={1.5} step={0.01} value={t.mix.volume} aria-label="Volume" title={`Volume ${Math.round(t.mix.volume * 100)}%`}

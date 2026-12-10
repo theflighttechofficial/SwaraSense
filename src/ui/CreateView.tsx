@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Wand2, Dices, PenLine, Repeat, Sparkles } from 'lucide-react';
 import { useStore } from '../state/store';
-import { generateSong, paramsForStyle, type GenParams } from '../generate/arrange';
+import { GEN_VERSION, paramsForStyle, type GenParams } from '../generate/arrange';
+import { PHRASINGS, phrasingFor, type PhrasingId } from '../generate/phrasing';
 import { STYLES, STYLE_GROUPS, stylesIn, type StyleId } from '../generate/styles';
 import { TALAS, KITS, type Kit } from '../generate/rhythm';
 import { getRaga } from '../theory/ragas';
@@ -15,8 +16,13 @@ import { Timeline, TalaView, usePlayhead } from './charts';
 import { Kolam } from './Kolam';
 import { ScreenTips, Term } from './Help';
 import { ragaFeel } from '../theory/feel';
+import { CinemaBrief } from './CinemaBrief';
+import { LyricHelper } from './LyricHelper';
+import { IdeasPanel } from './IdeasPanel';
+import { buildSong, restyleParams } from '../generate/ideas';
+import { lineBeatsFor } from '../generate/rhythm';
 
-const STRUCT_KEYS: (keyof GenParams)[] = ['ragaId', 'tonicPc', 'tonicOctave', 'style', 'bpm', 'tala', 'structure', 'density', 'gamaka', 'gamakaStyle', 'register', 'motifRepeat', 'signature', 'tihaiEnd', 'harmony', 'bass', 'arp', 'counter', 'kit', 'groove', 'swing', 'fills', 'drone', 'bells', 'reverb', 'seed', 'plan', 'catchy'];
+const STRUCT_KEYS: (keyof GenParams)[] = ['ragaId', 'tonicPc', 'tonicOctave', 'style', 'bpm', 'tala', 'structure', 'density', 'gamaka', 'gamakaStyle', 'register', 'motifRepeat', 'signature', 'tihaiEnd', 'harmony', 'bass', 'arp', 'counter', 'kit', 'groove', 'swing', 'fills', 'drone', 'bells', 'reverb', 'seed', 'plan', 'catchy', 'genVersion', 'phrasing', 'ideas'];
 
 export function CreateView() {
   const gen = useStore((s) => s.gen);
@@ -34,7 +40,7 @@ export function CreateView() {
   const first = useRef(true);
 
   const build = (p: GenParams, autoplay: boolean) => {
-    const s = generateSong(p);
+    const s = buildSong(p);
     setSong(s, 'create');
     const keep = player.playing && player.loaded?.style === s.style && !autoplay;
     player.load(s, keep);
@@ -56,6 +62,14 @@ export function CreateView() {
     const base = paramsForStyle(id, { ragaId: gen.ragaId, tonicPc: gen.tonicPc, tonicOctave: gen.tonicOctave, seed: gen.seed });
     setGen({ ...base, title: undefined });
     if (!song || useStore.getState().songSource !== 'create') build(base, true);
+  };
+
+  const recipe = (id: StyleId, ragaId: string) => {
+    setRaga(ragaId);
+    setGroup(STYLES[id].group);
+    const base = paramsForStyle(id, { ragaId, tonicPc: gen.tonicPc, tonicOctave: gen.tonicOctave, seed: randomSeed() });
+    setGen({ ...base, title: undefined });
+    build(base, true);
   };
 
   const updateMix = (id: MixId, patch: Partial<Song['mix'][MixId]>) => {
@@ -125,9 +139,28 @@ export function CreateView() {
             </button>
           ))}
         </div>
+        <CinemaBrief key={group === 'cinema26' ? 'open' : 'closed'} open={group === 'cinema26'} onRecipe={recipe} />
+        <div className="field">
+          <Select<PhrasingId | '' | 'v1'>
+            label="Melody feel"
+            value={(gen.genVersion ?? 1) >= 2 ? gen.phrasing ?? '' : 'v1'}
+            onChange={(v) => setGen({ genVersion: v === 'v1' ? 1 : GEN_VERSION, phrasing: v && v !== 'v1' ? v : undefined })}
+            options={[
+              { v: '', l: `Match the sound (${phrasingFor(gen.style).name})` },
+              ...Object.values(PHRASINGS).map((ph) => ({ v: ph.id, l: ph.name })),
+              { v: 'v1', l: 'Original melody writer (songs made before this version)' },
+            ]}
+          />
+          <span className="muted small">
+            {(gen.genVersion ?? 1) >= 2
+              ? <>{phrasingFor(gen.style, gen.phrasing).feel} Mix it with any sound: a trap flow over a film orchestra, a heroic theme over a folk beat.</>
+              : <>This take uses the original melody writer, so version #{gen.seed} sounds exactly as it did before. Pick a melody feel, a sound or <b>New version</b> to use the new style-aware melodies.</>}
+          </span>
+        </div>
+        <Toggle label="Catchy repeated hook" hint="Builds the chorus from one short cell, repeated and answered, so it is easy to sing back" checked={!!gen.catchy} onChange={(catchy) => setGen({ catchy })} />
         <div className="row">
           <button className="btn primary big" onClick={() => build(gen, true)}><Wand2 size={18} /> {fromThisView ? 'Generate again' : 'Generate song'}</button>
-          <button className="btn" onClick={() => { const p = { ...gen, seed: randomSeed() }; setGen(p); build(p, true); }} title="Writes a different melody with the same settings"><Dices size={18} /> New version</button>
+          <button className="btn" onClick={() => { const p = { ...gen, seed: randomSeed(), genVersion: GEN_VERSION, ideas: undefined }; setGen(p); build(p, true); }} title="Writes a different melody with the same settings"><Dices size={18} /> New version</button>
           <span className="muted small">Version #{gen.seed} — the same number and settings always give the same song</span>
         </div>
       </div>
@@ -156,6 +189,28 @@ export function CreateView() {
             <div className="body">
               <div className="notation-view">{notation}</div>
               <button className="btn" onClick={() => { setCompose({ text: notation, unit: 0.25 }); setTab('compose'); }}><PenLine size={16} /> Edit this melody in Compose</button>
+            </div>
+          </details>
+          <div className="panel stack" style={{ gap: 8 }}>
+            <div className="row">
+              <b className="grow">Same tune, another style</b>
+              <select aria-label="Remix this tune in another style" value="" onChange={(e) => { const id = e.target.value as StyleId; if (!id) return; const q = restyleParams(gen, id); setGroup(STYLES[id].group); setGen(q); build(q, true); }}>
+                <option value="">Remix as…</option>
+                {STYLE_GROUPS.map((g) => <optgroup key={g.id} label={g.name}>{stylesIn(g.id).filter((st) => st.id !== gen.style).map((st) => <option key={st.id} value={st.id}>{st.name}</option>)}</optgroup>)}
+              </select>
+            </div>
+            <span className="muted small">Keeps every note of the melody and changes the band, drums, chords and tempo.{gen.ideas ? ' This song mixes parts of several ideas; the remix keeps that mix.' : ''}</span>
+          </div>
+          <details className="adv">
+            <summary>Compare 3 ideas and mix the best parts</summary>
+            <div className="body">
+              <IdeasPanel key={`${gen.style}-${gen.ragaId}-${gen.structure}-${gen.seed}`} gen={gen} onUse={(p) => { setGen(p); build(p, true); }} />
+            </div>
+          </details>
+          <details className="adv">
+            <summary>Lyrics for this tune</summary>
+            <div className="body">
+              <LyricHelper song={song} lineBeats={lineBeatsFor(TALAS[song.tala] ?? TALAS.adi)} style={gen.style} />
             </div>
           </details>
         </div>

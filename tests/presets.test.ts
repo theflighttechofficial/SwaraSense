@@ -1,6 +1,7 @@
 // Factory library checks: unique presets, only parameters the engines really use, and rendered instruments that are
 // audible and distinct from each other. Real-time engines (synth, organ, bowed, wind) are rendered in the browser by
 // `npm run test:audio`, which applies the same checks to them.
+import { readFileSync } from 'node:fs';
 import { describe, expect, test } from 'vitest';
 import { estimatePitch, fingerprint, fingerprintDistance, hz, rms } from '../src/studio/instruments/dsp';
 import { KITS } from '../src/studio/instruments/kits';
@@ -11,6 +12,22 @@ import { renderParams, renderSpec, type RenderedEngine } from '../src/studio/ins
 const stable = (o: Record<string, unknown>) => JSON.stringify(Object.keys(o).sort().map((k) => [k, o[k]]));
 
 describe('factory presets', () => {
+  test('the 133 presets of 2.0 preview 2 are all still there, unchanged', () => {
+    const before = JSON.parse(readFileSync(new URL('./fixtures/presets-2.0-preview.2.json', import.meta.url), 'utf8')) as { id: string; engine: string; params: Record<string, unknown> }[];
+    expect(before).toHaveLength(133);
+    const now = new Map(PRESETS.map((p) => [p.id, p]));
+    for (const b of before) {
+      const p = now.get(b.id);
+      expect(p, b.id).toBeDefined();
+      expect(p!.engine, b.id).toBe(b.engine);
+      expect(p!.params, b.id).toEqual(b.params);
+    }
+    // and they keep their relative order
+    const order = PRESETS.map((p) => p.id).filter((id) => before.some((b) => b.id === id));
+    expect(order).toEqual(before.map((b) => b.id));
+    expect(KITS).toHaveLength(16);
+  });
+
   test('ids are unique and no preset duplicates another', () => {
     expect(new Set(PRESETS.map((p) => p.id)).size).toBe(PRESETS.length);
     const sig = PRESETS.map((p) => `${p.engine}|${stable(p.params)}`);

@@ -15,6 +15,8 @@ interface DialProps {
   bipolar?: boolean;
   disabled?: boolean;
   size?: number;
+  /** double-click handler instead of onChange(def), e.g. to remove a parameter so the engine default applies */
+  onReset?: () => void;
 }
 
 const A0 = -135, A1 = 135;
@@ -31,7 +33,7 @@ function arc(c: number, r: number, from: number, to: number): string {
   return `M${x0.toFixed(2)} ${y0.toFixed(2)} A${r} ${r} 0 ${to - from > 180 ? 1 : 0} 1 ${x1.toFixed(2)} ${y1.toFixed(2)}`;
 }
 
-export function Dial({ label, value, min, max, step = 0.01, def, fmt, onChange, bipolar, disabled, size = 28 }: DialProps) {
+export function Dial({ label, value, min, max, step = 0.01, def, fmt, onChange, bipolar, disabled, size = 28, onReset }: DialProps) {
   const drag = useRef<{ y: number; v: number } | null>(null);
   const clamp = (v: number) => Number(Math.max(min, Math.min(max, Math.round(v / step) * step)).toFixed(4));
   const f = Math.max(0, Math.min(1, (value - min) / (max - min)));
@@ -77,7 +79,7 @@ export function Dial({ label, value, min, max, step = 0.01, def, fmt, onChange, 
       role="slider" tabIndex={disabled ? -1 : 0} aria-label={label} aria-valuemin={min} aria-valuemax={max} aria-valuenow={value} aria-valuetext={text} aria-disabled={disabled || undefined}
       title={`${label}: ${text} — drag up/down (Shift = fine), double-click to reset`}
       onPointerDown={down} onPointerMove={move} onPointerUp={() => { drag.current = null; }} onPointerCancel={() => { drag.current = null; }}
-      onKeyDown={key} onDoubleClick={() => { if (!disabled) onChange(def); }}
+      onKeyDown={key} onDoubleClick={() => { if (disabled) return; if (onReset) onReset(); else onChange(def); }}
     >
       <svg width={size} height={size} aria-hidden="true">
         <path d={arc(c, r, A0, A1)} className="st-dial-track" />

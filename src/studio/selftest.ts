@@ -12,6 +12,9 @@ import { estimatePitch, fingerprint, fingerprintDistance, hz, rms } from './inst
 import { blankProject, migrateProject, newTrack, type Patch, type Project, type StudioHit, type StudioNote, type Track } from './model';
 import { projectEnd } from './compile';
 import { tempoOf } from './tempo';
+import { samplerChecks } from './selftestSampler';
+import { fxChecks } from './selftestFx';
+import { playChecks } from './selftestPlay';
 
 export interface Check { name: string; ok: boolean; detail: string }
 
@@ -155,7 +158,15 @@ export async function checkPresets(verbose = false): Promise<Check[]> {
   return out;
 }
 
-export async function run(fixture?: unknown): Promise<Check[]> {
+/**
+ * Run the checks. `only` limits them to one group: "sampler" (the sampler and sound library), "fx" (instrument
+ * effects), "play" (articulations, guitar, keyboard and synth performance features) or "presets" (every factory preset).
+ */
+export async function run(fixture?: unknown, only?: string): Promise<Check[]> {
+  if (only === 'sampler') return samplerChecks();
+  if (only === 'fx') return fxChecks();
+  if (only === 'play') return playChecks();
+  if (only === 'presets') return checkPresets(true);
   const out: Check[] = [];
   const add = (name: string, ok: boolean, detail: string) => out.push({ name, ok, detail });
   const prints: { name: string; fp: number[] }[] = [];
@@ -260,5 +271,8 @@ export async function run(fixture?: unknown): Promise<Check[]> {
 
   out.push(...await checkPresets());
   add('Samples render in Web Workers', samples.mode === 'worker', `mode ${samples.mode}, ${samples.size} samples, ${(samples.bytes / 1048576).toFixed(1)} MB`);
+  out.push(...await samplerChecks());
+  out.push(...await fxChecks());
+  out.push(...await playChecks());
   return out;
 }

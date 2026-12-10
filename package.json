@@ -1,7 +1,7 @@
 {
   "name": "swarasense",
   "private": true,
-  "version": "2.0.0-preview.1",
+  "version": "2.0.0-preview.4",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -10,6 +10,7 @@
     "preview": "vite preview",
     "test": "vitest run",
     "test:audio": "node scripts/test-audio.mjs",
+    "test:ui": "node scripts/test-ui.mjs",
     "electron:dev": "npm run build:web && electron .",
     "dist:win": "npm run build:web && electron-builder --win nsis portable --x64",
     "dist:win:zip": "npm run build:web && electron-builder --win zip --x64",
@@ -50,7 +51,7 @@
   "build": {
     "appId": "com.theflighttech.swarasense",
     "productName": "SwaraSense",
-    "copyright": "\u00a9 2026 The Flight Tech Labs",
+    "copyright": "© 2026 The Flight Tech Labs",
     "directories": {
       "output": "release",
       "buildResources": "build"

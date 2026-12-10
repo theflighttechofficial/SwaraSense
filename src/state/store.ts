@@ -3,7 +3,7 @@ import { create } from 'zustand';
 import type { Script } from '../theory/swaras';
 import type { AnalysisResult } from '../analysis/analyze';
 import type { Quality } from '../analysis/features';
-import { paramsForStyle, type GenParams } from '../generate/arrange';
+import { GEN_VERSION, paramsForStyle, type GenParams } from '../generate/arrange';
 import type { Song } from '../generate/types';
 import { randomSeed } from '../generate/rng';
 import { blocksFromTemplate, type StudioBlock } from '../generate/tamil';
@@ -44,6 +44,8 @@ export interface TamilState {
   template: string;
   catchy: boolean;
   title: string;
+  /** Melody generator version for this seed (1 = before 2.0.0-preview.4). */
+  genVersion?: number;
 }
 
 export interface AnalysisState {
@@ -186,7 +188,8 @@ export const useStore = create<Store>((set) => ({
   ragaId: saved.ragaId ?? 'kalyani',
   tonicPc: saved.tonicPc ?? 1,
   tonicOctave: saved.tonicOctave ?? 4,
-  gen: { ...paramsForStyle('film80s', { ragaId: saved.ragaId ?? 'kalyani', tonicPc: saved.tonicPc ?? 1, seed: randomSeed() }), ...(saved.gen ?? {}) },
+  // Settings saved before generator version 2 keep version 1 so their seed still gives the same take.
+  gen: { ...paramsForStyle('film80s', { ragaId: saved.ragaId ?? 'kalyani', tonicPc: saved.tonicPc ?? 1, seed: randomSeed() }), ...(saved.gen ? { genVersion: 1, ...saved.gen } : {}) },
   song: null,
   songSource: null,
   compose: { ...defaultCompose, ...(saved.compose ?? {}) },
@@ -196,7 +199,7 @@ export const useStore = create<Store>((set) => ({
   recent: Array.isArray(saved.recent) ? saved.recent : [],
   history: Array.isArray(saved.history) ? saved.history : [],
   practice: { log: {}, goalMin: 15, bestQuiz: 0, ...(saved.practice ?? {}) },
-  tamil: { vibe: 'tKuthu', ragaId: 'harikambhoji', blocks: blocksFromTemplate('banger'), lyrics: '', seed: randomSeed(), bpm: null, template: 'banger', catchy: true, title: '', ...(saved.tamil ?? {}) },
+  tamil: { vibe: 'tKuthu', ragaId: 'harikambhoji', blocks: blocksFromTemplate('banger'), lyrics: '', seed: randomSeed(), bpm: null, template: 'banger', catchy: true, title: '', genVersion: GEN_VERSION, ...(saved.tamil ? { genVersion: 1, ...saved.tamil } : {}) },
   shortcutsOpen: false,
   introOpen: !(saved.settings?.seenIntro ?? false),
   helpOpen: null,
@@ -230,13 +233,13 @@ export const useStore = create<Store>((set) => ({
     ragaId: d.ragaId ?? s.ragaId,
     tonicPc: d.tonicPc ?? s.tonicPc,
     tonicOctave: d.tonicOctave ?? s.tonicOctave,
-    gen: d.gen ? { ...s.gen, ...d.gen } : s.gen,
+    gen: d.gen ? { ...s.gen, genVersion: 1, ...d.gen } : s.gen,
     compose: d.compose ? { ...s.compose, ...d.compose } : s.compose,
     favorites: Array.isArray(d.favorites) ? d.favorites : s.favorites,
     recent: Array.isArray(d.recent) ? d.recent : s.recent,
     history: Array.isArray(d.history) ? d.history : s.history,
     practice: d.practice ? { ...s.practice, ...d.practice } : s.practice,
-    tamil: d.tamil ? { ...s.tamil, ...d.tamil } : s.tamil,
+    tamil: d.tamil ? { ...s.tamil, genVersion: 1, ...d.tamil } : s.tamil,
   })),
   toast: (text, kind = 'info') => {
     const id = Date.now() + Math.random();

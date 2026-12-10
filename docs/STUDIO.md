@@ -8,6 +8,14 @@ The existing Identify, Ragas, Create, Compose, Tamil 2020s, Live and Practice sc
 additions: songs from those screens can be opened in the Studio (player menu **Edit in Studio**), and the style
 library gained a Telugu group.
 
+Since 2.0.0-preview.1 the Studio also has the 2.0 instrument engine (133 factory presets at the time, 16 drum kits, the guitar
+strum and voicing engine) and tempo and meter maps. 2.0.0-preview.2 adds the sound browser with user presets, the instrument
+editor, a sampler for your own samples, and sound packs. 2.0.0-preview.3 adds an amp and pedalboard on every 2.0 instrument,
+per-note articulations, guitar finger-picking, power chords and voice leading, a sustain pedal and sympathetic resonance for
+keyboards, a synth arpeggiator and step sequencer, and 29 presets (162 in all). 2.0.0-preview.4 adds auto-tune for recorded vocals, one-click vocal
+sound presets, a Quick mix that balances all tracks from measured loudness, and melody feels in the Studio generator. The 2.0 work, its tests and its limitations are
+documented in [STUDIO_2_ROADMAP.md](STUDIO_2_ROADMAP.md); rows below that 2.0 changed are marked "2.0".
+
 ## Phase 1: audit of the existing app (v1.3.0)
 
 | Area | What existed | How the Studio reuses it |
@@ -79,18 +87,18 @@ tracks, recording to a timeline, effects beyond one reverb and a master compress
 
 | Area | Done | Not done |
 |---|---|---|
-| Timeline | Regions per section; move (also to another track of the same kind), resize, trim from the left, split at playhead (`S`), duplicate (`Ctrl+D`), delete; snap (bar, beat, 1/2 to 1/16, triplets); zoom (buttons, `+`/`-`, `Ctrl`+wheel); markers (double-click to add, rename, right-click to delete, click to jump); loop range by dragging the ruler strip; playhead follow; region previews (notes, hits, waveform) | Multi-region selection, copy/paste, region mute, tempo and meter changes over time |
+| Timeline | Regions per section; move (also to another track of the same kind), resize, trim from the left, split at playhead (`S`), duplicate (`Ctrl+D`), delete; snap (bar, beat, 1/2 to 1/16, triplets); zoom (buttons, `+`/`-`, `Ctrl`+wheel); markers (double-click to add, rename, right-click to delete, click to jump); loop range by dragging the ruler strip; playhead follow; region previews (notes, hits, waveform); 2.0: tempo map (jumps and linear ramps) and meter changes | Multi-region selection, copy/paste, region mute |
 | Transport | Play/pause, stop, go to start, record, loop, metronome with accented downbeat, one-bar count-in, bars.beats.sixteenths and min:sec display, BPM, meter, Sa | Punch in/out, cycle recording with takes |
-| Piano roll | Add (click), move, resize, delete (double-click or `Del`), box select, `Shift` multi-select, arrow nudge and transpose; velocity lane; quantize with strength and swing; humanize; transpose and octave; raga snap while drawing; fix-to-raga; legato; raga-safe chords; ghost notes from other tracks; swara labels on the keyboard; out-of-raga rows shaded; type swaras (`S R G , P D S'`) to append notes | Editing a note's gamaka (gamakas are kept, played and marked with `~`, but not editable); Web MIDI keyboard input |
-| Drums | Step grid that follows Snap; palettes for drum kit, mridangam, tabla, folk and temple; velocity for new hits, soft hits with `Shift`; quantize, humanize, clear; preview by clicking a sound name | Per-hit velocity editing after entry, flams |
-| Instruments | 21 synthesised voices plus tanpura, chosen per track | Sampled instruments, editable synth parameters |
+| Piano roll | Add (click), move, resize, delete (double-click or `Del`), box select, `Shift` multi-select, arrow nudge and transpose; velocity lane; quantize with strength and swing; humanize; transpose and octave; raga snap while drawing; fix-to-raga; legato; raga-safe chords; ghost notes from other tracks; swara labels on the keyboard; out-of-raga rows shaded; type swaras (`S R G , P D S'`) to append notes; 2.0: articulations for the selected notes (staccato, accent, ghost note, slide-in and the instrument's own techniques) with a mark on each note, and on plucked strings the strum, picking, voicing, smooth-changes and chord-style controls | Editing a note's gamaka (gamakas are kept, played and marked with `~`, but not editable); Web MIDI keyboard input; strum direction per chord |
+| Drums | Step grid that follows Snap; palettes for drum kit, mridangam, tabla, folk and temple; velocity for new hits, soft hits with `Shift`; quantize, humanize, clear; preview by clicking a sound name; 2.0: rows follow the chosen kit's own pads, or a sampled kit's pads | Per-hit velocity editing after entry, flams |
+| Instruments | 21 synthesised voices plus tanpura, chosen per track; 2.0: 162 factory presets on 8 engines, 16 drum kits, a sound browser with user presets, folders, favourites and packs, an instrument editor for every engine parameter and per-pad kit settings (laid out per studio: keyboard, synthesizer, guitar, bass and others), a sampler for your own samples, an amp and pedalboard of 11 effect units on every 2.0 instrument, a sustain pedal and sympathetic resonance, bow strokes and swell, tonguing and flutter-tongue, an arpeggiator and a step sequencer | Free effect order and per-track effect routing (2.0 Phase 10); a recorded sustain pedal (CC 64) |
 | South Indian library | 26 styles, including 9 Tamil 2020s and 3 Telugu (mass, janapadam, melody); 18 kits; parai, thavil, mridangam, tabla, kanjira, ghatam and temple strokes | Audio loop library |
-| Generator | Style generator (style, raga, Sa, BPM, length, seed, catchy hook, drone); bring in the current song from Create, Tamil 2020s or Compose; **New take** re-writes one generated track and leaves all others untouched | Generating into a time range of an existing project |
+| Generator | Style generator (style, raga, Sa, BPM, length, seed, catchy hook, drone); bring in the current song from Create, Tamil 2020s or Compose; **New take** re-writes one generated track and leaves all others untouched; 2.0 (preview.4): "Melody feel" choice (match the style, any of 23 feels, or the original 1.x melody writer so older takes reproduce) | Generating into a time range of an existing project |
 | Assistant and lyrics | Rule-based parser for style (Tamil and Telugu), raga name or mood, tempo, key, tala, drums, instruments, drone, length, hook, density, gamaka; shows what it understood; lyric fit table (syllables against notes per region, Tamil script and Latin) | Free-form conversation |
-| Recording and audio | Record from the default microphone onto the armed audio track (an audio track is created if none exists), count-in, timer-jitter correction, manual latency offset, input monitoring; import WAV/MP3/OGG/M4A/FLAC (whatever the platform decoder supports); clip gain, fade in/out, start offset, normalize; split and trim | Input device picker, takes and comping, time-stretch, pitch-shift, destructive editing |
-| Mixer and effects | Per track: low shelf, mid peak and high shelf EQ, compressor (threshold, ratio), drive, reverb and delay sends, pan, fader, mute, solo, peak meter. Master: EQ, glue compressor, limiter ceiling, reverb room size (applies live), echo time and feedback, fader, meter | Insert chains, buses and groups, sidechain |
+| Recording and audio | Record from the default microphone onto the armed audio track (an audio track is created if none exists), count-in, timer-jitter correction, manual latency offset, input monitoring; import WAV/MP3/OGG/M4A/FLAC (whatever the platform decoder supports); clip gain, fade in/out, start offset, normalize; split and trim; 2.0 (preview.4): auto-tune on audio regions (natural, pop or hard presets; retune speed, amount, humanize; notes from the song raga or all 12), non-destructive, with Remove to go back to the original recording; one-click vocal sound presets (pop, ballad, rap, phone, double) | Input device picker, takes and comping, time-stretch, pitch-shift, destructive editing |
+| Mixer and effects | Per track: low shelf, mid peak and high shelf EQ, compressor (threshold, ratio), drive, reverb and delay sends, pan, fader, mute, solo, peak meter. Master: EQ, glue compressor, limiter ceiling, reverb room size (applies live), echo time and feedback, fader, meter; 2.0 (preview.4): Quick mix measures each track's loudness and sets faders, pans, EQ, compression and sends from one of 5 mix styles (balanced, vocal up front, club, cinematic, lo-fi), as one undo step | Mixer insert chains, buses and groups, sidechain (each 2.0 instrument has its own effect chain; see Instruments) |
 | Automation | Volume and pan lanes per track: click to add, drag to move, double-click to delete, clear; played back live, across loops and in exports | Effect and instrument parameter automation |
-| Mastering and export | 5 mastering presets; loudness targets (-9, -14, -16, -23 LUFS or off) with an estimated true-peak ceiling; report of integrated loudness, sample peak, estimated true peak and range; WAV 24-bit or 16-bit with TPDF dither, 44.1 or 48 kHz; stems as a .zip of WAVs (no master processing); MIDI type 1 (tempo, meter, markers, one track per instrument, drums on channel 10, gamakas as pitch bend); project files with or without audio; MIDI import | MP3 export, true-peak limiting |
+| Mastering and export | 5 mastering presets; loudness targets (-9, -14, -16, -23 LUFS or off) with an estimated true-peak ceiling; report of integrated loudness, sample peak, estimated true peak and range; WAV 24-bit or 16-bit with TPDF dither, 44.1 or 48 kHz; stems as a .zip of WAVs (no master processing); MIDI type 1 (tempo, meter, markers, one track per instrument, drums on channel 10, gamakas as pitch bend; notes as written); project files with or without audio; MIDI import; 2.0: exports start at full level (0.5 s silent pre-roll, trimmed) | MP3 export, true-peak limiting, MIDI of the performed strums, picking patterns and arpeggios |
 | UX | Dark studio surface, resizable timeline/editor split (drag or arrow keys), rotary dials with keyboard support, tooltips on every control, undo label, unsaved-changes dot, Studio keyboard shortcuts | Touch-optimised editing on phones (the Studio works on phones but is designed for a mouse and keyboard) |
 
 ### Keyboard shortcuts (Studio tab)
@@ -128,14 +136,15 @@ not related to the code under test.
 
 ## Remaining and known limitations
 
-- Tempo map and time-signature changes (one tempo and meter per project).
+Done since 1.4 (see the 2.0 roadmap): tempo and meter maps, sampled instruments from your own samples, editable
+instrument parameters, and an effect chain on every 2.0 instrument.
+
 - Time-stretch and pitch-shift of audio regions (would need an AudioWorklet phase vocoder).
 - True-peak limiting: the limiter is a fast compressor, so peaks can pass the ceiling by a fraction of a dB. True peak
   is estimated (4× cubic interpolation) and the export gain respects it, but the limiter does not enforce it.
 - MP3 export (WAV only; no encoder is bundled).
 - Track folders, groups and bus routing (only the fixed reverb and delay aux buses).
 - Automation of effect and instrument parameters (volume and pan only).
-- Sampled instruments (all instruments are synthesised approximations).
 - Recording uses the system default input. Input latency is corrected by a manual offset (Master & export panel);
   the device's reported output latency is shown as a guide.
 - Audio clips live in this device's browser storage (IndexedDB). A plain project file reopened on another device has

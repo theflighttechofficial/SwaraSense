@@ -1,0 +1,414 @@
+// UI regression test: drives the real Studio UI in headless Microsoft Edge (or Chrome) through Playwright.
+// Covers the sound browser, instrument editor, effects pedalboard, guitar playing controls, articulations, step
+// modulation, sampler, project save with embedded samples, sound packs, reopening 2.0 projects (this build's and
+// 2.0.0-preview.2's) and the 1.4.0 fixture, and (preview.4) auto-tune, vocal sounds, quick mix, Cinema 2026 sounds,
+// idea mixing, restyle, the raga guide and the lyric helper.
+//   npm run test:ui              run the checks
+//   npm run test:ui -- --shots   also refresh the screenshots in docs/images
+import { readFileSync, writeFileSync } from 'node:fs';
+import { createServer } from 'vite';
+import { chromium } from 'playwright-core';
+
+const server = await createServer({ server: { port: 5197, strictPort: false, watch: null, hmr: false }, logLevel: 'error' });
+await server.listen();
+const url = server.resolvedUrls.local[0];
+let browser;
+for (const channel of ['msedge', 'chrome']) {
+  try {
+    browser = await chromium.launch({ channel, headless: true, args: ['--autoplay-policy=no-user-gesture-required'] });
+    break;
+  } catch { /* try the next browser */ }
+}
+if (!browser) { console.error('No Edge or Chrome found for the UI tests.'); await server.close(); process.exit(2); }
+const errors = [];
+const shots = process.argv.includes('--shots');
+const failures = [];
+function check(name, ok, detail = '') {
+  console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail === '' ? '' : `  (${detail})`}`);
+  if (!ok) failures.push(name);
+}
+const shot = async (page, path) => { if (shots) await page.screenshot({ path }); };
+const SR = 44100;
+function wav(hz, sec = 1.2) {
+  const n = Math.round(sec * SR), data = Buffer.alloc(44 + n * 2);
+  data.write('RIFF', 0); data.writeUInt32LE(36 + n * 2, 4); data.write('WAVE', 8); data.write('fmt ', 12); data.writeUInt32LE(16, 16);
+  data.writeUInt16LE(1, 20); data.writeUInt16LE(1, 22); data.writeUInt32LE(SR, 24); data.writeUInt32LE(SR * 2, 28); data.writeUInt16LE(2, 32); data.writeUInt16LE(16, 34);
+  data.write('data', 36); data.writeUInt32LE(n * 2, 40);
+  for (let i = 0; i < n; i++) data.writeInt16LE(Math.round(12000 * Math.sin(2 * Math.PI * hz * i / SR) * Math.exp(-i / (0.8 * SR))), 44 + i * 2);
+  return data;
+}
+/** A voice-like tone (harmonics, slight vibrato) for the auto-tune check. */
+function voiceWav(hz, sec) {
+  const n = Math.round(sec * SR), data = Buffer.alloc(44 + n * 2);
+  data.write('RIFF', 0); data.writeUInt32LE(36 + n * 2, 4); data.write('WAVE', 8); data.write('fmt ', 12); data.writeUInt32LE(16, 16);
+  data.writeUInt16LE(1, 20); data.writeUInt16LE(1, 22); data.writeUInt32LE(SR, 24); data.writeUInt32LE(SR * 2, 28); data.writeUInt16LE(2, 32); data.writeUInt16LE(16, 34);
+  data.write('data', 36); data.writeUInt32LE(n * 2, 40);
+  let ph = 0;
+  for (let i = 0; i < n; i++) {
+    const t = i / SR;
+    ph += (2 * Math.PI * hz * Math.pow(2, (10 / 1200) * Math.sin(2 * Math.PI * 5 * t))) / SR;
+    let v = 0;
+    for (let h = 1; h <= 8; h++) v += Math.sin(h * ph) / h;
+    data.writeInt16LE(Math.round(7000 * v * Math.min(1, t / 0.03, (sec - t) / 0.03)), 44 + i * 2);
+  }
+  return data;
+}
+try {
+  const page = await browser.newPage({ viewport: { width: 1360, height: 1000 }, deviceScaleFactor: 2, acceptDownloads: true });
+  page.on('pageerror', (e) => errors.push(e.message));
+  page.on('dialog', (d) => d.accept());
+  await page.goto(url);
+  await page.waitForTimeout(800);
+  for (let i = 0; i < 3 && await page.locator('.modal-back').count(); i++) {
+    await page.keyboard.press('Escape');
+    await page.waitForTimeout(200);
+    const close = page.locator('.modal-back button:has-text("Skip"), .modal-back button[aria-label="Close"], .modal-back button:has-text("Close")');
+    if (await page.locator('.modal-back').count() && await close.count()) await close.first().click();
+  }
+  await page.evaluate(() => localStorage.setItem('swarasense-studio-split', '0.22'));
+  const clearToasts = async () => { for (const b of await page.locator('.toasts .toast button').all()) await b.click().catch(() => {}); await page.waitForTimeout(350); };
+  await page.click('.nav-item:has-text("Studio")');
+  await page.waitForSelector('.studio');
+  await page.click('button[title="New project"]');
+  // select the first instrument track
+  await page.locator('.st-head').first().dispatchEvent('pointerdown');
+
+  // --- sound browser
+  await page.click('.st-tabs button:has-text("Sounds")');
+  await page.waitForSelector('.st-sb-row');
+  const rowsTrack = await page.locator('.st-sb-row').count();
+  check('browser lists the 146 instrument presets for an instrument track', rowsTrack === 146, rowsTrack);
+  await page.selectOption('.st-sb-bar select >> nth=0', 'any');
+  const rowsAll = await page.locator('.st-sb-row').count();
+  check('browser lists all 162 factory presets', rowsAll === 162, rowsAll);
+  await page.selectOption('.st-sb-bar select >> nth=0', 'drums');
+  const rowsDrums = await page.locator('.st-sb-row').count();
+  check('browser lists the 16 drum kits', rowsDrums === 16, rowsDrums);
+  await page.selectOption('.st-sb-bar select >> nth=0', 'any');
+  await page.fill('.st-sb-search input', 'flute');
+  const flutes = await page.locator('.st-sb-row .st-sb-name b').allInnerTexts();
+  check('search "flute" finds only flutes', flutes.length >= 3 && flutes.every((n) => /flute|bansuri|piccolo/i.test(n)), flutes.join(', '));
+  await page.fill('.st-sb-search input', 'carnatic violin');
+  const violin = await page.locator('.st-sb-row .st-sb-name b').allInnerTexts();
+  check('search "carnatic violin" ranks Carnatic Violin first', violin[0] === 'Carnatic Violin', violin.slice(0, 3).join(', '));
+  await page.fill('.st-sb-search input', '');
+  await page.click('.st-chips button:has-text("Devotional")');
+  await page.click('.st-chips button:has-text("Carnatic")');
+  const both = await page.locator('.st-sb-row').count();
+  check('genre chips narrow the list', both > 0 && both < 162, both);
+  await page.click('button:has-text("Clear filters")');
+  await page.selectOption('.st-sb-bar select >> nth=1', 'Guitar');
+  const subs = await page.locator('.st-sb-bar select >> nth=2 >> option').allInnerTexts();
+  check('guitar subcategories', ['Acoustic', 'Nylon', 'Electric'].every((x) => subs.includes(x)), subs.join(' | '));
+  await page.selectOption('.st-sb-bar select >> nth=1', '');
+  await page.selectOption('.st-sb-bar select >> nth=0', 'track');
+  await page.fill('.st-sb-search input', 'veena');
+  await page.locator('.st-sb-row').first().click();
+  await page.locator('.st-sb-row .st-sb-star').first().click();
+  await page.locator('.st-sb-row .st-sb-play').first().click();
+  await page.waitForTimeout(600);
+  await page.fill('.st-sb-search input', '');
+  await page.locator('.st-sb-row').nth(3).click();
+  await clearToasts();
+  await shot(page, 'docs/images/studio-sounds.png');
+  await page.fill('.st-sb-search input', 'veena');
+  await page.locator('.st-sb-row button:has-text("Use")').first().click();
+  const useToast = await page.locator('.toast').last().innerText();
+  check('Use applies the sound to the selected track', useToast.includes('now plays Saraswati Veena'), useToast.split('\n')[0]);
+  await page.fill('.st-sb-search input', '');
+  await page.click('.st-sb-srcbtn:has-text("Favourites")');
+  const favs = await page.locator('.st-sb-row .st-sb-name b').allInnerTexts();
+  check('favourites', favs.join() === 'Saraswati Veena', favs.join(', '));
+  await page.click('.st-sb-srcbtn:has-text("Recently used")');
+  const recent = await page.locator('.st-sb-row .st-sb-name b').allInnerTexts();
+  check('recently used', recent[0] === 'Saraswati Veena', recent.join(', '));
+  const pick1 = await page.locator('.st-head .st-inst').first().inputValue();
+  check('track picker shows the factory preset', pick1 === 'p:ind.veena', pick1);
+  await page.click('.st-tabs button:has-text("Mixer")');
+  const stripSound = await page.locator('.st-strip-sound').first().innerText();
+  check('mixer strip names the track sound', stripSound === 'Saraswati Veena', stripSound);
+
+  // --- instrument editor
+  await page.click('.st-tabs button:has-text("Instrument")');
+  await page.waitForSelector('.st-ie-card');
+  const groups = await page.locator('.st-ie-card h4').allInnerTexts();
+  check('instrument editor shows parameter groups', groups.length >= 4, groups.join(' | '));
+  const dial = page.locator('.st-ie-card .st-dial').nth(3);
+  const before = await dial.getAttribute('aria-valuetext');
+  await dial.focus();
+  for (let i = 0; i < 6; i++) await page.keyboard.press('ArrowUp');
+  const after = await dial.getAttribute('aria-valuetext');
+  check('dial edit changes the value and shows the edited badge', after !== before && await page.locator('.st-badge').count() === 1, `${await dial.getAttribute('aria-label')} ${before} -> ${after}`);
+  const pickText = await page.locator('.st-head .st-inst').first().evaluate((s) => s.options[s.selectedIndex].text);
+  check('picker marks the sound as edited', pickText.endsWith('(edited)'), pickText);
+  await clearToasts();
+  await page.locator('.st-dock-body').evaluate((e) => { e.scrollTop = 0; });
+  await shot(page, 'docs/images/studio-instrument.png');
+  await page.click('button:has-text("Save as new preset")');
+  await page.fill('.st-ie-save input[type=text] >> nth=0', 'Bright veena');
+  await page.fill('.st-ie-save input[type=text] >> nth=1', 'Strings I like');
+  await page.click('.st-ie-save button:has-text("Save preset")');
+  await page.waitForSelector('.st-ie-title b:has-text("Bright veena")');
+  const pick2 = await page.locator('.st-head .st-inst').first().inputValue();
+  check('saved preset becomes the track sound', await page.locator('.st-badge').count() === 0 && pick2.startsWith('u:'), pick2);
+  await page.click('button[title="Undo Save as preset (Ctrl+Z)"], button[title^="Undo"]');
+  const undone = await page.locator('.st-ie-title b').innerText();
+  check('undo restores the previous sound', undone === 'Saraswati Veena', undone);
+  await page.click('button[title^="Redo"]');
+
+  // --- pedalboard: units take their place in the fixed chain, the footswitch bypasses, remove and undo work
+  check('the pedalboard starts empty for a dry preset', await page.locator('.st-pb-empty').count() === 1);
+  await page.selectOption('.st-pb select[aria-label="Add an effect"]', 'delay');
+  await page.selectOption('.st-pb select[aria-label="Add an effect"]', 'drive');
+  const board = await page.locator('.st-pb .st-pedal').evaluateAll((els) => els.map((e) => [...e.classList].find((c) => c.startsWith('st-pedal-')).slice(9)));
+  check('added effects take their place in the chain (drive before delay)', board.join() === 'drive,delay', board.join(' > '));
+  const engaged = await page.locator('.st-pb .st-pedal-sw[aria-pressed="true"]').count();
+  check('new effects are switched on and mark the sound as edited', engaged === 2 && await page.locator('.st-badge').count() === 1, `${engaged} engaged`);
+  const fxDial = page.locator('.st-pedal-delay .st-dial').first();
+  const fxBefore = await fxDial.getAttribute('aria-valuetext');
+  await fxDial.focus();
+  for (let i = 0; i < 4; i++) await page.keyboard.press('ArrowUp');
+  const fxAfter = await fxDial.getAttribute('aria-valuetext');
+  check('pedal controls edit the effect', fxAfter !== fxBefore, `${await fxDial.getAttribute('aria-label')} ${fxBefore} -> ${fxAfter}`);
+  await page.click('.st-pedal-drive .st-pedal-sw');
+  const drivePressed = await page.locator('.st-pedal-drive .st-pedal-sw').getAttribute('aria-pressed');
+  check('the footswitch bypasses a unit and keeps it on the board', drivePressed === 'false' && await page.locator('.st-pedal-drive.off').count() === 1, `aria-pressed ${drivePressed}`);
+  await clearToasts();
+  await page.locator('.st-pb').scrollIntoViewIfNeeded();
+  await shot(page, 'docs/images/studio-pedalboard.png');
+  await page.click('.st-pedal-drive button[title^="Remove"]');
+  check('remove takes the unit off the board', await page.locator('.st-pedal-drive').count() === 0 && await page.locator('.st-pb .st-pedal').count() === 1);
+  await page.click('button[title^="Undo"]');
+  check('undo puts the removed unit back, still bypassed', await page.locator('.st-pedal-drive.off').count() === 1);
+
+  // --- piano roll on the plucked-string track: playing controls and articulations
+  await page.locator('.st-lane').first().dblclick({ position: { x: 60, y: 20 } });
+  await page.waitForSelector('.st-pr');
+  await page.selectOption('label.st-field[title="Grid / snap"] select', 'beat');
+  await page.click('.st-pr-tools button:has-text("Type swaras")');
+  await page.fill('.st-swara input', 'S R G P');
+  await page.click('.st-swara button:has-text("Add")');
+  const typed = await page.locator('.st-pr .st-note').count();
+  check('typed swaras become notes', typed === 4, typed);
+  await page.locator('.st-pr').focus();
+  await page.keyboard.press('Control+a');
+  await page.click('.st-pr-tools button:has-text("Chords")');
+  const chordNotes = await page.locator('.st-pr .st-note').count();
+  check('the chord tool turns them into three-note chords', chordNotes === 12, chordNotes);
+  await page.selectOption('.st-pr-tools label:has-text("Strum") select', 'travis');
+  check('Travis picking offers the picking note value', await page.locator('.st-pr-tools select[aria-label="Picking note value"]').count() === 1);
+  await page.selectOption('.st-pr-tools select[aria-label="Picking note value"]', '0.25');
+  await page.selectOption('.st-pr-tools label:has-text("Voicing") select', 'standard');
+  const smooth = page.locator('.st-pr-tools label:has-text("Smooth changes") input');
+  await smooth.check();
+  check('a guitar tuning offers smooth chord changes', await smooth.isChecked());
+  await page.selectOption('.st-pr-tools select[aria-label="Chord style"]', 'power');
+  check('power chords hide the voice-leading switch', await page.locator('.st-pr-tools label:has-text("Smooth changes")').count() === 0);
+  await page.selectOption('.st-pr-tools select[aria-label="Chord style"]', 'full');
+  await page.locator('.st-pr').focus();
+  await page.keyboard.press('Control+a');
+  const artOpts = await page.locator('.st-pr-tools select[aria-label="Articulation"] option').allInnerTexts();
+  check("the articulation menu offers the plucked string's own techniques", ['Normal', 'Staccato', 'Accent', 'Ghost note', 'Slide in', 'Palm mute', 'Harmonic', 'Slap'].every((x) => artOpts.includes(x)), artOpts.join(' | '));
+  await page.selectOption('.st-pr-tools select[aria-label="Articulation"]', 'mute');
+  const marks = await page.locator('.st-pr .st-note .st-art').allInnerTexts();
+  check('articulation marks show on the selected notes', marks.length === 12 && marks.every((m) => m === 'PM'), marks.join(' '));
+  await clearToasts();
+  await shot(page, 'docs/images/studio-articulations.png');
+  await page.selectOption('label.st-field[title="Grid / snap"] select', '1/4');
+
+  // --- step modulation on a synth: the editor says when the sequencer is not routed anywhere
+  await page.selectOption('.st-head .st-inst >> nth=1', 'p:pad.stepmod');
+  await page.locator('.st-head').nth(1).dispatchEvent('pointerdown');
+  await page.click('.st-tabs button:has-text("Instrument")');
+  await page.waitForSelector('.st-ie-steps');
+  const steps = await page.locator('.st-ie-steps .st-ie-step').count();
+  check('the step sequencer shows its eight steps', steps === 8 && await page.locator('.st-ie-note').count() === 0, `${steps} steps`);
+  await page.selectOption('.st-ie-matrix tbody tr >> nth=0 >> select >> nth=0', '');
+  check('unrouting the sequencer shows the "not heard yet" hint', await page.locator('.st-ie-note').count() === 1);
+  await page.click('button[title^="Undo"]');
+  check('undo routes it again', await page.locator('.st-ie-note').count() === 0);
+
+  // --- sampler
+  await page.click('.st-tabs button:has-text("Sounds")');
+  await page.click('.st-sb-srcbtn:has-text("Sample library")');
+  await page.click('button:has-text("New sampler track")');
+  await page.waitForSelector('.st-se');
+  await page.setInputFiles('.st-se input[type=file] >> nth=0', [
+    { name: 'Keys_C3.wav', mimeType: 'audio/wav', buffer: wav(130.81) },
+    { name: 'Keys_C4.wav', mimeType: 'audio/wav', buffer: wav(261.63) },
+    { name: 'Keys_C5.wav', mimeType: 'audio/wav', buffer: wav(523.25) },
+    { name: 'mystery tone.wav', mimeType: 'audio/wav', buffer: wav(392) },
+  ]);
+  await page.waitForSelector('.st-se-zone >> nth=3', { timeout: 30000 });
+  const zoneText = (await page.locator('.st-se-zone').allInnerTexts()).map((t) => t.replace(/\s+/g, ' ').trim());
+  check('four sampler zones mapped across the keyboard', zoneText.length === 4 && zoneText[0].includes('C-1') && zoneText[3].includes('G9'), zoneText.join(' / '));
+  const report = (await page.locator('.st-se-report').innerText()).replace(/\s+/g, ' ');
+  check('roots from file names and from pitch detection', report.includes('C3 (from the file name)') && report.includes('G4 (detected pitch)'), report);
+  await page.locator('.st-se-zone').nth(1).click();
+  await page.waitForSelector('.st-se-wave polygon');
+  // drag the start marker 10% in
+  const box = await page.locator('.st-se-wave').boundingBox();
+  await page.mouse.move(box.x + 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width * 0.1, box.y + box.height / 2, { steps: 5 });
+  await page.mouse.up();
+  const startAt = Number(await page.locator('.st-se-fields input >> nth=8').inputValue());
+  const endAt = Number(await page.locator('.st-se-fields input >> nth=9').inputValue());
+  check('dragging the start marker trims the sample', startAt > 0.08 && startAt < 0.16 && endAt === 1.2, `start ${startAt} s, end ${endAt} s`);
+  await page.check('.st-se-fields label:has-text("Loop") input');
+  check('loop switch shows the loop points', await page.locator('.st-se-fields label:has-text("Loop start")').count() === 1);
+  await page.click('.st-se button:has-text("Detect root")');
+  const detected = await page.locator('.toast').last().innerText();
+  check('Detect root finds C4', detected.includes('Detected C4'), detected.split('\n')[0]);
+  await clearToasts();
+  await page.locator('.st-dock-body').evaluate((e) => { e.scrollTop = 0; });
+  await shot(page, 'docs/images/studio-sampler.png');
+  await page.click('button:has-text("Save as new preset")');
+  await page.fill('.st-ie-save input[type=text] >> nth=0', 'Sine keys');
+  await page.click('.st-ie-save button:has-text("Save preset")');
+  await page.waitForSelector('.st-ie-title b:has-text("Sine keys")');
+
+  // --- project save with samples, then reopen
+  await page.click('.st-tabs button:has-text("Master & export")');
+  const [dl] = await Promise.all([page.waitForEvent('download'), page.click('button:has-text("Save project + audio")')]);
+  const projPath = await dl.path();
+  const saved = JSON.parse(readFileSync(projPath, 'utf8'));
+  const embedded = Object.keys(saved.samples ?? {}).length;
+  const savedZones = saved.project.tracks.find((t) => t.patch?.engine === 'sampler')?.patch.zones.length;
+  check('Save project + audio embeds the samples (schema 3)', embedded === 4 && savedZones === 4 && saved.schema === 3 && saved.project.schema === 3, `samples ${embedded}, zones ${savedZones}, schema ${saved.schema}`);
+
+  // --- packs: make, install, remove
+  await page.click('.st-tabs button:has-text("Sounds")');
+  await page.click('.st-sb-srcbtn:has-text("Manage packs")');
+  await page.click('button:has-text("Make a pack from my presets")');
+  await page.fill('.st-pk-make input >> nth=0', 'Smoke pack');
+  await page.fill('.st-pk-make input >> nth=1', 'Tester');
+  await page.fill('.st-pk-make label:has-text("Licence") input', 'CC0 (generated sine tones)');
+  await page.check('.st-pk-pick label:has-text("Sine keys") input');
+  const [pk] = await Promise.all([page.waitForEvent('download'), page.click('.st-pk-make button:has-text("Save pack")')]);
+  const packPath = await pk.path();
+  check('pack file saved', pk.suggestedFilename() === 'smoke-pack.swarapack' && readFileSync(packPath).length > 1000, `${pk.suggestedFilename()}, ${readFileSync(packPath).length} bytes`);
+  await page.setInputFiles('.st-pk input[type=file]', { name: 'smoke.swarapack', mimeType: 'application/zip', buffer: readFileSync(packPath) });
+  await page.waitForSelector('.st-pk-list .st-card');
+  const installed = (await page.locator('.st-pk-list .st-card').innerText()).replace(/\s+/g, ' ');
+  check('pack installs with its licence', installed.includes('Smoke pack') && installed.includes('CC0'), installed.slice(0, 120));
+  await page.click('.st-sb-srcbtn:has-text("Smoke pack")');
+  const packPresets = await page.locator('.st-sb-row .st-sb-name b').allInnerTexts();
+  check('pack presets appear in the browser', packPresets.join() === 'Sine keys', packPresets.join(', '));
+  await page.click('.st-sb-srcbtn:has-text("Manage packs")');
+  await page.click('.st-pk-list button:has-text("Remove")');
+  await page.waitForFunction(() => !document.querySelector('.st-pk-list .st-card'));
+  const removed = await page.locator('.toast').last().innerText();
+  check('removing the pack keeps samples the project uses', removed.includes('4 kept'), removed.split('\n')[0]);
+  await page.click('.st-sb-srcbtn:has-text("Sample library")');
+  const left = await page.locator('.st-sm-table tbody tr').count();
+  check('sample library still holds the 4 samples', left === 4, left);
+
+  // --- reopen the saved 2.0 project, then the 1.4.0 fixture
+  await page.setInputFiles('.st-toolbar input[type=file]', projPath);
+  await page.waitForTimeout(800);
+  const open2 = await page.locator('.toast').last().innerText();
+  check('2.0 project with embedded samples reopens', open2.startsWith('Opened'), open2.split('\n')[0]);
+  for (const [file, n] of [['tests/fixtures/project-2.0-preview.2.swarastudio.json', 6], ['tests/fixtures/project-2.0-preview.2-sampler.swarastudio.json', 7]]) {
+    await page.setInputFiles('.st-toolbar input[type=file]', file);
+    await page.waitForTimeout(800);
+    const msg = await page.locator('.toast').last().innerText();
+    const count = await page.locator('.st-head .st-tname').count();
+    check(`a project written by 2.0.0-preview.2 opens with its ${n} tracks${n === 7 ? ' and embedded samples' : ''}`, msg.startsWith('Opened “') && count === n, `${msg.split('\n')[0]}; ${count} tracks`);
+  }
+  await page.setInputFiles('.st-toolbar input[type=file]', 'tests/fixtures/project-1.4.0.swarastudio.json');
+  await page.waitForTimeout(800);
+  const open14 = await page.locator('.toast').last().innerText();
+  const tracks14 = await page.locator('.st-head .st-tname').count();
+  check('1.4.0 project opens with its 7 tracks', open14.startsWith('Opened') && tracks14 === 7, `${open14.split('\n')[0]}; ${tracks14} tracks`);
+  await page.click('.st-tabs button:has-text("Instrument")');
+  const classic = (await page.locator('.st-dock-body').innerText()).replace(/\s+/g, ' ');
+  check('1.4 tracks keep their classic voice', classic.includes('classic 1.4 voice'), classic.slice(0, 80));
+
+  // --- 2.0.0-preview.4: auto-tune and vocal sounds on an imported vocal-like clip (a tone 40 cents sharp of A4)
+  await clearToasts();
+  await page.click('button[title="New project"]');
+  await page.setInputFiles('.st-toolbar ~ * input[accept^="audio"], input[accept^="audio/*"]', { name: 'sharp-vocal.wav', mimeType: 'audio/wav', buffer: voiceWav(440 * Math.pow(2, 40 / 1200), 1.6) });
+  await page.waitForSelector('.st-head .st-tname');
+  await page.click('.st-tabs button:has-text("Editor")');
+  await page.waitForSelector('.st-tune');
+  await page.click('.st-tune button:has-text("Tight pop")');
+  await page.selectOption('.st-tune select', 'chromatic');
+  await page.click('.st-tune button:has-text("Auto-tune this clip")');
+  await page.waitForSelector('.st-tune button:has-text("Remove auto-tune")', { timeout: 20000 });
+  const tuneText = (await page.locator('.st-tune').innerText()).replace(/\s+/g, ' ');
+  const corr = Number((tuneText.match(/average correction (\d+) cents/) ?? [])[1]);
+  check('auto-tune corrects a 40-cent sharp clip and keeps the original', corr >= 25 && corr <= 50, tuneText.slice(tuneText.indexOf('Sung parts'), tuneText.indexOf('Sung parts') + 80));
+  if (shots) await page.locator('.st-audio-ed').screenshot({ path: 'docs/images/studio-autotune.png' });
+  await page.click('.st-audio-ed button:has-text("Clear pop vocal")');
+  await page.click('.st-tabs button:has-text("Mixer")');
+  const vocalStrip = page.locator('.st-strip', { has: page.locator('.st-strip-name[title="sharp-vocal"]') });
+  const compOn = await vocalStrip.locator('.st-check input[type=checkbox]').first().isChecked();
+  check('vocal sound preset switches on the track compressor', compOn, compOn);
+  await page.click('.st-quickmix button:has-text("Balanced")');
+  await page.waitForFunction(() => [...document.querySelectorAll('.toast')].some((t) => t.textContent?.includes('mix applied')), null, { timeout: 30000 });
+  check('quick mix measures the tracks and applies a mix', true);
+  await page.click('.st-tabs button:has-text("Editor")');
+  await page.click('.st-tune button:has-text("Remove auto-tune")');
+  check('auto-tune can be removed', await page.locator('.st-tune button:has-text("Auto-tune this clip")').count() === 1);
+
+  // --- Create: Cinema 2026 sounds, brief, melody feel, ideas mix, restyle, lyrics
+  await clearToasts();
+  await page.click('.nav-item:has-text("Create")');
+  await page.click('button:has-text("Cinema 2026")');
+  const cineCards = await page.locator('.styles-row .style-card').count();
+  check('Cinema 2026 group has 6 sounds', cineCards === 6, cineCards);
+  check('the 2026 brief opens for the Cinema 2026 group', await page.locator('details.cinema-brief[open] .brief-point').count() >= 14);
+  await page.locator('.cinema-brief .brief-recipes .chip').first().click();
+  await page.waitForSelector('.hero h2');
+  const feel = await page.locator('label:has-text("Melody feel") + select, .field:has-text("Melody feel") select').first().inputValue();
+  check('a recipe makes a song with the style\'s own melody feel', feel === '', feel);
+  if (shots) await page.locator('.cinema-brief').screenshot({ path: 'docs/images/create-cinema-brief.png' });
+  await page.click('summary:has-text("Compare 3 ideas")');
+  await page.waitForSelector('.ideas-row');
+  const rows = await page.locator('.ideas-row:not(.head)').count();
+  await page.locator('.ideas-row:not(.head)').first().locator('input[type=radio]').nth(1).check();
+  await page.click('button:has-text("Use this mix")');
+  await page.waitForTimeout(400);
+  const title = await page.locator('.hero h2').innerText();
+  check('ideas: a song can take its first part from idea B', rows >= 3 && /\(mix A\+B|\(mix B\+A/.test(title), `${rows} parts; ${title}`);
+  await page.selectOption('select[aria-label="Remix this tune in another style"]', 'c26Sad');
+  await page.waitForTimeout(400);
+  check('restyle switches the sound and keeps the mix', await page.locator('.style-card[aria-pressed="true"]:has-text("Sad song")').count() === 1 && (await page.locator('.hero h2').innerText()).includes('(mix'));
+  await page.click('summary:has-text("Lyrics for this tune")');
+  await page.click('.lyric-helper button:has-text("Write lyrics for my structure")');
+  const lyricLines = await page.locator('.lyric-suggest .ls-line').count();
+  check('lyric helper writes lines for the Create song', lyricLines >= 8, lyricLines);
+
+  // --- Ragas: beginner guide
+  await page.click('.nav-item:has-text("Ragas")');
+  await page.waitForSelector('.raga-guide');
+  await page.click('.feel-tile:has-text("Sad")');
+  const cards = await page.locator('.guide-card').count();
+  const meters = await page.locator('.guide-card').first().locator('.meter').count();
+  check('feeling finder shows ragas with colour meters', cards >= 3 && meters === 4, `${cards} ragas, ${meters} meters`);
+  await page.click('.raga-guide button:has-text("Play the same tune in")');
+  await page.waitForTimeout(600);
+  check('same-tune comparison plays', await page.locator('.raga-guide button:has-text("Stop")').count() === 1);
+  if (shots) await page.locator('.raga-guide').screenshot({ path: 'docs/images/ragas-guide.png' });
+  await page.click('.raga-guide button:has-text("Stop")');
+
+  // --- Tamil 2020s: lyric helper fills the lyrics box without overwriting
+  await page.click('.nav-item:has-text("Tamil 2020s")');
+  await page.waitForSelector('.lyric-helper');
+  await page.fill('textarea.lyrics', '[Hook]\nmy own line');
+  await page.click('.lyric-helper button:has-text("Write lyrics for my structure")');
+  await page.click('.lyric-helper button:has-text("Add below my lyrics")');
+  const lyr = await page.locator('textarea.lyrics').inputValue();
+  check('lyric suggestions are added below the user\'s own lines', lyr.startsWith('[Hook]\nmy own line') && lyr.split('\n').length > 8, lyr.split('\n').length);
+  if (shots) await page.locator('.lyric-helper').screenshot({ path: 'docs/images/tamil-lyric-helper.png' });
+} catch (e) {
+  console.error('UI test stopped:', e.message);
+  failures.push('script error');
+} finally {
+  check('no page errors', errors.length === 0, errors.join(' | '));
+  console.log(failures.length ? `\n${failures.length} UI check(s) failed` : '\nAll UI checks passed');
+  if (failures.length) process.exitCode = 1;
+  await browser.close();
+  await server.close();
+}

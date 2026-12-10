@@ -5,8 +5,9 @@ import { Rng } from './rng';
 import { TALAS, lineBeatsFor, percCycle, type Kit, type Tala } from './rhythm';
 import { STYLES, type BassStyle, type CounterStyle, type Harmony, type Register, type StyleId, type Structure, type GamakaStyle } from './styles';
 import {
-  alapana, buildLine, kalpanaswaram, makeLine, phraseNotes, shiftLine, tihai, transposeLine, varyLine, walkPitches, type Contour,
+  alapana, buildLine, kalpanaswaram, makeLine, phraseNotes, shiftLine, tihai, transposeLine, varyLine, walkPitches, type Contour, type LineOpts,
 } from './melody';
+import { jitterPhrasing, phraseRhythm, phrasingFor, shapeOpts, type HookForm, type PhrasingId } from './phrasing';
 import { assignGamakas } from './gamaka';
 import { arpPart, bassPart, chooseChords, padPart } from './harmony';
 import { lineRhythm } from './rhythm';
@@ -46,7 +47,20 @@ export interface GenParams {
   plan?: PlanItem[];
   /** Build the hook from one short repeated cell (A A A' resolve) so it is easy to sing back. */
   catchy?: boolean;
+  /**
+   * Melody generator version. Unset or 1 = the original generator (every style shares one rhythm
+   * vocabulary and register), kept so seeds saved before 2.0.0-preview.4 still reproduce the same take.
+   * 2 = per-style phrasing profiles (src/generate/phrasing.ts).
+   */
+  genVersion?: number;
+  /** Version 2 only: use another style's phrasing (melody feel) instead of the style's own. */
+  phrasing?: PhrasingId;
+  /** Section-by-section mix of several takes (see src/generate/ideas.ts). generateSong ignores it; buildSong uses it. */
+  ideas?: { seeds: number[]; pick: number[] };
 }
+
+/** The generator version new songs use. */
+export const GEN_VERSION = 2;
 
 export interface PlanItem { kind: SectionKind; name: string; lines: number; intensity: number }
 
@@ -83,6 +97,9 @@ export function paramsForStyle(style: StyleId, base: Partial<GenParams> = {}): G
     instruments: { ...s.instruments },
     plan: undefined,
     catchy: undefined,
+    genVersion: base.genVersion ?? GEN_VERSION,
+    phrasing: base.phrasing,
+    ideas: undefined,
   };
 }
 
@@ -170,29 +187,47 @@ export function generateSong(p: GenParams): Song {
   const strong = strongNotes(g);
   const mel = rng.fork(1);
   const top = Math.min(hi, 12 + (g.isNote(16) ? 4 : 2));
+  // Generator v2: the style's phrasing shapes rhythm, register, leaps and repeats. The jitter uses its
+  // own seeded stream so it never shifts the main random sequence.
+  const ph = (p.genVersion ?? 1) >= 2 ? jitterPhrasing(phrasingFor(p.style, p.phrasing), new Rng((p.seed ^ 0x5bd1e995) >>> 0)) : null;
+  const rhythmOf = (len: number, dens: number, r: Rng, o?: { endHold?: number; breath?: boolean }) => (ph ? phraseRhythm(len, dens, r, ph, o) : lineRhythm(len, dens, r, o));
+  const shaped = (o: LineOpts): LineOpts => (ph ? shapeOpts(o, ph, lo, hi) : o);
+  const mkLine = (r: Rng, len: number, dens: number, o: LineOpts, vel?: number) => (ph ? buildLine(g, r, phraseRhythm(len, dens, r, ph), shapeOpts(o, ph, lo, hi), vel) : makeLine(g, r, len, dens, o, vel));
+  const nearest = (x: number) => g.nearestNote(Math.max(lo, Math.min(hi, x)));
+  const startChoices = ph ? ph.starts.map(nearest) : null;
+  const targetChoices = ph ? [...new Set(ph.targets.map(nearest))] : null;
 
   // ---- motifs (generated once, reused with variation) ----
   const signature = p.signature && raga.phrases.length ? phraseNotes(g, mel.pick(raga.phrases), density > 0.6 ? 0.25 : 0.5) : null;
   const lineA = (() => {
-    const startP = mel.pick([0, strong[strong.length - 1], g.nearestNote(4)]);
+    const startP = mel.pick(startChoices ?? [0, strong[strong.length - 1], g.nearestNote(4)]);
+    const targetP = () => mel.pick(targetChoices ?? strong);
+    const contours: Contour[] = ph ? ph.contours : ['arch', 'wave', 'rise'];
     if (p.catchy) {
       // hook = one short cell, repeated, lifted one raga step, then resolved: easy to remember
-      const cell = Math.max(1, Math.min(2, L / 4));
+      const cell = ph ? Math.max(1, Math.min(ph.hookCell, L / 2)) : Math.max(1, Math.min(2, L / 4));
       const n = Math.max(2, Math.round(L / cell));
-      const cr = lineRhythm(cell, Math.min(1, density + 0.2), mel, { endHold: cell >= 2 ? 0.5 : 0.25, breath: false });
-      const m = buildLine(g, mel, cr, { start: startP, target: mel.pick(strong), contour: mel.pick(['arch', 'wave', 'rise'] as Contour[]), peak: 9, low: -3 });
+      const cr = rhythmOf(cell, Math.min(1, density + 0.2), mel, { endHold: cell >= 2 ? 0.5 : 0.25, breath: false });
+      const m = buildLine(g, mel, cr, shaped({ start: startP, target: ph ? targetP() : mel.pick(strong), contour: mel.pick(contours), peak: 9, low: -3 }));
+      const form: HookForm = ph ? mel.pick(ph.hookForms) : 'repeat';
+      // the contrasting cell of an A A B A hook, or the answer of a call-and-answer hook
+      const alt = form === 'aaba' ? varyLine(g, mel, m, 0.7, g.up(m[m.length - 1]?.p ?? 0, 2)) : form === 'callAnswer' ? transposeLine(g, m, -1) : null;
       const out: NoteEv[] = [];
       for (let k = 0; k < n; k++) {
         const t0 = k * cell;
         if (t0 >= L - 1e-6) break;
-        let c = k === n - 1 ? varyLine(g, mel, m, 0.6, mel.pick(strong)) : k === n - 2 && n >= 4 ? transposeLine(g, m, 1) : m.map((x) => ({ ...x }));
+        let c = k === n - 1 ? varyLine(g, mel, m, 0.6, mel.pick(strong))
+          : form === 'sequence' && k > 0 ? transposeLine(g, m, k % 3)
+          : form === 'aaba' && k === n - 2 && alt ? alt.map((x) => ({ ...x }))
+          : form === 'callAnswer' && k % 2 === 1 && alt ? alt.map((x) => ({ ...x }))
+          : form === 'repeat' && k === n - 2 && n >= 4 ? transposeLine(g, m, 1) : m.map((x) => ({ ...x }));
         if (k === n - 1 && c.length) { const last = c[c.length - 1]; last.d = Math.max(last.d, L - t0 - last.t); c = c.filter((x) => x.t < L - t0); }
         out.push(...shiftLine(c, t0));
       }
       return out;
     }
-    const r = lineRhythm(L, density, mel);
-    return buildLine(g, mel, r, { start: startP, target: mel.pick(strong), contour: mel.pick(['arch', 'wave', 'rise'] as Contour[]), peak: 9, low: -3 });
+    const r = rhythmOf(L, density, mel);
+    return buildLine(g, mel, r, shaped({ start: startP, target: targetP(), contour: mel.pick(contours), peak: 9, low: -3 }));
   })();
   if (signature && signature.length && !p.catchy) {
     // weave the raga's characteristic phrase into the opening line
@@ -205,17 +240,17 @@ export function generateSong(p: GenParams): Song {
     }
   }
   const lineA2 = varyLine(g, mel, lineA, 0.5, mel.pick(strong.filter((x) => x !== lineA[lineA.length - 1]?.p).concat([7]).filter((x) => g.isNote(x))) ?? 0);
-  const lineB = makeLine(g, mel, L, density, { start: g.nearestNote(7), target: g.nearestNote(7), contour: 'arch', peak: top, low: 2 });
+  const lineB = mkLine(mel, L, density, { start: g.nearestNote(7), target: g.nearestNote(7), contour: 'arch', peak: top, low: 2 });
   const lineA3 = varyLine(g, mel, lineA, 0.35, 0);
   const pallaviLines = [lineA, lineA2, lineB, lineA3];
-  const charC = makeLine(g, mel, L, density, { start: g.nearestNote(7), target: g.nearestNote(12), contour: 'rise', peak: top + 2, low: 4 });
+  const charC = mkLine(mel, L, density, { start: g.nearestNote(7), target: g.nearestNote(12), contour: 'rise', peak: top + 2, low: 4 });
   const charC2 = varyLine(g, mel, charC, 0.5, g.nearestNote(7));
-  const charD = makeLine(g, mel, L, Math.min(1, density + 0.1), { start: 12, target: g.nearestNote(7), contour: 'arch', peak: Math.min(hi, top + 4), low: 5 });
+  const charD = mkLine(mel, L, Math.min(1, density + 0.1), { start: 12, target: g.nearestNote(7), contour: 'arch', peak: Math.min(hi, top + 4), low: 5 });
   const charD2 = varyLine(g, mel, charD, 0.6, 0);
   const charanamLines = [charC, charC2, charD, charD2];
   const anuLines = [
-    makeLine(g, mel, L, density, { start: g.nearestNote(7), target: 12, contour: 'rise', peak: top + 2, low: 5 }),
-    makeLine(g, mel, L, density, { start: 12, target: g.nearestNote(7), contour: 'arch', peak: top + 3 }),
+    mkLine(mel, L, density, { start: g.nearestNote(7), target: 12, contour: 'rise', peak: top + 2, low: 5 }),
+    mkLine(mel, L, density, { start: 12, target: g.nearestNote(7), contour: 'arch', peak: top + 3 }),
   ];
 
   // ---- section-by-section melody ----
@@ -235,7 +270,7 @@ export function generateSong(p: GenParams): Song {
     const rs = rng.fork(sections.length + 11);
     switch (sec.kind) {
       case 'intro': {
-        const slow = makeLine(g, rs, L, Math.max(0.1, density * 0.4), { start: 0, target: g.nearestNote(7), contour: 'arch', peak: 9 }, 0.6);
+        const slow = mkLine(rs, L, Math.max(0.1, density * 0.4), { start: 0, target: g.nearestNote(7), contour: 'arch', peak: 9 }, 0.6);
         lead.push(...shiftLine(slow, start));
         if (lines > 1) counter.push(...shiftLine(lineA, start + L).map((n) => ({ ...n, v: n.v * 0.8 })));
         break;
@@ -268,8 +303,8 @@ export function generateSong(p: GenParams): Song {
       case 'interlude': {
         // sequence: a short fast motif climbing the raga, answered by the counter instrument
         const motifBeats = Math.min(2, B / 2);
-        const mr = lineRhythm(motifBeats, Math.min(1, density + 0.35), rs, { endHold: 0.5, breath: false });
-        const motif = buildLine(g, rs, mr, { start: rs.pick([0, 4, 7]), target: rs.pick([7, 12, 4]), contour: rs.pick(['rise', 'arch'] as Contour[]), peak: 12 }, 0.85);
+        const mr = rhythmOf(motifBeats, Math.min(1, density + 0.35), rs, { endHold: 0.5, breath: false });
+        const motif = buildLine(g, rs, mr, shaped({ start: rs.pick([0, 4, 7]), target: rs.pick([7, 12, 4]), contour: rs.pick(['rise', 'arch'] as Contour[]), peak: 12 }), 0.85);
         for (let i = 0; i < lines; i++) {
           const ls = start + i * L;
           const call: NoteEv[] = [];
@@ -296,8 +331,8 @@ export function generateSong(p: GenParams): Song {
       }
       case 'rap': {
         // beat-led: a two-beat riff loops underneath while the lead rests (room for a rap verse)
-        const rr = lineRhythm(2, 0.7, rs, { endHold: 0.5, breath: true });
-        const riff = buildLine(g, rs, rr, { start: 0, target: g.nearestNote(7), contour: 'wave', peak: 7, low: -5 }, 0.6);
+        const rr = rhythmOf(2, 0.7, rs, { endHold: 0.5, breath: true });
+        const riff = buildLine(g, rs, rr, shaped({ start: 0, target: g.nearestNote(7), contour: 'wave', peak: 7, low: -5 }), 0.6);
         for (let k = 0; k * 2 < len - 1e-6; k++) riffs.push(...shiftLine(riff, start + k * 2).filter((n) => n.t < start + len));
         break;
       }

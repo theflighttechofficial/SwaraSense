@@ -5,10 +5,12 @@ import { Download, FileMusic, Layers, Save, Gauge, Mic } from 'lucide-react';
 import { useStore } from '../../state/store';
 import { saveBlob } from '../../platform/platform';
 import { zipFiles } from '../../platform/zip';
-import { renderProject, studioEngine } from '../engine';
+import { projectSamples, renderProject, studioEngine } from '../engine';
 import { bufferChannels, measureLoudness, loudnessGain, applyGain, encodeWavPcm, projectToMidi, type Loudness } from '../exporter';
 import { getClipBlob } from '../clips';
-import { SCHEMA, type Project } from '../model';
+import { useLibrary } from '../library/library';
+import { sampleBytes } from '../library/sampleStore';
+import { projectFile, type Project } from '../model';
 import { useStudio } from '../store';
 import { MasterStrip } from './Mixer';
 import { useLevels } from './hooks';
@@ -98,12 +100,23 @@ export function ExportPanel() {
     setBusy({ what: 'Packing project and audio', f: 0.5 });
     try {
       const clips: Record<string, { type: string; data: string }> = {};
+      // the playing clip, the untouched original behind an auto-tuned clip, and every recorded take
       for (const t of project.tracks) for (const r of t.regions) {
-        if (!r.audio || clips[r.audio.clipId]) continue;
-        const b = await getClipBlob(r.audio.clipId);
-        if (b) clips[r.audio.clipId] = { type: b.type, data: toBase64(await b.arrayBuffer()) };
+        const ids = [r.audio?.clipId, r.audio?.src?.clipId, ...(r.takes ?? []).flatMap((k) => [k.clipId, k.src?.clipId])];
+        for (const id of ids) {
+          if (!id || clips[id]) continue;
+          const b = await getClipBlob(id);
+          if (b) clips[id] = { type: b.type, data: toBase64(await b.arrayBuffer()) };
+        }
       }
-      const body = JSON.stringify({ app: 'SwaraSense', kind: 'studio', schema: SCHEMA, savedAt: new Date().toISOString(), project, clips });
+      // sampler samples travel too, so the project opens complete on another device
+      const samples: Record<string, { name: string; type: string; data: string }> = {};
+      const metas = new Map(useLibrary.getState().samples.map((m) => [m.id, m]));
+      for (const id of projectSamples(project)) {
+        const bytes = await sampleBytes(id);
+        if (bytes) samples[id] = { name: metas.get(id)?.name ?? `${id}.wav`, type: metas.get(id)?.type ?? '', data: toBase64(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer) };
+      }
+      const body = projectFile(project, { clips, ...(Object.keys(samples).length ? { samples } : {}) });
       toast(await saveBlob(new Blob([body], { type: 'application/json' }), `${name}.swarastudio.json`), 'ok');
       useStudio.getState().markSaved();
     } catch (e) { toast((e as Error).message, 'error'); }

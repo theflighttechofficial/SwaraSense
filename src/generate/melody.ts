@@ -15,6 +15,10 @@ export interface LineOpts {
   peak?: number; // highest pitch the contour aims for
   low?: number; // lowest pitch the contour aims for
   leap?: number; // leap tendency 0..1
+  /** Repeated-note weight (generator v2 phrasing). Unset keeps the version-1 weight of 0.07. */
+  repeat?: number;
+  /** How many times in a row a note may repeat before repeats become rare (default 1). */
+  maxRepeat?: number;
 }
 
 function waypoint(x: number, o: LineOpts): number {
@@ -56,7 +60,7 @@ export function walkPitches(g: Grammar, rng: Rng, n: number, o: LineOpts): numbe
     const opts: Opt[] = [
       { kind: 'step', p: w.peek(1), w: 0.55 },
       { kind: 'turn', p: w.peekTurn(1), w: 0.2 },
-      { kind: 'repeat', p: cur, w: repeats >= 1 ? 0.01 : 0.07 },
+      { kind: 'repeat', p: cur, w: repeats >= (o.maxRepeat ?? 1) ? 0.01 : o.repeat ?? 0.07 },
       { kind: 'leap', p: w.peek(2), w: 0.08 + 0.12 * (o.leap ?? 0.3) },
       { kind: 'turnleap', p: w.peekTurn(2), w: 0.03 + 0.05 * (o.leap ?? 0.3) },
     ];

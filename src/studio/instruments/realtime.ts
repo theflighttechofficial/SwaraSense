@@ -183,13 +183,50 @@ function lfoNode(ctx: BaseAudioContext, P: Params, k: string, t: number, end: nu
   return o;
 }
 
+/** Steps the step sequencer can hold. */
+export const SEQ_STEPS = 8;
+const seqBuffers = new WeakMap<BaseAudioContext, Map<string, AudioBuffer>>();
+
+/**
+ * Step-sequencer modulation source: `seq.steps` values (seq.1 .. seq.8, -1..1), each held for `seq.rate` beats at the
+ * song tempo and looping, restarted with every note (key sync). `seq.glide` smooths the jumps between steps.
+ */
+function seqNode(ctx: BaseAudioContext, P: Params, t: number, end: number, bpm: number): { node: AudioNode; src: AudioBufferSourceNode } {
+  const steps = Math.max(1, Math.min(SEQ_STEPS, Math.round(num(P, 'seq.steps', SEQ_STEPS))));
+  const stepSec = (Math.max(1 / 16, num(P, 'seq.rate', 0.25)) * 60) / Math.max(20, bpm);
+  const len = Math.max(1, Math.round(stepSec * ctx.sampleRate));
+  const vals = Array.from({ length: steps }, (_, i) => Math.max(-1, Math.min(1, num(P, `seq.${i + 1}`, 0))));
+  const key = `${len}|${vals.join(',')}`;
+  let cache = seqBuffers.get(ctx);
+  if (!cache) { cache = new Map(); seqBuffers.set(ctx, cache); }
+  let buf = cache.get(key);
+  if (!buf) {
+    buf = ctx.createBuffer(1, len * steps, ctx.sampleRate);
+    const d = buf.getChannelData(0);
+    for (let i = 0; i < steps; i++) d.fill(vals[i], i * len, (i + 1) * len);
+    if (cache.size > 32) cache.clear();
+    cache.set(key, buf);
+  }
+  const src = ctx.createBufferSource();
+  src.buffer = buf; src.loop = true;
+  src.start(t); src.stop(end + 0.05);
+  const glide = num(P, 'seq.glide', 0);
+  if (glide <= 0) return { node: src, src };
+  // a gentle lowpass on the step signal: the time constant is up to half a step
+  const lp = ctx.createBiquadFilter();
+  lp.type = 'lowpass'; lp.Q.value = 0.5;
+  lp.frequency.value = 1 / (2 * Math.PI * glide * 0.5 * stepSec);
+  src.connect(lp);
+  return { node: lp, src };
+}
+
 // ------------------------------------------------------------------------------------------------ synthesiser
 
 /**
  * Subtractive / virtual analogue / wavetable / FM voice.
  * Params: osc1/osc2 {wave, oct, semi, fine, level, uni, det, spread}, sub.level, noise.level, noise.color, wt.pos,
  * fm.ratio, fm.index, fm.decay, filter {type, cutoff, res, key, env, vel}, env1/env2 {a, d, s, r}, lfo1/lfo2 {wave, rate, sync},
- * lfo1.modwheel, m1..m4 {src, dst, amt}, glide, mono, drive, level, velcurve.
+ * lfo1.modwheel, m1..m4 {src, dst, amt}, seq {steps, rate, glide, 1..8}, glide, mono, drive, level, velcurve.
  */
 export function synthVoice(h: VoiceHost, P: Params, n: NoteReq): Voice {
   const { ctx } = h;
@@ -391,6 +428,7 @@ export function synthVoice(h: VoiceHost, P: Params, n: NoteReq): Voice {
     }
     let node: AudioNode | null = null;
     if (src === 'lfo1' || src === 'lfo2') node = lfoOf(src);
+    else if (src === 'seq') { const q = seqNode(ctx, P, t, end, n.bpm); sources.push(q.src); node = q.node; }
     else if (src === 'mod') node = h.mod;
     else if (src === 'at') node = h.at;
     else if (src === 'env2') {
@@ -498,23 +536,31 @@ const BOW_BODIES: Record<string, [BiquadFilterType, number, number, number][]> =
   sarangi: [['peaking', 450, 4, 6], ['peaking', 1700, 2, 6], ['peaking', 3500, 2, 4], ['highpass', 150, 0.7, 0]],
 };
 
-/** Bowed strings. Params: model, ensemble (1..6), detune, attack, release, vib, vib.rate, vib.delay, bow, bright, level. Articulations: pizz, stacc, trem, accent. */
+/** Bow strokes a patch can ask for on every note that has no articulation of its own. */
+const STROKE_ART: Record<string, string> = { spiccato: 'spicc', tremolo: 'trem' };
+
+/**
+ * Bowed strings. Params: model, ensemble (1..6), detune, attack, release, vib, vib.rate, vib.delay, bow, bright,
+ * stroke (normal / spiccato / tremolo), trem.rate, swell, level. Articulations: pizz, stacc, trem, accent.
+ */
 export function bowedVoice(h: VoiceHost, P: Params, n: NoteReq): Voice {
   const { ctx } = h;
   const t = n.time;
-  const art = n.art ?? '';
+  // spiccato: the bow bounces off the string, shorter and crisper than a staccato stroke
+  const art = n.art || STROKE_ART[str(P, 'stroke', 'normal')] || '';
+  const spicc = art === 'spicc';
   const pizz = art === 'pizz' || num(P, 'pizz', 0) > 0;
-  const dur = Math.max(0.01, art === 'stacc' ? Math.min(n.dur, 0.12) : n.dur);
+  const dur = Math.max(0.01, art === 'stacc' ? Math.min(n.dur, 0.12) : spicc ? Math.min(n.dur, 0.07) : n.dur);
   const vel = velCurve(n.vel, str(P, 'velcurve', 'linear'));
   const f = hz(n.midi);
   const model = str(P, 'model', 'violin');
   const voices = Math.max(1, Math.min(6, Math.round(num(P, 'ensemble', 1))));
   // ensemble players are panned across the stage; SQRT2 compensates the equal-power panners' -3 dB
   const spreadOut = voices > 1 && typeof ctx.createStereoPanner === 'function';
-  const level = num(P, 'level', 0.2) / Math.sqrt(voices) * (spreadOut ? Math.SQRT2 : 1) * (0.35 + 0.65 * vel) * (art === 'accent' ? 1.3 : 1);
+  const level = num(P, 'level', 0.2) / Math.sqrt(voices) * (spreadOut ? Math.SQRT2 : 1) * (0.35 + 0.65 * vel) * (art === 'accent' ? 1.3 : spicc ? 1.5 : 1);
   const legato = n.glideFrom != null;
-  const attack = pizz ? 0.003 : legato ? 0.03 : num(P, 'attack', 0.08) * (art === 'accent' ? 0.4 : 1);
-  const release = pizz ? 0.12 : num(P, 'release', 0.25);
+  const attack = pizz ? 0.003 : spicc ? 0.004 : legato ? 0.03 : num(P, 'attack', 0.08) * (art === 'accent' ? 0.4 : 1);
+  const release = pizz ? 0.12 : spicc ? 0.06 : num(P, 'release', 0.25);
   const vca = ctx.createGain();
   let end: number;
   if (pizz) {
@@ -567,20 +613,30 @@ export function bowedVoice(h: VoiceHost, P: Params, n: NoteReq): Voice {
   const lp = ctx.createBiquadFilter(); lp.type = 'lowpass';
   lp.frequency.value = Math.min(16000, (pizz ? 2500 : 3500 + 6000 * num(P, 'bright', 0.5)) * (0.7 + 0.5 * vel));
   node.connect(lp);
-  // bow noise
+  // bow noise (a bouncing bow scrapes harder at the contact)
   const bow = num(P, 'bow', 0.3);
   if (bow > 0 && !pizz) {
     const s = ctx.createBufferSource(); s.buffer = h.noise; s.loop = true;
     const bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = Math.min(9000, f * 4 + 1500); bp.Q.value = 0.9;
-    const g = ctx.createGain(); g.gain.value = bow * 0.12;
+    const g = ctx.createGain(); g.gain.value = bow * 0.12 * (spicc ? 2.2 : 1);
     s.connect(bp); bp.connect(g); g.connect(lp);
     s.start(t, (n.midi * 0.113) % Math.max(0.1, h.noise.duration - 0.2)); s.stop(end + 0.05);
     sources.push(s);
   }
   let out: AudioNode = lp;
+  // expression swell on held notes: the bow starts lighter and leans in over the first part of the note
+  const swell = num(P, 'swell', 0);
+  if (swell > 0 && !pizz && !spicc && art !== 'stacc' && dur > 0.3) {
+    const sw = ctx.createGain();
+    sw.gain.setValueAtTime(1 - 0.65 * swell, t);
+    sw.gain.linearRampToValueAtTime(1, t + Math.min(1.5, dur * 0.55));
+    lp.frequency.setValueAtTime(lp.frequency.value * (1 - 0.45 * swell), t);
+    lp.frequency.linearRampToValueAtTime(lp.frequency.value, t + Math.min(1.5, dur * 0.55));
+    out.connect(sw); out = sw;
+  }
   if (art === 'trem') {
     const tg = ctx.createGain();
-    const l = ctx.createOscillator(); l.type = 'triangle'; l.frequency.value = 13;
+    const l = ctx.createOscillator(); l.type = 'triangle'; l.frequency.value = num(P, 'trem.rate', 13);
     const lg = ctx.createGain(); lg.gain.value = 0.45; tg.gain.value = 0.55;
     l.connect(lg); lg.connect(tg.gain); l.start(t); l.stop(end + 0.05); sources.push(l);
     out.connect(tg); out = tg;
@@ -620,7 +676,10 @@ const FORMANT_MAKEUP = 0.75;
 
 const VOWELS: Record<string, [number, number, number]> = { aa: [730, 1090, 2440], ee: [270, 2290, 3010], oo: [300, 870, 2240], oh: [570, 840, 2410], mm: [250, 1000, 2200] };
 
-/** Wind / reed / brass / formant voice. Params: model, breath, vib, vib.rate, vib.delay, bright, attack, release, scoop, ensemble, detune, vowel, level. */
+/**
+ * Wind / reed / brass / formant voice. Params: model, breath, vib, vib.rate, vib.delay, bright, attack, release, scoop,
+ * ensemble, detune, vowel, tongue, level. Articulations: stacc, accent, flutter.
+ */
 export function windVoice(h: VoiceHost, P: Params, n: NoteReq): Voice {
   const { ctx } = h;
   const t = n.time;
@@ -632,7 +691,9 @@ export function windVoice(h: VoiceHost, P: Params, n: NoteReq): Voice {
   const voices = Math.max(1, Math.min(6, Math.round(num(P, 'ensemble', 1))));
   const level = num(P, 'level', 0.22) / Math.sqrt(voices) * (0.3 + 0.7 * vel) * (n.art === 'accent' ? 1.3 : 1);
   const legato = n.glideFrom != null;
-  const attack = legato ? 0.02 : num(P, 'attack', W.attack);
+  // tonguing: a harder "t" starts the tone faster, with a short burst of air (not on slurred notes)
+  const tongue = legato ? 0 : num(P, 'tongue', 0);
+  const attack = legato ? 0.02 : num(P, 'attack', W.attack) * (1 - 0.6 * tongue);
   const release = num(P, 'release', 0.15);
   const vca = ctx.createGain();
   const end = adsr(vca.gain, t, dur, level, attack, 0.15, 0.92, release);
@@ -702,14 +763,41 @@ export function windVoice(h: VoiceHost, P: Params, n: NoteReq): Voice {
     s.start(t, (n.midi * 0.131) % Math.max(0.1, h.noise.duration - 0.2)); s.stop(end + 0.05);
     sources.push(s);
   }
+  if (tongue > 0) {
+    const s = ctx.createBufferSource(); s.buffer = h.noise;
+    const bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = Math.min(8000, 2500 + f * 2); bp.Q.value = 0.8;
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0, t);
+    g.gain.linearRampToValueAtTime(tongue * 0.5 * (0.4 + 0.6 * vel), t + 0.002);
+    g.gain.setTargetAtTime(0, t + 0.002, 0.008);
+    s.connect(bp); bp.connect(g); g.connect(vca);
+    s.start(t, (n.midi * 0.071) % Math.max(0.1, h.noise.duration - 0.2)); s.stop(t + 0.08);
+    sources.push(s);
+  }
+  // the tone's last stages: a flutter-tongue gate when asked for, then the bellows swell (harmonium) or the VCA
+  let tail: AudioNode = lp;
+  if (n.art === 'flutter') {
+    // flutter-tongue: the rolled tongue chops the air stream about 25 times a second, with a rough edge
+    const tg = ctx.createGain(); tg.gain.value = 0.6;
+    const l = ctx.createOscillator(); l.type = 'triangle'; l.frequency.value = 25;
+    const lg = ctx.createGain(); lg.gain.value = 0.4;
+    l.connect(lg); lg.connect(tg.gain); l.start(t); l.stop(end + 0.05); sources.push(l);
+    const s = ctx.createBufferSource(); s.buffer = h.noise; s.loop = true;
+    const bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = Math.min(6000, f * 3); bp.Q.value = 1;
+    const g = ctx.createGain(); g.gain.value = 0.08;
+    s.connect(bp); bp.connect(g); g.connect(tg);
+    s.start(t, (n.midi * 0.057) % Math.max(0.1, h.noise.duration - 0.2)); s.stop(end + 0.05);
+    sources.push(s);
+    lp.connect(tg); tail = tg;
+  }
   if (model === 'harmonium' || model === 'shruti') {
     // bellows: a slow, gentle swell
     const tg = ctx.createGain(); tg.gain.value = 0.94;
     const l = ctx.createOscillator(); l.frequency.value = model === 'shruti' ? 0.4 : 4.8;
     const lg = ctx.createGain(); lg.gain.value = 0.06;
     l.connect(lg); lg.connect(tg.gain); l.start(t); l.stop(end + 0.05); sources.push(l);
-    lp.connect(tg); tg.connect(vca);
-  } else lp.connect(vca);
+    tail.connect(tg); tg.connect(vca);
+  } else tail.connect(vca);
   vca.connect(h.out);
   return { start: t, end, midi: n.midi, stop: (at, fast) => killVoice({ gain: vca, sources }, at, !!fast, release) };
 }

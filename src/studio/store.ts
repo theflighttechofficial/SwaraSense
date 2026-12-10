@@ -1,7 +1,7 @@
 // Studio state: the open project, selection, view settings and snapshot undo/redo.
 // Projects are immutable values; every edit produces a new project object, so undo is a stack of references.
 import { create } from 'zustand';
-import { blankProject, migrateProject, secondsBetween, uid, type Project, type Region, type Track } from './model';
+import { blankProject, migrateProject, projectForFile, secondsBetween, uid, type Project, type Region, type Track } from './model';
 import { meterOf } from './tempo';
 
 const AUTOSAVE_KEY = 'swarasense-studio-project';
@@ -10,7 +10,7 @@ const UNDO_LIMIT = 120;
 export type Snap = 'off' | 'bar' | 'beat' | '1/2' | '1/4' | '1/8' | '1/16' | '1/3' | '1/6';
 export const SNAP_BEATS: Record<Snap, number> = { off: 0, bar: -1, beat: 1, '1/2': 0.5, '1/4': 0.25, '1/8': 0.125, '1/16': 0.0625, '1/3': 1 / 3, '1/6': 1 / 6 };
 
-export type Panel = 'editor' | 'mixer' | 'generate' | 'master';
+export type Panel = 'editor' | 'sounds' | 'instrument' | 'mixer' | 'generate' | 'master';
 
 export interface StudioState {
   project: Project;
@@ -118,7 +118,7 @@ useStudio.subscribe((s, prev) => {
   if (s.project === prev.project) return;
   if (saveTimer) clearTimeout(saveTimer);
   saveTimer = setTimeout(() => {
-    try { localStorage.setItem(AUTOSAVE_KEY, JSON.stringify(s.project)); } catch { /* quota: keep working in memory */ }
+    try { localStorage.setItem(AUTOSAVE_KEY, JSON.stringify(projectForFile(s.project))); } catch { /* quota: keep working in memory */ }
   }, 600);
 });
 

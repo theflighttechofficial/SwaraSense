@@ -10,7 +10,10 @@ import { audibleTracks, autoValue, compileEvents, projectEnd, type StudioEv } fr
 import { cachedBuffer, loadBuffer } from './clips';
 import { samples } from './instruments/cache';
 import { TrackHost, trackSpecs } from './instruments/host';
-import type { Project, Track } from './model';
+import { patchSamples } from './instruments/sampler';
+import { fxTail } from './fx/specs';
+import { loadSample } from './library/sampleStore';
+import type { Project, StudioHit, StudioNote, Track } from './model';
 import { meterOf, tempoOf } from './tempo';
 
 export interface Strip {
@@ -153,9 +156,10 @@ export function ensureStrips(g: StudioGraph, p: Project): void {
   ensureHosts(g, p);
 }
 
-const hostKey = (t: Track, p: Project): unknown[] => [t.patch, t.instrument, t.kind, p.tonicMidi];
+const startBpm = (p: Project) => tempoOf(p).bpmAt(0);
+const hostKey = (t: Track, p: Project): unknown[] => [t.patch, t.instrument, t.kind, p.tonicMidi, startBpm(p)];
 
-/** One instrument host per track; rebuilt when the track's patch, voice or kind (or the tonic) changes. */
+/** One instrument host per track; rebuilt when the track's patch, voice or kind (or the tonic or starting tempo) changes. */
 export function ensureHosts(g: StudioGraph, p: Project): void {
   g.tonicHz = midiToHz(p.tonicMidi);
   for (const t of p.tracks) {
@@ -165,13 +169,20 @@ export function ensureHosts(g: StudioGraph, p: Project): void {
     const old = g.hostKeys.get(t.id);
     if (old && g.hosts.has(t.id) && old.every((x, i) => x === nk[i])) continue;
     g.hosts.get(t.id)?.retire();
-    g.hosts.set(t.id, new TrackHost(t, { ctx: g.ctx, noise: g.noise, dest: strip.input, tonicHz: g.tonicHz }));
+    g.hosts.set(t.id, new TrackHost(t, { ctx: g.ctx, noise: g.noise, dest: strip.input, tonicHz: g.tonicHz, bpm: nk[4] as number }));
     g.hostKeys.set(t.id, nk);
   }
 }
 
-/** Render every instrument sample the project needs (in workers when available). */
-export function prepareProject(p: Project, onProgress?: (done: number, total: number) => void, signal?: { cancelled: boolean }): Promise<void> {
+/** Samples of the project's sampler instruments (the user's own files). */
+export function projectSamples(p: Project): string[] {
+  return [...new Set(p.tracks.flatMap((t) => (t.patch?.engine === 'sampler' ? patchSamples(t.patch) : [])))];
+}
+
+/** Render every instrument sample the project needs (in workers when available) and decode its sampler files. */
+export async function prepareProject(p: Project, onProgress?: (done: number, total: number) => void, signal?: { cancelled: boolean }): Promise<void> {
+  const own = projectSamples(p);
+  if (own.length) await Promise.all(own.map((id) => loadSample(id).catch(() => null)));
   const tonic = midiToHz(p.tonicMidi);
   const specs = p.tracks.flatMap((t) => trackSpecs(t, tonic));
   return samples.ensure(specs, onProgress, signal);
@@ -299,6 +310,8 @@ type Listener = () => void;
 export class StudioEngine {
   private ctx: AudioContext | null = null;
   private graph: StudioGraph | null = null;
+  private auditionGraph: StudioGraph | null = null;
+  private auditionToken = 0;
   private project: Project | null = null;
   private events: StudioEv[] = [];
   private timer: ReturnType<typeof setInterval> | null = null;
@@ -527,6 +540,7 @@ export class StudioEngine {
       : { t: 0, kind: 'note', track: track.id, n: { t: 0, d: 0.5, p: pitch, v: 0.8 }, d: 0.5 };
     // rendered instruments need this one sample first (a few milliseconds to a quarter second)
     const probe: Track = { ...track, regions: [{ id: 'probe', name: '', start: 0, length: 1, ...(ev.kind === 'hit' ? { hits: [ev.h] } : ev.kind === 'note' ? { notes: [ev.n] } : {}) }] };
+    if (track.patch?.engine === 'sampler') await Promise.all(patchSamples(track.patch).map((id) => loadSample(id).catch(() => null)));
     await samples.ensure(trackSpecs(probe, midiToHz(p.tonicMidi)));
     if (this.graph && this.playing && this.project && this.graph.strips.has(track.id)) {
       // while playing, audition through the live channel strip
@@ -539,6 +553,39 @@ export class StudioEngine {
       scheduleStudioEvent(g, { ...p, tracks: [track] }, ev, ctx.currentTime + 0.01);
       setTimeout(() => g.dispose(), 2500);
     }
+  }
+
+  /**
+   * Audition a short phrase on a sound that need not be on any track (the sound browser and the instrument editor).
+   * Times and lengths are in beats at 100 BPM. A new audition stops the previous one.
+   */
+  async audition(track: Track, phrase: { notes?: StudioNote[]; hits?: StudioHit[] }, p: Project): Promise<void> {
+    const ctx = await unlockAudio();
+    const probe: Track = {
+      ...track, mix: { ...track.mix, mute: false, solo: false }, automation: { volume: [], pan: [] },
+      regions: [{ id: 'probe', name: '', start: 0, length: 16, ...(phrase.notes?.length ? { notes: phrase.notes } : {}), ...(phrase.hits?.length ? { hits: phrase.hits } : {}) }],
+    };
+    const token = ++this.auditionToken;
+    if (track.patch?.engine === 'sampler') await Promise.all(patchSamples(track.patch).map((id) => loadSample(id).catch(() => null)));
+    await samples.ensure(trackSpecs(probe, midiToHz(p.tonicMidi)));
+    if (token !== this.auditionToken) return; // a newer audition started while this one was loading
+    this.auditionGraph?.dispose();
+    const q: Project = { ...p, bpm: 100, tracks: [probe] };
+    delete q.tempoMap;
+    const g = buildGraph(ctx, q, ctx.destination);
+    this.auditionGraph = g;
+    const t0 = ctx.currentTime + 0.03, spb = 0.6;
+    let end = 0;
+    for (const n of phrase.notes ?? []) { scheduleStudioEvent(g, q, { t: n.t, kind: 'note', track: probe.id, n, d: n.d }, t0 + n.t * spb); end = Math.max(end, n.t + n.d); }
+    for (const h of phrase.hits ?? []) { scheduleStudioEvent(g, q, { t: h.t, kind: 'hit', track: probe.id, h }, t0 + h.t * spb); end = Math.max(end, h.t + 1); }
+    setTimeout(() => { if (this.auditionGraph === g) { g.dispose(); this.auditionGraph = null; } }, (end * spb + 4) * 1000);
+  }
+
+  /** Stop an audition at once. */
+  stopAudition(): void {
+    this.auditionToken++;
+    this.auditionGraph?.dispose();
+    this.auditionGraph = null;
   }
 
   // ---------------------------------------------------------------- recording
@@ -624,40 +671,52 @@ export interface RenderOpts {
   onProgress?: (f: number) => void;
 }
 
+/**
+ * Silence rendered before the song and cut off afterwards. Web Audio compressors (every strip, the master
+ * compressor and the limiter) start out fully compressed and release from there, so without it the first notes of
+ * an export faded in over a fraction of a second. It also leaves room for look-ahead compensation on the first note.
+ */
+const PRE_ROLL = 0.5;
+
 export async function renderProject(p: Project, opts: RenderOpts = {}): Promise<AudioBuffer> {
   const sr = opts.sampleRate ?? 44100;
   const T = tempoOf(p);
   const endBeat = projectEnd(p);
-  const total = T.secAt(endBeat) + (opts.tail ?? 3);
+  // room for the instruments' own delay and reverb tails, beyond the default 3 s
+  const fx = Math.max(0, ...p.tracks.filter((t) => !opts.onlyTrack || t.id === opts.onlyTrack).map((t) => (t.patch ? fxTail(t.patch.params, T.bpmAt(0)) : 0)));
+  const total = T.secAt(endBeat) + (opts.tail ?? Math.min(20, Math.max(3, fx + 0.5)));
   await prepareProject(p);
   const OAC: typeof OfflineAudioContext = (globalThis as unknown as { OfflineAudioContext: typeof OfflineAudioContext }).OfflineAudioContext;
-  const ctx = new OAC(2, Math.ceil(total * sr), sr);
+  const ctx = new OAC(2, Math.ceil((total + PRE_ROLL) * sr), sr);
   for (const t of p.tracks) for (const r of t.regions) if (r.audio) await loadBuffer(r.audio.clipId, ctx).catch(() => null);
   const stem = !!opts.onlyTrack;
   const g = buildGraph(ctx, p, ctx.destination, { masterFx: !stem });
   const audible = stem ? new Set([opts.onlyTrack!]) : audibleTracks(p);
   if (stem) applyMixToGraph(g, p, { masterFx: false, ramp: 0, force: audible });
-  scheduleAutomation(g, p, 0, 0, Infinity, audible);
+  scheduleAutomation(g, p, 0, PRE_ROLL, Infinity, audible);
   const events = compileEvents(p, { onlyTrack: opts.onlyTrack }).filter((e) => e.kind !== 'click' && audible.has((e as { track: string }).track));
-  const times = events.map((e) => T.secAt(e.t));
+  const times = events.map((e) => PRE_ROLL + T.secAt(e.t));
   let cursor = 0;
   const until = (sec: number) => {
     while (cursor < events.length && times[cursor] < sec) { scheduleStudioEvent(g, p, events[cursor], times[cursor]); cursor++; }
   };
-  const step = 4;
-  if (total > step * 2) {
+  const step = 4, end = total + PRE_ROLL;
+  if (end > step * 2) {
     let at = step;
     const onSuspend = () => {
       until(at + step + 1);
-      opts.onProgress?.(Math.min(0.99, at / total));
+      opts.onProgress?.(Math.min(0.99, at / end));
       at += step;
-      if (at < total - 1) ctx.suspend(at).then(onSuspend, () => until(Infinity));
+      if (at < end - 1) ctx.suspend(at).then(onSuspend, () => until(Infinity));
       void ctx.resume();
     };
     ctx.suspend(at).then(onSuspend, () => until(Infinity));
     until(step + 1);
   } else until(Infinity);
-  const buf = await ctx.startRendering();
+  const rendered = await ctx.startRendering();
+  const skip = Math.round(PRE_ROLL * sr);
+  const buf = ctx.createBuffer(rendered.numberOfChannels, Math.max(1, rendered.length - skip), sr);
+  for (let c = 0; c < rendered.numberOfChannels; c++) buf.copyToChannel(rendered.getChannelData(c).subarray(skip), c);
   opts.onProgress?.(1);
   return buf;
 }

@@ -1,9 +1,15 @@
 // Mixer: one channel strip per track (EQ, compressor, drive, sends, pan, fader, meter) plus the master strip.
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
+import { MIX_STYLES, applyMixStyle, roleOf, type Measured, type MixStyle } from '../mixpresets';
+import { renderProject } from '../engine';
+import { bufferChannels, measureLoudness } from '../exporter';
+import { useStore } from '../../state/store';
 import type { Project, Track, TrackMix } from '../model';
 import { useStudio, updateTrack } from '../store';
 import { useLevels, dbOf } from './hooks';
 import { Dial } from './Dial';
+import { soundName } from '../instruments/pick';
+import { useUserLookup } from './sounds';
 
 function Meter({ level }: { level: number }) {
   const db = dbOf(level);
@@ -29,9 +35,11 @@ function Strip({ t, level }: { t: Track; level: number }) {
   const set = (label: string, fn: (m: TrackMix) => TrackMix, key: string) => edit(label, (p) => updateTrack(p, t.id, (tr) => ({ ...tr, mix: fn(tr.mix) })), `${key}-${t.id}`);
   const m = t.mix;
   const autoV = t.automation.volume.length > 0, autoP = t.automation.pan.length > 0;
+  const sound = soundName(t, useUserLookup());
   return (
     <div className={`st-strip ${selTrack === t.id ? 'sel' : ''}`} style={{ ['--c' as string]: t.color }} onPointerDown={() => select(t.id, useStudio.getState().selRegion)}>
       <div className="st-strip-name" title={t.name}>{t.name}</div>
+      <div className="st-strip-sound" title={sound}>{sound}</div>
       <div className="st-strip-body">
       <div className="st-strip-ctl">
       <Section title="EQ">
@@ -109,16 +117,54 @@ export function MasterStrip({ project, level }: { project: Project; level: numbe
   );
 }
 
+/** One-click mixes: measure each track's loudness from an offline stem render, then set the mixer by role. */
+function QuickMix({ project }: { project: Project }) {
+  const { edit } = useStudio();
+  const toast = useStore((s) => s.toast);
+  const [busy, setBusy] = useState<string | null>(null);
+  const run = async (style: MixStyle) => {
+    if (!project.tracks.length) return;
+    const measured: Measured = {};
+    try {
+      // measure with every track unmuted and at its own fader, so a muted track still gets a sensible level
+      const probe: Project = { ...project, tracks: project.tracks.map((t) => ({ ...t, mix: { ...t.mix, mute: false, solo: false } })) };
+      for (let i = 0; i < probe.tracks.length; i++) {
+        const t = probe.tracks[i];
+        setBusy(`Measuring ${t.name} (${i + 1} of ${probe.tracks.length})`);
+        const buf = await renderProject(probe, { onlyTrack: t.id, sampleRate: 22050, tail: 1 });
+        measured[t.id] = measureLoudness(bufferChannels(buf), buf.sampleRate).lufs;
+      }
+      edit(`Quick mix: ${style.name}`, (p) => applyMixStyle(p, style, measured));
+      const silent = project.tracks.filter((t) => measured[t.id] <= -60).map((t) => t.name);
+      toast(`${style.name} mix applied by role${silent.length ? `. Silent, left as is: ${silent.join(', ')}` : ''}. Undo returns the previous mix.`, 'ok');
+    } catch (e) {
+      toast(`Could not measure the tracks: ${e instanceof Error ? e.message : String(e)}`, 'error');
+    } finally {
+      setBusy(null);
+    }
+  };
+  return (
+    <div className="st-quickmix">
+      <b>Quick mix</b>
+      {MIX_STYLES.map((m) => <button key={m.id} className="st-mini" disabled={!!busy || !project.tracks.length} title={m.hint} onClick={() => void run(m)}>{m.name}</button>)}
+      <span className="muted">{busy ?? `Measures each track's loudness, then sets faders, pan, EQ, compressor and sends by role (${[...new Set(project.tracks.map(roleOf))].join(', ') || 'no tracks'}). Rule-based starting point; adjust anything after.`}</span>
+    </div>
+  );
+}
+
 export function Mixer() {
   const project = useStudio((s) => s.project);
   const lv = useLevels();
   return (
+    <div className="st-mixer-wrap">
+    <QuickMix project={project} />
     <div className="st-mixer">
       <div className="st-strips">
         {project.tracks.map((t) => <Strip key={t.id} t={t} level={lv[t.id] ?? 0} />)}
         {!project.tracks.length && <div className="st-empty-ed">No tracks yet.</div>}
       </div>
       <MasterStrip project={project} level={lv.master ?? 0} />
+    </div>
     </div>
   );
 }
