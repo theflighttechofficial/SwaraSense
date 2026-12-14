@@ -1134,3 +1134,103 @@ decided for the context in 6a) no schema bump. Composer version 3; generator ver
 - Vitest start-up failure ("reading 'config'"), found: it happens when the shell's working folder has a lower-case
   drive letter (`c:\...`); Vitest then loads two copies of itself. From `C:\...` every run passes. `vite.config.ts` now
   prints a warning in that case (changing the folder from inside the config does not help: Vitest has already loaded).
+
+### Phase 6d: plan
+
+Scorers and best-of-N (FEATURES.md F6.5, F7.5; PROMPTS.md 6d).
+
+- `src/compose/eval/`: `ragaFit`, `hookStrength`, `singability`, `chordMelodyFit`, `grooveFit`, `arrangementBalance`,
+  `novelty`, each pure and deterministic, returning `{ score 0-1, reasons }` with reasons in plain English.
+  `ragaFit` uses the raga's arohanam/avarohanam (through the raga grammar, so vakra turns count), its stored phrases and
+  its stored resting notes; a raga without stored phrases or resting notes is scored on note use and order only, and
+  the reasons say so (a new `nyasaKnown` flag on `Raga` tells stored resting notes from the Sa-Pa default).
+- `src/compose/eval/index.ts`: the weighted total per player kind (default weights until Phase 7's style profiles;
+  a profile id in the context can pick its own weights later), `EVAL_VERSION = 1`.
+- Expert keeps the best total (candidate 0 is still the Musical part); Creative keeps, among candidates within 85% of
+  the best, the one with the best mix of score and novelty against the other candidates. Their output now depends on
+  the scorer, so `EVAL_VERSION` is part of what composer version 3 freezes and Expert/Creative get fingerprints.
+- `novelty` compares 4-note n-grams (pitch and rhythm) against the other candidates and the user's own recent melodies
+  (the last 10 projects' lead lines, kept on the device). Never against film songs.
+- `src/compose/batch.ts`: N ideas from child seeds, scored, a diversity filter (an idea is dropped if more than 50% of
+  its 4-note n-grams are in an idea already picked), ranked with reasons.
+- Studio: the Player panel shows why the part was chosen (the top reasons) at Expert and Creative.
+- Tests: at least 5 good and 5 bad hand-made examples per scorer; Expert >= Musical on at least 90 of 100 seeds;
+  a batch of 12 meets the diversity rule; determinism; Expert/Creative fingerprints; batch of 12 timed (budget 2 s).
+
+### Phase 6d: Scorers and best-of-N
+
+**Implemented and exercised**
+
+- `src/compose/eval/` (pure, deterministic, worker-safe; each scorer returns `{ score 0-1, reasons }` in plain English):
+  - `ragaFit`: share of notes in the raga; moves checked against the arohanam going up and the avarohanam coming down
+    through the raga grammar (so vakra turns and Bilahari-style asymmetric paths count); the raga's stored phrases
+    (prayogams, as 3-note figures with direction); the stored resting notes (nyasa) at phrase ends ("Ends phrases on
+    Ga, which Kalyani likes to rest on"). Ragas without stored phrases or resting notes are scored on note use and order
+    only, and the reasons say so. Chord and bass parts are scored on note use only. A new `Raga.nyasaKnown` flag tells
+    stored resting notes (7 ragas so far) from the Sa-Pa default; 43 ragas have stored phrases.
+  - `hookStrength`: on the first hook section (pallavi, drop or rap) with notes, bar by bar: exact repeats and varied
+    repeats (the same or a close rhythm, the figure moved or its first or last half kept), a span of a 9th or less, a
+    rhythm of its own that comes back (even notes get little credit), a resolution on Sa or a resting note, and a start
+    at the top of the section.
+  - `singability`: share inside a voice range (lower Pa to upper Pa), total span, leap sizes (wider than a 6th is
+    hard), a breath (a rest of half a beat) at least every 4 bars, notes long enough to sing at the tempo (0.12 s), and a
+    note per syllable when lyric syllable counts are given.
+  - `chordMelodyFit`: notes on the strong counts (sama, anga starts, claps) that are chord tones, or suspensions that
+    step onto a chord tone within 2 beats (counted at 0.75); names the first clash's bar.
+  - `grooveFit`: onsets on the groove template's grid (straight or swung, its micro-timing, a little humanising),
+    anga starts and samas hit in the cycles where the part plays, and louder hits on the strong counts.
+  - `arrangementBalance`: time the part sounds a tone or less from another part's note, or packs low notes closer than
+    a 5th (mud); and the correlation of its density per section with the section energy.
+  - `novelty`: shared 4-note figures (pitch and the time to the next note) with the other candidates, and shared pitch
+    figures with the user's last 10 songs' lead lines (`src/studio/recentMelodies.ts`, localStorage on the device).
+    Nothing else is compared with: there are no film songs in the app.
+  - `index.ts`: default weights per player (tune players lean on raga fit and singability, chord players on chord fit
+    and room, drums on groove; transitions on groove only, since they build from the quiet end of a section), a
+    `weightsFor(composer, profileId)` hook for Phase 7's style profiles, `evaluatePart` (total, per-scorer scores, the
+    best-weighted reasons), and `EVAL_VERSION = 1`.
+- Levels: Expert keeps the candidate with the best total (candidate 0 is still the Musical part, so Expert never scores
+  below Musical); Creative takes, among candidates scoring at least 85% of the best, the one with the best
+  0.7 x score + 0.3 x novelty against the other candidates. Both return the scorers' verdict, which travels through the
+  worker (`ComposeResult.score`). The placeholder scorer from 6c is gone.
+- `src/compose/batch.ts` (`ideaBatch`): writes 3 x N ideas from child seeds at the Musical level, scores them, takes
+  them best first and drops any idea that shares more than 50% of its 4-note figures with an idea already taken,
+  returns up to N ranked ideas with reasons; can judge a bar range only.
+- The hook player now picks one of five motif rhythms (three for the chant style) and one of the raga's resting notes
+  as its home note, so a batch can find 12 different hooks (before, a hook seed had only a handful of outcomes and a
+  batch found 7). This changed the 8 hook fingerprints of composer version 3, which has not been released (no tag, not
+  on main); every other fingerprint is unchanged.
+- Studio: the Player panel shows the score and up to four reasons after writing a part at Expert or Creative, passes
+  the user's recent lead lines to the worker, and remembers this song's lead line after writing.
+- `npm run bench` also times the scorers and batches.
+
+**Tests**
+
+- `tests/eval.test.ts` (30 tests): 5 hand-made good and 5 bad examples for each of the 7 scorers, with thresholds
+  (good >= 0.7 to 0.85 depending on the scorer, bad < 0.3 to 0.7) and checks on the reasons; Bilahari's way up and
+  down; a raga with no stored data says so; tisra grooves score higher in a tisra nadai; novelty against recent songs;
+  the weights of every player sum to 1; the total is deterministic and ranks a melody above the same melody a semitone
+  off; Expert >= Musical on the total for at least 90 of 100 seeds for all 10 players (it is 100 of 100 by
+  construction); Expert and Creative give reasons and Creative sometimes picks another candidate; `runJobs` returns
+  scores at Expert only; Expert and Creative fingerprints for all 10 players; batches of 12 melody, hook and
+  counter-melody ideas (3 seeds each): 12 returned, ranked, no two sharing more than 50% of their 4-note figures,
+  deterministic; a batch for a bar range.
+- `npx vitest run`: 365 passed, 1 skipped (zip test needs Python), 31 files. Generator v1 (104), harmoniser v1 and
+  composer v3 Musical fingerprints unchanged except the 8 hook ones above.
+- `npx tsc --noEmit`, `npx tsc -b` clean; `npx oxlint` 0 errors, the same 35 warnings.
+- `npm run test:ui`: 84 of 84, 2 new: Expert writes a part and the panel shows its score and reasons ("score 89; Every
+  note is in Mohanam."); the song's lead line is stored on the device for the novelty score.
+- `npm run test:audio`: 75 of 75 (no new audio check: scoring does not touch sound; the 6c check of player-written parts still passes, rms -13.7 dBFS). The 1.4 fixture rendered in 28.7 s (budget 30 s).
+- Performance (Node, 20 seeds of a 256-beat, 167 s song): scoring all 10 parts 15.9 ms median (33 ms max); one melody
+  at Expert 5.2 ms median; all 10 players at Expert 48.6 ms median (107 ms max; Musical 4.1 ms); a batch of 12 melody
+  ideas 33.2 ms median (55.8 ms max), 12 hook ideas 11.4 ms, always 12 ideas returned. Budgets: 12 ideas <= 2 s, a full
+  song in a worker <= 300 ms, one track <= 100 ms: met. In headless Edge, Write all parts (5 tracks, Expert lead) took
+  19 ms in the worker. Main bundle 357.80 kB gzip (+0.6 kB on 6c). Android not measured.
+
+**Limitations**
+
+- The weights are defaults; Phase 7's style profiles will set their own through `weightsFor`.
+- Expert and Creative judge the whole part, also when only a loop range is rewritten.
+- Hook strength judges the first hook section only; singability has no lyric syllables from the Studio yet (the
+  scorer takes them when given).
+- Only 7 ragas have stored resting notes, so most ragas are scored on note use, order and phrases.
+- The idea batch has no screen yet: Phase 7c's wizard and "compare ideas" view will use it.
