@@ -5,6 +5,12 @@ import { renderProject } from './engine';
 import { estimatePitch, rms } from './instruments/dsp';
 import { blankProject, newTrack, type ParamValue, type Patch, type Project, type StudioNote } from './model';
 import type { Check } from './selftest';
+import { COMPOSERS } from '../compose/composers';
+import type { ComposerId } from '../compose/part';
+import { runJobs } from '../compose/song';
+import { generateSong, paramsForStyle } from '../generate/arrange';
+import { projectFromSong } from './fromSong';
+import { contextFor, playerOf } from './players';
 
 const SR = 44100;
 type P = Record<string, ParamValue>;
@@ -259,6 +265,31 @@ export async function playChecks(): Promise<Check[]> {
     const lv = [0, 1, 2, 3, 4, 5].map((k) => rms(y, at(k * 0.125 + 0.02), at(k * 0.125 + 0.105)));
     const swing = Math.min(...[0, 2, 4].map((k) => dB(lv[k] / lv[k + 1])));
     add('Step modulation steps the level at the tempo', swing > 6, `odd steps against even steps: at least ${f1(swing)} dB (steps of 1/16 at 120 BPM)`);
+  }
+
+  // 3.0 players: every player's part (first 16 beats of a generated song) renders cleanly on the song's own sounds
+  {
+    const params = { ...paramsForStyle('film80s', { ragaId: 'kalyani' }), seed: 7, genVersion: 2, structure: 'short' as const };
+    const src = projectFromSong(generateSong(params), params);
+    const ctx = { ...contextFor(src), chordTrack: [] };
+    const roles: Record<string, ComposerId> = { lead: 'melody', counter: 'counter', pad: 'strings', bass: 'bass', arp: 'guitar', perc: 'drums' };
+    const jobs = src.tracks.filter((t) => roles[t.role ?? '']).map((t) => ({ id: t.id, settings: { ...playerOf(src, t)!, composer: roles[t.role!] } }));
+    jobs.forEach((j) => { j.settings.style = COMPOSERS[j.settings.composer].defaults.style; });
+    const res = runJobs(ctx, jobs);
+    const p: Project = { ...src, lengthBeats: 16, markers: [], tempoMap: undefined };
+    p.master.comp.on = false;
+    p.tracks = src.tracks.filter((t) => res.some((r) => r.id === t.id)).map((t) => {
+      const part = res.find((r) => r.id === t.id)!.part;
+      const notes = part.notes.filter((n) => n.t < 16).map((n) => ({ t: n.t, d: Math.min(n.d, 16 - n.t), p: src.tonicMidi + n.p, v: n.v, ...(n.a ? { a: n.a } : {}) }));
+      const hits = part.hits.filter((h) => h.t < 16);
+      return { ...t, regions: [{ id: `r_${t.id}`, name: '', start: 0, length: 16, ...(t.kind === 'drums' ? { hits } : { notes }) }] };
+    });
+    const b = await renderProject(p, { tail: 1 });
+    const l = b.getChannelData(0), r = b.getChannelData(1);
+    let peak = 0, bad = 0;
+    for (let i = 0; i < l.length; i++) { if (!Number.isFinite(l[i]) || !Number.isFinite(r[i])) bad++; else peak = Math.max(peak, Math.abs(l[i]), Math.abs(r[i])); }
+    const level = rms(l, 0, l.length);
+    add('Parts written by the 3.0 players render cleanly', bad === 0 && level > 1e-3 && peak <= 1, `${p.tracks.length} tracks (${jobs.map((j) => j.settings.composer).join(', ')}): rms ${dB(level).toFixed(1)} dBFS, peak ${f2(peak)}, ${bad} bad samples`);
   }
 
   return out;

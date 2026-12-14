@@ -8,7 +8,8 @@
 // use a sampler is still schema 2 and opens in 2.0.0-preview.1; one that does is refused there with a clear message
 // instead of losing its zones.
 // SwaraSense 3.0 keeps the composers' MusicalContext in the schema 2 slot compose.context, so it needs no new schema:
-// older builds pass the block through untouched and still play the stored notes.
+// older builds pass the block through untouched and still play the stored notes. Track players (Track.player)
+// work the same way.
 import type { Gamaka } from '../generate/types';
 import { meterOf, tempoOf, type MeterPoint, type TempoPoint } from './tempo';
 
@@ -217,6 +218,12 @@ export interface Track {
   input?: { deviceId?: string; channel?: 'stereo' | 'left' | 'right' };
   /** composer intelligence used for this track (basic | advanced | professional | experimental) */
   level?: string;
+  /**
+   * 3.0 player (src/compose/part.ts PlayerSettings): composer, style, complexity, intensity, follow, seed, version,
+   * level, locked. Raw data, read with parsePlayer(); older builds keep it untouched (migrateProject copies unknown
+   * track fields), and the notes it wrote are stored in the regions as usual, so no new schema is needed.
+   */
+  player?: unknown;
 }
 
 export interface Marker { t: number; name: string; color: string }

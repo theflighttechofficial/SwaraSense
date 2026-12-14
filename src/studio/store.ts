@@ -10,7 +10,7 @@ const UNDO_LIMIT = 120;
 export type Snap = 'off' | 'bar' | 'beat' | '1/2' | '1/4' | '1/8' | '1/16' | '1/3' | '1/6';
 export const SNAP_BEATS: Record<Snap, number> = { off: 0, bar: -1, beat: 1, '1/2': 0.5, '1/4': 0.25, '1/8': 0.125, '1/16': 0.0625, '1/3': 1 / 3, '1/6': 1 / 6 };
 
-export type Panel = 'editor' | 'sounds' | 'instrument' | 'mixer' | 'generate' | 'master';
+export type Panel = 'editor' | 'sounds' | 'instrument' | 'mixer' | 'player' | 'generate' | 'master';
 
 export interface StudioState {
   project: Project;

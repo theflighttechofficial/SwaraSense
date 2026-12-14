@@ -491,3 +491,27 @@
 .st-mixer-wrap { display: flex; flex-direction: column; gap: 6px; min-height: 0; }
 .st-quickmix { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; padding: 4px 8px; }
 .st-mixer-wrap .st-mixer { min-height: 0; }
+
+/* Player panel (3.0 Phase 6c) */
+.st-player { padding: 10px; display: flex; flex-direction: column; gap: 10px; }
+.st-pl-grid { display: grid; grid-template-columns: minmax(220px, 1fr) auto minmax(200px, 1fr); gap: 16px; align-items: start; }
+.st-pl-col { display: flex; flex-direction: column; gap: 8px; }
+.st-pl-col .st-field select { flex: 1; min-width: 0; }
+.st-pl-title { font-size: 13px; }
+.st-btn.wide { width: auto; padding: 0 12px; gap: 6px; justify-content: flex-start; }
+.st-pl-status { min-height: 1.2em; color: var(--s-ink2); font-size: 12px; }
+.st-xywrap { display: grid; grid-template-columns: auto 180px; grid-template-rows: 140px auto; gap: 4px 6px; align-items: center; font-size: 11px; color: var(--s-ink3); }
+.st-xy-y { writing-mode: vertical-rl; transform: rotate(180deg); text-align: center; }
+.st-xy-x { grid-column: 2; text-align: center; }
+.st-xy { position: relative; width: 180px; height: 140px; border: 1px solid var(--s-line); border-radius: 6px; cursor: crosshair; touch-action: none;
+  background: linear-gradient(to top, rgb(255 255 255 / 2%), rgb(255 255 255 / 9%)), repeating-linear-gradient(90deg, transparent 0 44px, rgb(255 255 255 / 5%) 44px 45px); }
+.st-xy:focus-visible { outline: 2px solid var(--s-accent); outline-offset: 2px; }
+.st-xy-dot { position: absolute; width: 14px; height: 14px; margin: 0 0 -7px -7px; border-radius: 50%; background: var(--s-accent); box-shadow: 0 0 0 3px rgb(0 0 0 / 35%); pointer-events: none; }
+.st-xy-c { position: absolute; left: 6px; bottom: 4px; font-size: 10px; opacity: .6; pointer-events: none; }
+.st-pl-ctx { border-top: 1px solid var(--s-line); padding-top: 8px; }
+.st-pl-ctx summary { cursor: pointer; display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
+.st-pl-ctxbody { display: flex; flex-direction: column; gap: 8px; padding-top: 8px; }
+.st-pl-secs { border-collapse: collapse; font-size: 12px; max-width: 640px; }
+.st-pl-secs th, .st-pl-secs td { text-align: left; padding: 3px 8px 3px 0; }
+.st-pl-secs input[type=range] { width: 110px; }
+@media (max-width: 760px) { .st-pl-grid { grid-template-columns: 1fr; } }

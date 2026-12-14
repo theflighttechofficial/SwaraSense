@@ -18,6 +18,7 @@ import { tempoOf } from '../tempo';
 import { RegionEditor } from './PianoRoll';
 import { Mixer } from './Mixer';
 import { GeneratePanel } from './GeneratePanel';
+import { PlayerPanel } from './PlayerPanel';
 import { ExportPanel } from './ExportPanel';
 import { SoundBrowser } from './SoundBrowser';
 import { InstrumentEditor } from './InstrumentEditor';
@@ -28,7 +29,7 @@ import './studio.css';
 const SNAPS: Snap[] = ['off', 'bar', 'beat', '1/2', '1/4', '1/8', '1/16', '1/3', '1/6'];
 const PANELS: { id: Panel; label: string }[] = [
   { id: 'editor', label: 'Editor' }, { id: 'sounds', label: 'Sounds' }, { id: 'instrument', label: 'Instrument' }, { id: 'mixer', label: 'Mixer' },
-  { id: 'generate', label: 'Generate' }, { id: 'master', label: 'Master & export' },
+  { id: 'player', label: 'Player' }, { id: 'generate', label: 'Generate' }, { id: 'master', label: 'Master & export' },
 ];
 
 function fileSafe(s: string) { return s.replace(/[^\w\- ]+/g, '').trim().replace(/\s+/g, '-') || 'project'; }
@@ -278,6 +279,7 @@ export function StudioView() {
           {panel === 'sounds' && <SoundBrowser />}
           {panel === 'instrument' && <InstrumentEditor />}
           {panel === 'mixer' && <Mixer />}
+          {panel === 'player' && <PlayerPanel />}
           {panel === 'generate' && <GeneratePanel />}
           {panel === 'master' && <ExportPanel />}
         </div>

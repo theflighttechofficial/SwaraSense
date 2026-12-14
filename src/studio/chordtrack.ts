@@ -20,11 +20,16 @@ export function withChords(p: Project, chords: readonly ChordEvent[]): Project {
   return { ...p, compose: { ...compose, context: ctx } };
 }
 
-/** The melody the harmoniser fits: the lead track (generator role 'lead'), else the instrument track with most notes. */
-export function melodyOf(p: Project): NoteEv[] {
+/** The track that carries the tune: the lead (generator role 'lead'), else the instrument track with most notes. */
+export function leadTrackOf(p: Project): Track | undefined {
   const inst = p.tracks.filter((t) => t.kind === 'instrument' && t.role !== 'drone' && t.role !== 'pad' && t.role !== 'bass');
   const count = (t: Track) => t.regions.reduce((a, r) => a + (r.notes?.length ?? 0), 0);
-  const lead = inst.find((t) => t.role === 'lead') ?? [...inst].sort((a, b) => count(b) - count(a))[0];
+  return inst.find((t) => t.role === 'lead') ?? [...inst].sort((a, b) => count(b) - count(a))[0];
+}
+
+/** The melody the harmoniser fits (the lead track's notes), semitones from Sa in song time. */
+export function melodyOf(p: Project): NoteEv[] {
+  const lead = leadTrackOf(p);
   if (!lead) return [];
   const out: NoteEv[] = [];
   for (const r of lead.regions) for (const n of r.notes ?? []) if (n.t >= 0 && n.t < r.length) out.push({ t: r.start + n.t, d: Math.min(n.d, r.length - n.t), p: n.p - p.tonicMidi, v: n.v });
