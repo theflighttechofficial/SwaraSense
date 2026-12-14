@@ -149,6 +149,15 @@ The plan was re-ordered on 2026-12-09, when the second 2.0 brief arrived after p
 | 9 | Audio editing (stretch, independent pitch shift, warping, slicing, transients, crossfades) and recording (inputs, meters, arming, takes, loop recording) |
 | 10 | Effects rack, buses, groups, folders, sends, sidechain, automation of any parameter |
 | 11 | Mastering and export (MP3, float WAV, sample rates, selections, true-peak limiter, reports, cancellation), performance, final integration |
+| 12 | Audio intelligence as an optional model pack: `.swaramodel` packs, on-device stem separation, audio to MIDI, Chord ID from audio, smarter Identify (planned (3.0)) |
+| 13 | Composition intelligence 2: learn from my songs, lyrics-to-melody fitting for Tamil, Telugu and Malayalam, arrangement critic, assistant that edits (planned (3.0)) |
+| 14 | Optional on-device symbolic ML, research track behind a feature flag and a listening-test gate: infill and continue, learned gamaka layer (planned (3.0)) |
+| 15 | Tuning and world music depth: cents-based scales and tuning systems, maqam and other world packs (planned (3.0)) |
+| 16 | Voice: guide vocal from formant synthesis; singing voice synthesis stays research only (planned (3.0)) |
+| 17 | Workflow parity: clip launcher, arranger track, score export, project templates, touch performance surface (planned (3.0)) |
+
+Phases 6-11 keep their scope above; for 3.0 their detailed specs are in `docs/3.0/FEATURES.md`, the build prompts in
+`docs/3.0/PROMPTS.md`, the sources in `docs/3.0/RESEARCH.md`, and the build rules in `CLAUDE.md` at the repo root.
 
 2.0.0-preview.4 was a user-requested slice between phases 5 and 6: melody variety per style, a raga guide, a Cinema 2026 brief and
 styles, idea mixing, a lyric helper, auto-tune, vocal presets and a quick mix. These are composing and mixing helpers. They do not
@@ -811,3 +820,62 @@ the user data was kept. A read-only launch of the installed app (Playwright's El
 2.0.0-preview.4 from both the app and the preload bridge, loaded the main window with its saved settings, and logged no page errors.
 
 **Remaining for later phases**: unchanged from preview.3. Phase 6 (composition engines) is next.
+
+### 3.0 baseline (Phase 0: guardrails, no behaviour change)
+
+**Plan**: record the current figures before any 3.0 code; add an import-boundary test for composition code, a note-hash helper with a
+determinism test, and a benchmark script; add phases 12-17 to the phase table; bring in the 3.0 build rules (`CLAUDE.md` at the repo root)
+and specs (`docs/3.0/FEATURES.md`, `PROMPTS.md`, `RESEARCH.md`). No app behaviour changes.
+
+**Baseline figures** (Windows 11 dev laptop, 14 Dec 2026, code as of commit `65390a9`, before any 3.0 change):
+
+| Check | Result |
+|---|---|
+| `npx vitest run` | 251 passed, 1 skipped (the zip test needs Python), 23 files; 70 s |
+| `npx tsc --noEmit` (`tsconfig.app.json`) and `npx tsc -b` | clean |
+| `npx oxlint` | 2 errors, 35 warnings (see below) |
+| `npm run test:audio` (headless Edge 159) | 73 of 74 pass. "Compressed audio imports (Opus)" fails (see below) |
+| `npm run test:ui` (headless Edge 159) | 64 of 64 pass, no page errors |
+| Offline render of `project-1.4.0.swarastudio.json` (119.36 s, 7 tracks) | 58.3 s in the audio check run (budget 30 s; earlier phases measured 28-105 s depending on machine load) |
+| `generateSong`, full structure, film80s in Kalyani, 20 seeds, Node 22.16 on the main thread (`npm run bench`) | min 4.2 ms, median 8.9 ms, max 25.5 ms (256 beats, 167 s, about 1,730 notes and hits per song). Measured with no other load; a run while the Edge checks were running gave a median of 19.5 ms |
+| Main JS bundle (`npm run build`) | `index-*.js` 1,023.75 kB, 332.19 kB gzip; CSS 19.00 kB gzip; the render worker and self-tests are separate chunks |
+| Android | not measured (no device available) |
+| App memory | not measured in this phase |
+
+Notes on the baseline:
+
+- *oxlint errors*: both were `react-hooks(rules-of-hooks)` false positives in `src/studio/ui/SoundBrowser.tsx`, where a plain function
+  that builds a button label was named `useLabel`, so the linter took it for a React hook. It is renamed `labelForUse`; nothing else
+  changed. oxlint now reports 0 errors and the same 35 warnings, all in UI files (React purity, refs and fast-refresh rules) and two
+  scripts; they are left for the phases that touch those files.
+- *Opus import check*: the check records 1.3 s of a 440 Hz tone with `MediaRecorder` and expects more than 0.8 s back. Preview.4 passed
+  74 of 74; Edge has since updated to 159 (the 158 folder is still installed beside it), and now the decoded file is 0.60-0.78 s long
+  in three runs, with the right pitch, so the recording starts late or ends early. Nothing in the import code changed since preview.4. It is recorded here as an open test-environment failure, not fixed by
+  loosening the check.
+- *Vitest start-up failure*: the symptom from 1.8 ("Cannot read properties of undefined (reading 'config')", no tests) came back twice
+  when two test files were run while the Edge audio checks were running their Vite server. The same files passed alone, together when
+  the machine was idle, and in the full run.
+
+**Implemented**
+
+- `tests/boundaries.test.ts`: follows the whole import graph from every file in `src/generate/**` and `src/compose/**` (a missing
+  `src/compose` is fine) and fails if it reaches `src/engine/**`, `src/studio/engine.ts`, `src/studio/ui/**`, `src/ui/**`, `src/state/**`,
+  `src/platform/**`, any `.tsx` file, or the packages react, react-dom, lucide-react, zustand or `@capacitor/*`. It also fails on
+  browser-only globals (`window`, `document`, `AudioContext` and others) anywhere in that graph, and on `Math.random`, `Date.now`,
+  `performance.now` or `new Date()` in composer code. Two existing uses in `src/generate` are allowed by name, with the reason:
+  `randomSeed()` in `rng.ts` (picks a fresh seed for the UI) and `newBlock()` in `tamil.ts` (an id for a UI block); a test fails if
+  either exemption stops being needed. Comments and strings are ignored, and a self-check proves the scanner catches planted imports.
+- `tests/util/hashParts.ts`: hashes note lists (start, length, pitch, velocity, gamaka with sorted keys) into a stable 53-bit hex
+  string; `hashParts` hashes named parts in sorted order. `tests/determinism.test.ts` uses it: the same seed and settings give the same
+  hash for three styles, and another seed gives a different lead.
+- `tools/bench.ts` and `tools/run.mjs`: `npm run bench` times `generateSong` for 20 seeds and prints min, median and max (options
+  `--seeds`, `--style`, `--raga`, `--structure`, `--version`). `tools/run.mjs` loads TypeScript through Vite's module runner
+  (`runnerImport`), so no new dependency (no tsx) was added.
+- Phase table: phases 12-17 added as "planned (3.0)".
+
+**Tests after Phase 0**: `npx vitest run` 260 passed, 1 skipped, 25 files (9 new tests); tsc clean; oxlint 0 errors, 35 warnings;
+the v1 fingerprints (104) still match. The audio and UI figures are the baseline above (no app code changed apart from the rename).
+
+**Limitations**: `tests/` and `tools/` are not part of the `tsc -b` projects (as before); the new files were type-checked once with a
+temporary config. The benchmark times the 2.0 generator on the main thread in Node; the 3.0 budget ("compose a full song in a worker,
+300 ms") applies to the Phase 6 composers.
