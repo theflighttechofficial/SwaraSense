@@ -1020,3 +1020,117 @@ is used only by the chord lane now and by the 6c composers later.
 - Chord ID has no Studio button yet: it is a library function, exercised by the tests. Chord ID from audio is Phase 12 (F12.3).
 - The Vitest start-up failure ("reading 'config'") came back: every file at once in one full run, and every time for a single file
   run with `-u`; the same file passed without `-u` straight after. Reruns clear the first case. Still not understood.
+
+### Phase 6c: Session-Player-style composers and four intelligence levels
+
+**Plan**: ten players in `src/compose/composers/`, each a pure `(ctx, params, rng) -> TrackPart` built in layers (rhythm
+skeleton from the tala and a groove template, pitch choice from the chords and the raga, technique, seeded humanising);
+groove templates, fills and a tihai builder in `src/compose/groove.ts`; the four levels and range regeneration; a worker;
+a Player panel and the Song context editor deferred from 6a. Per-track player settings go in an optional `Track.player`
+field: older builds' `migrateProject` copies unknown track fields and the written notes stay in the regions, so (as
+decided for the context in 6a) no schema bump. Composer version 3; generator versions 1 and 2 untouched.
+
+**Implemented and exercised**
+
+- `src/compose/part.ts`: `TrackPart` (notes in semitones from Sa with optional articulation, drum hits, fill spans),
+  `PlayerParams`, `PlayerSettings { composer, style, complexity, intensity, follow, seed, version, level, locked? }`,
+  `parsePlayer` (drops unknown keys, clamps values), `childSeed` (murmur3 finaliser), `COMPOSER_VERSION = 3`.
+- `src/compose/composers/` (all pure, worker-safe; the import-boundary test covers them):
+  - `common.ts`: the chords a player follows (the chord track when Follow is on and it has chords, else the player's own
+    modal raga chords from a seed fixed by the context, cached), spans per chord and section, onset grids, beat strength,
+    effective intensity (the player's intensity x the section's energy), register placement, one-note-at-a-time clean-up.
+    Every onset draw is taken whether or not the onset plays, so intensity only changes which onsets pass.
+  - `bass.ts`: complexity tiers root / root and fifth / walking with raga-step approach notes / syncopated 16ths with
+    dead notes, octave pops and slides into a new root. Five "classic" players (root, walking, syncopated, pulse, kuthu)
+    are a copy of the 2.0 generator's bass line (`classicBass`), proven equal by hash (below).
+  - `keys.ts`: block chords (re-struck on strong counts as intensity rises) / broken / arpeggio / syncopated comping
+    with the raga's 7th or 9th; close voicings that move least (`voiceLead`); octave lift in big sections; a held-pad style.
+  - `guitar.ts`: open-position-like shapes; whole notes / quarters / an 8th-note down-up pattern with lighter up-strokes /
+    16ths with muted "chuck" strokes; a finger-picking style with a thumb bass. The Studio's strum engine plays them.
+  - `strings.ts`: cellos on the bass, close upper voices; held chords re-bowed on the counts as intensity rises; divisi
+    with a middle voice leaning on a raga neighbour and resolving; a short-bow 8th ostinato; tremolo in big sections; a
+    swell through each section (velocity rises chord by chord).
+  - `melody.ts`: melody (film, lyrical, folk, fast runs), hook (four-note loop, chant, call and response, three times
+    then resolve) and counter-melody (answers in the gaps of the tune, or a long-note line). Chord tones on strong counts,
+    raga steps along the arohanam/avarohanam on weak ones, a nyasa note at phrase ends, phrase plans A A A' A to A B A' C
+    by complexity, repeated sections reuse their first phrases (refitted to the chords), gamakas from the existing
+    gamaka writer. Every pitch is a raga note.
+  - `drums.ts`: 16-step templates per style (pop, rock, house, trap, kuthu, lo-fi, epic, soft) with a priority per step;
+    intensity decides which priorities play; complexity adds ghost notes, open hats and kick variations; talas that do
+    not fall in fours get a pattern from their anga groups and nadai. Fills only in the last bar before a section change.
+  - `perc.ts`: mridangam, tabla or folk drums on solkattu groups per nadai (ta ki ta, ta ka di mi, ta ka ta ki ta, misra,
+    sankeerna), bass strokes on the angas, and a tihai landing on the next section's sama (a plain fill when that start
+    is not a sama).
+  - `fills.ts`: transitions: a build and a riser into a bigger section, a crash on the next downbeat, an impact into a drop.
+  - `index.ts`: the registry (label, notes or hits, one-note-at-a-time or not, range, styles, defaults).
+- `src/compose/groove.ts`: groove templates (straight, swung 8ths and 16ths, laid back, pushed, and grids for tisra,
+  khanda, misra and sankeerna), `humanise` (accent, micro-timing, swing, seeded jitter; samas never move), `fillHits`
+  (denser and louder towards the downbeat), `solveTihai` (3p + 2g = R) and `tihaiPlan` (times counted back from the
+  sama, so the landing is exact).
+- `src/compose/levels.ts`: Simple (a fixed pattern: no random choices and the seed ignored), Musical, Expert (6
+  candidates from child seeds, the best by the scorer; candidate 0 is the Musical part, so Expert never scores lower)
+  and Creative (among candidates within 85% of the best score, the one most different from the Musical part).
+  `src/compose/eval/placeholder.ts` is the scorer until 6d: chord tones on strong counts, smooth motion and raga use
+  for notes; on-grid hits and a hit on every sama for drums.
+- `src/compose/regen.ts`: range regeneration: notes and hits outside [from, to) are kept exactly; one-note-at-a-time
+  parts never overlap the kept notes; the first new note is within two raga steps of the note before (the passage is
+  moved by octaves first, then its first note bent), the last within two of the note after.
+- `src/compose/song.ts` (`runJobs`: melody and hook first; a new melody becomes the guide for the parts after it) and
+  `src/compose/worker.ts` (the Web Worker entry). Composer code never reads a clock; the caller times it.
+- Studio: `src/studio/players.ts` (a default player per track from its role or instrument, `Track.player` storage,
+  the context with the lead as the melody guide, a track as a part, writing a part into one region per section or only
+  into a range), `src/studio/composeClient.ts` (worker client, main-thread fallback with the composers loaded on demand),
+  and a **Player** tab (`src/studio/ui/PlayerPanel.tsx`): player, style, level, Follow the chord track, Lock, a
+  complexity/intensity pad (drag or arrow keys), Write part, New idea, New idea in loop (only the loop range), Write all
+  parts (every unlocked track, one undo step), and the **Song context** (raga, Sa, tala, nadai, tempo; each section's
+  kind, energy and density, editable). Glossary terms: player, complexity, intensity, level, section energy.
+- `npm run bench` also times the players.
+
+**Tests**
+
+- `tests/composers.test.ts` (27 tests): property tests over 200 seeds for each of the 10 players (random style,
+  complexity, intensity; 10 ragas; every third seed another tala and nadai): raga notes only, inside the player's range
+  or the section's register, inside the song, no overlaps on one-note-at-a-time players, known drum strokes, something
+  written (transitions may be silent); bass root on beat 1 of each chord at complexity 0, 0.25, 0.5 (>= 95%); the classic
+  players equal the 2.0 generator's `bassPart` by hash for 50 songs x 5 styles; more intensity gives more notes and higher
+  velocity on the strong counts, for every player (20 seeds x 5 steps); complexity grows the bass vocabulary; `solveTihai`
+  for R = 3..80; every tihai lands exactly on sama for all 6 talas x 5 nadais, half and whole cycles, on the pulse grid,
+  three equal phrases and equal gaps; the percussion player lands its tihais on the next section's sama; fills only in
+  the last bar before a section change (drums, percussion, transitions; drum toms only inside fills); seeded humanising
+  that never moves a sama; Simple identical for every seed; Expert >= Musical on the scorer for 100 seeds (4 players) and
+  Creative choosing a different part some of the time; determinism for every player and level; composer v3
+  fingerprints: 74 hashes (every player and style, 2 seeds), frozen; range regeneration of bars 9-16 leaves every other
+  bar's hash unchanged (5 players x 10 seeds) and joins within two raga steps; player settings parse and clean;
+  `runJobs` writes the melody first and the counter-melody answers it.
+- `tests/players.test.ts` (7 tests): default players by role (none for the drone); `Track.player` survives save, migrate
+  and reopen at schema 2; writing a part into section regions and reading it back; rewriting only a range keeps every
+  note outside it; drum parts as hits; the counter-melody's melody guide is the lead; the 1.4.0 fixture's tracks get
+  players that write.
+- `npx vitest run`: 335 passed, 1 skipped (zip test needs Python), 30 files. Generator v1 fingerprints (104) and the
+  harmoniser v1 fingerprints unchanged.
+- `npx tsc --noEmit`, `npx tsc -b` clean; `npx oxlint` 0 errors, the same 35 warnings.
+- `npm run test:ui`: 82 of 82, 8 new: the Player tab opens with a melody player on the lead; the pad moves with the
+  arrow keys; Write part runs in the background (the worker) and stores the player; New idea writes a different part;
+  New idea in the loop range; Write all parts; the Song context lists the 6 sections and edits the nadai; undo restores it.
+- `npm run test:audio`: a new check renders the parts six players wrote (melody, counter, strings, bass, guitar, drums;
+  16 beats of a generated song on its own sounds): rms -13.7 dBFS, peak 0.94, no bad samples. Full run: 75 of 75.
+- Performance: Node, main thread, 20 seeds of a 256-beat song (167 s): all 10 players at the Musical level 4.1 ms
+  median (23.6 ms max), at the Expert level 32.0 ms median (71.3 ms max); one track (melody) 0.48 ms. In headless Edge
+  through the worker: Write all parts (5 tracks, 128 beats) 11 ms from request to result; the first Write part, which
+  starts the worker, 74 ms. Budget 300 ms (full song in a worker) and 100 ms (one track): met. Main bundle 357.19 kB gzip
+  (+16.4 kB on 6b); the worker is its own chunk. Android not measured.
+
+**Limitations**
+
+- The Expert and Creative levels use the placeholder scorer until 6d's scorers replace it (the level code takes any
+  `PartScorer`). Expert >= Musical holds by construction (candidate 0 is the Musical part).
+- Editing a chord does not yet rewrite the parts that follow it automatically: write the part again (one click).
+- Bass slides use the existing gamaka slide; dead notes and guitar "chucks" use the `mute` articulation; string swells
+  are velocity steps (CC lanes still do not play, roadmap 2.0).
+- The classic bass players reproduce the 2.0 line from the same chords; in a project they play over the chord track,
+  so they match a 2.0 song's bass only when its chords are the generator's own.
+- "Write all parts" replaces the generated parts of every unlocked track with the 3.0 players' parts (one undo step).
+- The Song context edits nadai, section kinds, energy and density; section times follow the markers and the song length.
+- Vitest start-up failure ("reading 'config'"), found: it happens when the shell's working folder has a lower-case
+  drive letter (`c:\...`); Vitest then loads two copies of itself. From `C:\...` every run passes. `vite.config.ts` now
+  prints a warning in that case (changing the folder from inside the config does not help: Vitest has already loaded).
