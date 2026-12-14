@@ -246,10 +246,15 @@ export async function samplerChecks(): Promise<Check[]> {
       const rec = await recordCompressed().catch(() => null);
       if (!rec) add('Compressed audio imports (Opus)', true, 'not tested: this browser cannot encode a test file');
       else {
-        const meta = await importSample(rec.bytes, rec.type.includes('ogg') ? 'tone.ogg' : 'tone.webm', rec.type, { kv });
-        const buf = await loadSample(meta.id, kv);
-        const g = buf ? detectRoot(buf.getChannelData(0), buf.sampleRate) : null;
-        add('Compressed audio imports (Opus)', !!buf && meta.duration > 0.8 && g?.midi === 69, `${rec.type}: ${(rec.bytes.length / 1024).toFixed(0)} kB, ${meta.duration.toFixed(2)} s at ${meta.sampleRate} Hz, root ${g ? g.midi : 'none'} (want 69)`);
+        // a recording the decoder refuses is this check failing, not a reason to abort every later check
+        try {
+          const meta = await importSample(rec.bytes, rec.type.includes('ogg') ? 'tone.ogg' : 'tone.webm', rec.type, { kv });
+          const buf = await loadSample(meta.id, kv);
+          const g = buf ? detectRoot(buf.getChannelData(0), buf.sampleRate) : null;
+          add('Compressed audio imports (Opus)', !!buf && meta.duration > 0.8 && g?.midi === 69, `${rec.type}: ${(rec.bytes.length / 1024).toFixed(0)} kB, ${meta.duration.toFixed(2)} s at ${meta.sampleRate} Hz, root ${g ? g.midi : 'none'} (want 69)`);
+        } catch (e) {
+          add('Compressed audio imports (Opus)', false, `${rec.type}: ${(rec.bytes.length / 1024).toFixed(0)} kB recorded, import failed: ${e instanceof Error ? e.message : String(e)}`);
+        }
       }
     }
 
