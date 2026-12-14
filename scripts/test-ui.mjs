@@ -403,6 +403,14 @@ try {
   const st3 = await status();
   check('New idea in the loop range rewrites only those bars', /notes and hits/.test(st3), st3);
   await page.click('button[title^="Loop (L)"]');
+  // Phase 6d: at the Expert level the scorers pick the part and the panel says why
+  await page.selectOption('select[aria-label="Player level"]', 'expert');
+  await page.click('button:has-text("Write part")');
+  const st5 = await status();
+  const why = await page.locator('.st-pl-why li').allInnerTexts();
+  check('Expert picks the best of several parts and says why', /score \d+/.test(st5) && why.length > 0, `${st5.replace(/.*, score/, 'score')}; ${why[0] ?? 'no reasons'}`);
+  const recentSongs = await page.evaluate(() => JSON.parse(localStorage.getItem('swarasense.recentMelodies.v1') || '[]'));
+  check('the song\'s lead line is kept on this device for the freshness score', recentSongs.length === 1 && recentSongs[0].p.length > 20, `${recentSongs.length} songs`);
   await page.click('button:has-text("Write all parts")');
   const st4 = await status();
   const allMs = Number(/in (\d+) ms/.exec(st4)?.[1] ?? NaN);

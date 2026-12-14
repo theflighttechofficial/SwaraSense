@@ -40,7 +40,7 @@ function getWorker(): Worker | null {
 }
 
 /** Writes parts for the jobs. Resolves in the same order as `jobs`. */
-export async function composeJobs(ctx: MusicalContext, jobs: ComposeJob[]): Promise<ComposeResult[]> {
+export async function composeJobs(ctx: MusicalContext, jobs: ComposeJob[], recent?: number[][]): Promise<ComposeResult[]> {
   const t0 = performance.now();
   const w = getWorker();
   if (w) {
@@ -48,7 +48,7 @@ export async function composeJobs(ctx: MusicalContext, jobs: ComposeJob[]): Prom
       const res = await new Promise<ComposeResult[]>((resolve, reject) => {
         const id = nextId++;
         waiting.set(id, { resolve, reject });
-        w.postMessage({ id, ctx, jobs } satisfies WorkerRequest);
+        w.postMessage({ id, ctx, jobs, recent } satisfies WorkerRequest);
       });
       lastCompose.ms = performance.now() - t0;
       lastCompose.where = 'worker';
@@ -58,7 +58,7 @@ export async function composeJobs(ctx: MusicalContext, jobs: ComposeJob[]): Prom
     }
   }
   const { runJobs } = await import('../compose/song');
-  const res = runJobs(ctx, jobs);
+  const res = runJobs(ctx, jobs, { recent });
   lastCompose.ms = performance.now() - t0;
   lastCompose.where = 'main';
   return res;

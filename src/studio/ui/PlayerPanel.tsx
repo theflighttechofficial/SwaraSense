@@ -1,7 +1,8 @@
 // Player panel (Phase 6c, FEATURES.md F6.3, F6.4): the selected track's player (composer), its style, a
 // complexity/intensity pad, level, Follow chord track and Lock; write the part, a new idea, a new idea only in the
 // loop range, or every unlocked track at once. Composition runs in a worker. Below: the Song context (F6.1):
-// raga, Sa, tala and nadai, tempo, and each section's kind, energy and density.
+// raga, Sa, tala and nadai, tempo, and each section's kind, energy and density. At Expert and Creative (Phase 6d)
+// the panel shows why the part was chosen, from the scorers.
 import { useRef, useState, type KeyboardEvent, type PointerEvent as RPE } from 'react';
 import { Lock, RefreshCw, Sparkles, Wand2 } from 'lucide-react';
 import { COMPOSERS } from '../../compose/composers';
@@ -13,8 +14,9 @@ import { getRaga } from '../../theory/ragas';
 import { useStore } from '../../state/store';
 import { Term } from '../../ui/Help';
 import { composeJobs, lastCompose } from '../composeClient';
-import { leadTrackOf } from '../chordtrack';
+import { leadTrackOf, melodyOf } from '../chordtrack';
 import { applyPart, composersFor, contextFor, nextSeed, partOf, playerOf, withContext, withPlayer } from '../players';
+import { recentMelodies, rememberMelody } from '../recentMelodies';
 import { useStudio } from '../store';
 
 const LEVEL_LABEL: Record<Level, string> = { simple: 'Simple', musical: 'Musical', expert: 'Expert', creative: 'Creative' };
@@ -104,6 +106,7 @@ export function PlayerPanel() {
   const toast = useStore((s) => s.toast);
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState('');
+  const [why, setWhy] = useState<string[]>([]);
   const track = project.tracks.find((t) => t.id === selTrack) ?? project.tracks[0];
   if (!track) return <div className="st-player st-empty">Add a track to give it a player.</div>;
   const s = playerOf(project, track);
@@ -122,7 +125,7 @@ export function PlayerPanel() {
   const run = async (ctx: MusicalContext, jobs: ComposeJob[], label: string, ranges: Record<string, { from: number; to: number } | undefined> = {}) => {
     setBusy(true);
     try {
-      const results = await composeJobs(ctx, jobs);
+      const results = await composeJobs(ctx, jobs, recentMelodies(project.id));
       const ms = lastCompose.ms;
       edit(label, (p) => {
         let q = p;
@@ -133,7 +136,16 @@ export function PlayerPanel() {
         return q;
       });
       const n = results.reduce((a, r) => a + r.part.notes.length + r.part.hits.length, 0);
-      setStatus(`${results.length === 1 ? '' : `${results.length} parts, `}${n} notes and hits in ${Math.round(ms)} ms (${lastCompose.where === 'worker' ? 'in the background' : 'on the main thread'})`);
+      const one = results.length === 1 ? results[0].score : undefined;
+      setStatus(`${results.length === 1 ? '' : `${results.length} parts, `}${n} notes and hits in ${Math.round(ms)} ms (${lastCompose.where === 'worker' ? 'in the background' : 'on the main thread'})${one ? `, score ${Math.round(one.total * 100)}` : ''}`);
+      setWhy(one ? one.reasons.slice(0, 4) : []);
+      // the lead line of this song, kept on this device so later ideas can avoid repeating it
+      const after = useStudio.getState().project;
+      const top: number[] = [];
+      let lastT = -1;
+      // melodyOf is in time order, lowest first at a time: the last note at a time is the top of a chord
+      for (const x of melodyOf(after)) { if (Math.abs(x.t - lastT) < 1e-6) top[top.length - 1] = x.p; else top.push(x.p); lastT = x.t; }
+      rememberMelody(after.id, top);
     } catch (err) {
       toast(`Could not write the part: ${err instanceof Error ? err.message : String(err)}`, 'error');
     } finally {
@@ -192,6 +204,11 @@ export function PlayerPanel() {
           <button className="st-btn wide" disabled={busy} title="Write every unlocked track with its player (one undo step)" onClick={writeAll}>Write all parts</button>
           <span className="muted">Seed {s.seed} · composer version {s.version}</span>
           <span className="st-pl-status" role="status">{busy ? 'Writing…' : status}</span>
+          {!busy && why.length > 0 && (
+            <ul className="st-pl-why" aria-label="Why this part">
+              {why.map((r) => <li key={r}>{r}</li>)}
+            </ul>
+          )}
         </div>
       </div>
       <SongContext />

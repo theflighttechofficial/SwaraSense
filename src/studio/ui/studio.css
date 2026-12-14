@@ -515,3 +515,5 @@
 .st-pl-secs th, .st-pl-secs td { text-align: left; padding: 3px 8px 3px 0; }
 .st-pl-secs input[type=range] { width: 110px; }
 @media (max-width: 760px) { .st-pl-grid { grid-template-columns: 1fr; } }
+.st-pl-why { margin: 2px 0 0; padding-left: 16px; color: var(--s-ink2); font-size: 12px; max-width: 30em; }
+.st-pl-why li { margin: 1px 0; }
