@@ -945,3 +945,78 @@ temporary config. The benchmark times the 2.0 generator on the main thread in No
   fields). It was not checked by opening the fixture in a 2.0 preview build.
 - The Vitest start-up failure from 1.8 ("reading 'config'") appeared again on freshly written test files, alone and in pairs, then
   stopped without any change: six new files in a row passed afterwards. Cause still unknown; a rerun clears it.
+
+### Phase 6b: Chord Track, harmoniser and Chord ID from MIDI
+
+**Plan**: chord model, candidates, Viterbi harmoniser with five modes and Chord ID in `src/compose/chords/` (pure, worker-safe);
+the chord track lives in the stored context (`compose.context.chordTrack`, schema 2, as decided for 6a: no schema bump although
+FEATURES.md F6.2 named schema 4); a chord lane above the Studio timeline. Generator v1 and v2 output untouched: the new harmoniser
+is used only by the chord lane now and by the 6c composers later.
+
+**Implemented and exercised**
+
+- `src/compose/chords/model.ts`: qualities (maj, min, dim, aug, sus2, sus4, power 5) and extensions (7, maj7, 6, add9); chord
+  tones, sounding pitch classes, bass; `sameChord` (same spelling) and `sameSound` (same pitch-class set and bass); Western names
+  on the project's Sa (m7b5, dim7, 6/9, m(maj7), 7sus4, slash bass for inversions and pedals); swara names in any of the swara
+  scripts, where a tone outside the raga shows its variant and a star (for example `Ma₁*`); Roman-numeral functions relative to Sa.
+- `candidates.ts`: 16 chord shapes with prior weights. Only raga chords by default; inversions and a Sa pedal on request; with
+  `allowAnya`, chords with at most one tone outside the raga, flagged `ragaSafe: false` and weighted down.
+- `harmonise.ts` (`HARMONISER_VERSION = 1`): Viterbi over half-bar slots (a whole bar in cinematic mode). Local cost = melody
+  weight outside the chord (duration x onset beat strength, clashes a semitone from a chord tone cost 1.5x) + a shape prior + a
+  root prior (Sa, then Ma and Pa) + a cadence cost on a section's last slot unless the chord holds Sa (lighter for intros,
+  interludes, drops and raps) + a start-on-Sa cost. Transition cost = bass leap + a per-mode repeat penalty (part of it when only
+  the colour over the same root changes). The Rng only breaks exact ties (a 1e-9 jitter), plus seeded noise when `variety` > 0.
+  Modes: `drone` (Sa-Pa, or Sa-Ma when the raga has no Pa, held per section), `modal` (raga triads and sus), `film` (all shapes but
+  augmented, inversions, Sa pedal), `pop` (a loop of up to four chords per section, chosen against all the melody on each loop
+  position), `cinematic` (plain, sus, power and add9 chords, a bar each, with pedals). `suggestProgressions` gives 5 different
+  whole-song progressions (seeds derived from one seed, rising variety); `progressionIdeas` is the same work one harmoniser run per
+  step; `rankChords` orders the raga-safe chords for one span by the same local cost.
+- `detect.ts`: Chord ID from notes. Per-window (default one beat) pitch-class histogram weighted by duration, velocity and beat
+  strength, with the lowest sustained pitch as the bass; template match over every shape, inversion and pedal (fit = inside minus
+  1.5 x outside, minus missing tones, plus a bass bonus); DP smoothing with a change penalty and a "no chord" state for silence;
+  an optional raga filter.
+- `voicing.ts`: `blockVoicing` (bass under the chord, close voicing above a floor), used by Chord ID tests and the audition.
+- `src/studio/chordtrack.ts`: read and write the chord track in a project's context (sorted, overlaps cut, a default compose
+  block when there was none), the project's melody (the lead role, else the busiest melodic track) relative to Sa, suggestions,
+  choices for a span and audition notes.
+- Chord lane (`src/studio/ui/ChordLane.tsx`, above the tracks in the timeline): double-click a bar to add the best-fitting raga
+  chord; click a chord to choose from up to 24 raga-safe chords (Western and swara names) or hear it; drag its right edge to resize
+  (snaps to the grid); right-click or the menu to delete; a harmony-style menu (drone, modal, film, pop loop, cinematic); "Suggest"
+  for 5 whole-song progressions, each with Play (first 16 beats) and Use; "More ideas" for 5 more. Audition plays on the project's
+  pad track, or a plain electric piano. Every edit is one undo step. The suggestions are computed one harmoniser run per task, so
+  the UI thread never blocks for the whole batch. New glossary terms: chord track, pedal note, harmony style.
+- `npm run bench` also times every harmony mode, Suggest and Chord ID.
+
+**Tests**
+
+- `tests/chords.test.ts` (21 tests): 40 hand-checked chord names; swara names with anya marks; Roman numerals; candidates (raga
+  only by default, anya flagged); modal mode uses only raga notes for 50 seeds x 10 common ragas; every mode covers each section on
+  its slot grid; drone; pop loops; melody fit (melody notes on the beat are chord tones in > 75% of cases, film mode, 20 seeds); sung
+  sections end on a chord holding Sa in > 80% (modal, 30 seeds); determinism (same seed same hash, variety and seed change it); harmoniser v1 fingerprints (5 modes x
+  4 seeds plus suggestions, frozen); 5 different suggestions, and the step-by-step form gives the same ones; ranked choices;
+  Chord ID recovers the harmoniser's own block-voiced chords on >= 90% of beats for 50 seeds in every mode (measured: drone 100%,
+  modal 100%, film 98.9%, pop 100%, cinematic 100%); triads, sevenths, inversions and a pedal; silence and the raga filter;
+  the chord track in a project saves at schema 2 and survives migrate; a project with no context; the melody; audition notes.
+- `tests/boundaries.test.ts` now covers `src/compose/chords/` (its option first named `window` tripped the DOM-globals check and
+  was renamed `windowBeats`).
+- `npx vitest run`: 301 passed, 1 skipped (zip test needs Python), 28 files. Generator v1 fingerprints (104) unchanged.
+- `npx tsc --noEmit` and `npx tsc -b` clean; `npx oxlint` 0 errors, the same 35 warnings as the baseline.
+- `npm run test:ui`: 74 of 74 pass, 8 new: the lane shows empty; double-click adds a raga chord; dragging the edge lengthens it;
+  the menu offers choices and changes the chord; right-click deletes it; Suggest shows 5 progressions and Use fills the track
+  (64 chords); the chord track autosaves in the context at schema 2; undo removes the suggested chords. Two earlier checks first
+  failed because the lane reused the track classes (`.st-lane`, `.st-head`) that those checks select; the lane has its own now.
+- `npm run test:audio`: 74 of 74 pass in this run (the Opus import check passed too). The 1.4.0 fixture rendered in 51.4 s.
+- Performance (Node, main thread, 20 seeds of a 256-beat film80s song in Kalyani): harmonise drone 0.03 ms, modal 1.4 ms, film
+  13.8 ms, pop 4.7 ms, cinematic 2.3 ms (medians; film max 32.6 ms); Suggest (5 film progressions) 62 ms median in one go, so the
+  lane runs it one progression per task: the UI check logs the longest main-thread task while suggesting, 0 (none over 50 ms);
+  Chord ID 10.1 ms median. Main bundle 340.74 kB gzip (+8.5 kB on the baseline). Android not measured.
+
+**Limitations**
+
+- "Editing a chord re-voices only the followers that are set to follow" (F6.2) waits for 6c: there are no follower players yet.
+- "Suggest" auditions through the pad track or an electric piano, not yet a Keys player (6c).
+- The harmoniser reads the melody but nothing writes `melodyGuide` yet; the lane takes the melody from the project's lead track.
+- Anya (borrowed) chords exist in the candidates and in Chord ID, but the lane does not offer them yet.
+- Chord ID has no Studio button yet: it is a library function, exercised by the tests. Chord ID from audio is Phase 12 (F12.3).
+- The Vitest start-up failure ("reading 'config'") came back: every file at once in one full run, and every time for a single file
+  run with `-u`; the same file passed without `-u` straight after. Reruns clear the first case. Still not understood.
