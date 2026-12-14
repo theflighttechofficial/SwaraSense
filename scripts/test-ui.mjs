@@ -316,6 +316,15 @@ try {
     const count = await page.locator('.st-head .st-tname').count();
     check(`a project written by 2.0.0-preview.2 opens with its ${n} tracks${n === 7 ? ' and embedded samples' : ''}`, msg.startsWith('Opened “') && count === n, `${msg.split('\n')[0]}; ${count} tracks`);
   }
+  // 3.0 (Phase 6a): a project carrying a MusicalContext opens, and autosave keeps the context at schema 2
+  await page.setInputFiles('.st-toolbar input[type=file]', 'tests/fixtures/project-3.0-context.swarastudio.json');
+  await page.waitForTimeout(800);
+  const open30 = await page.locator('.toast').last().innerText();
+  const tracks30 = await page.locator('.st-head .st-tname').count();
+  check('a 3.0 project with a musical context opens with its 5 tracks', open30.startsWith('Opened') && tracks30 === 5, `${open30.split('\n')[0]}; ${tracks30} tracks`);
+  await page.waitForTimeout(1500);
+  const saved30 = await page.evaluate(() => { const p = JSON.parse(localStorage.getItem('swarasense-studio-project') || '{}'); return { schema: p.schema, sections: p.compose?.context?.sections?.length ?? 0, raga: p.compose?.context?.raga }; });
+  check('its context survives autosave at schema 2', saved30.schema === 2 && saved30.sections === 6 && saved30.raga === 'mohanam', JSON.stringify(saved30));
   await page.setInputFiles('.st-toolbar input[type=file]', 'tests/fixtures/project-1.4.0.swarastudio.json');
   await page.waitForTimeout(800);
   const open14 = await page.locator('.toast').last().innerText();

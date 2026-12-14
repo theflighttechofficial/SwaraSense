@@ -4,6 +4,7 @@ import { SECTION_COLORS, type NoteEv, type Song, type TrackId } from '../generat
 import { STYLES, type StyleId } from '../generate/styles';
 import { getInstrument } from '../engine/voices';
 import { TALAS } from '../generate/rhythm';
+import { contextFromSong } from '../compose/context';
 import { blankProject, defaultMix, newTrack, uid, type Project, type Region, type StudioHit, type StudioNote, type Track } from './model';
 
 const ROLE_NAMES: Record<TrackId, string> = { lead: 'Lead', counter: 'Counter melody', pad: 'Pad / chords', bass: 'Bass', arp: 'Arpeggio' };
@@ -108,6 +109,8 @@ export function projectFromSong(song: Song, params?: GenParams): Project {
     markers: song.sections.map((s) => ({ t: s.start, name: s.name, color: SECTION_COLORS[s.kind] ?? '#888' })),
     tracks: tracksFromSong(song),
     source: { style: song.style, seed: song.seed, params: params ? (JSON.parse(JSON.stringify(params)) as Record<string, unknown>) : undefined },
+    // the musical context (sections with energy, density and register plans) for the 3.0 composers; older builds keep it untouched
+    compose: { engine: 'classic', profile: song.style, seed: song.seed, level: 'classic', context: contextFromSong(song, params) },
   };
 }
 

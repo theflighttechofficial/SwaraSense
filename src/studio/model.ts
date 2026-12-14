@@ -7,6 +7,8 @@
 // Files are written with the lowest schema that keeps everything in them (see schemaFor), so a project that does not
 // use a sampler is still schema 2 and opens in 2.0.0-preview.1; one that does is refused there with a clear message
 // instead of losing its zones.
+// SwaraSense 3.0 keeps the composers' MusicalContext in the schema 2 slot compose.context, so it needs no new schema:
+// older builds pass the block through untouched and still play the stored notes.
 import type { Gamaka } from '../generate/types';
 import { meterOf, tempoOf, type MeterPoint, type TempoPoint } from './tempo';
 
@@ -234,7 +236,10 @@ export interface ComposeMeta {
   profile: string;
   seed: number;
   level: string;
-  /** composer context (sections, chords, motifs, key) serialised by src/compose */
+  /**
+   * Composer context serialised by src/compose: a MusicalContext (src/compose/context.ts). Kept as raw data here and
+   * not validated on load, so a context written by a newer build survives a save; read it with parseContext().
+   */
   context?: unknown;
 }
 
