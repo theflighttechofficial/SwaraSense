@@ -1,0 +1,328 @@
+// Melody, hook and counter-melody players (FEATURES.md F6.3). Pitch choice in layers: a chord tone on the strong
+// counts, raga steps along the arohanam or avarohanam on the weak ones, a resting note (nyasa) at the end of each
+// phrase. Every pitch is a raga note. Complexity: rhythm vocabulary, leap size and gamaka depth. Intensity:
+// velocity, how many onsets play, and where in the register the line sits.
+import { assignGamakas } from '../../generate/gamaka';
+import type { Grammar } from '../../generate/grammar';
+import type { Rng } from '../../generate/rng';
+import { getRaga } from '../../theory/ragas';
+import type { ContextSection, MusicalContext, Range } from '../context';
+import type { PartNote, PlayerParams, TrackPart } from '../part';
+import { clamp01, clip, drawOf, effOf, EPS, grammarFor, grid, monophonic, pc, spansOf, strengthAt, tonesOf, velOf, type Span } from './common';
+
+export const MELODY_STYLES = [
+  { id: 'film', label: 'Film song (sung phrases)' },
+  { id: 'lyrical', label: 'Lyrical (long notes)' },
+  { id: 'folk', label: 'Folk (short repeated cells)' },
+  { id: 'fast', label: 'Fast swara runs' },
+] as const;
+
+export const HOOK_STYLES = [
+  { id: 'loop4', label: 'Four-note loop' },
+  { id: 'chant', label: 'Chant (one or two notes)' },
+  { id: 'call-response', label: 'Call and response' },
+  { id: 'aaa-resolve', label: 'Three times, then resolve' },
+] as const;
+
+export const COUNTER_STYLES = [
+  { id: 'answer', label: 'Answers in the gaps' },
+  { id: 'line', label: 'Long-note line under the tune' },
+] as const;
+
+/** Finds the span (chord and section) at a time; spans are sorted and cover the song. */
+function spanFinder(spans: Span[]): (t: number) => Span {
+  let i = 0;
+  return (t: number) => {
+    if (t < spans[i].t - EPS) i = 0;
+    while (i + 1 < spans.length && spans[i + 1].t <= t + EPS) i++;
+    return spans[i];
+  };
+}
+
+/** The pitch with one of `pcs` inside `range` nearest to `near`. */
+function nearestOf(pcs: number[], range: Range, near: number): number {
+  let best: number | null = null;
+  for (let p = Math.ceil(range.lo); p <= range.hi; p++) {
+    if (!pcs.includes(pc(p))) continue;
+    if (best === null || Math.abs(p - near) < Math.abs(best - near)) best = p;
+  }
+  return best ?? Math.max(range.lo, Math.min(range.hi, near));
+}
+
+/** One raga step from `p` toward `target` (or away from the edge of the range), staying inside the range. */
+function stepToward(g: Grammar, p: number, target: number, range: Range, wiggle: number): number {
+  let q: number;
+  if (target > p) q = g.up(p);
+  else if (target < p) q = g.down(p);
+  else q = wiggle < 0.5 ? g.up(p) : g.down(p);
+  if (q > range.hi) q = g.down(p);
+  if (q < range.lo) q = g.up(p);
+  return q >= range.lo && q <= range.hi && g.isNote(q) ? q : p;
+}
+
+const STYLE_SUB: Record<string, number> = { lyrical: 1, film: 2, folk: 2, fast: 4 };
+
+/** Writes one phrase from t0 to t1 in a section: onsets, then pitches. Returns the notes and the last pitch. */
+function phrase(ctx: MusicalContext, params: PlayerParams, at: (t: number) => Span, g: Grammar, t0: number, t1: number, start: number, range: Range, rr: Rng, pr: Rng, style: string): { notes: PartNote[]; last: number } {
+  const draw = drawOf(params);
+  const cx = clamp01(params.complexity);
+  const nadai = ctx.tala.nadai;
+  let sub = STYLE_SUB[style] ?? 2;
+  if (cx > 0.6 && sub < 4) sub *= 2;
+  if (nadai !== 4) sub = style === 'lyrical' ? 1 : nadai;
+  const breath = Math.min(1, (t1 - t0) / 4);
+  const onsets: { t: number; st: number }[] = [];
+  for (const t of grid(t0, t1 - breath, sub)) {
+    const u = draw(rr);
+    const st = strengthAt(ctx, t);
+    const sec = at(t).section;
+    const e = effOf(params, sec);
+    const first = Math.abs(t - t0) < EPS;
+    const pIn = clamp01(e * (0.6 + 0.6 * sec.density) + st * 0.8 - (style === 'lyrical' ? 0.55 : style === 'fast' ? 0.1 : 0.3));
+    if (first || u < pIn) onsets.push({ t, st });
+  }
+  const raga = getRaga(ctx.raga);
+  const maxLeap = 5 + Math.round(7 * cx);
+  const notes: PartNote[] = [];
+  let cur = start;
+  onsets.forEach((o, i) => {
+    const sp = at(o.t);
+    const e = effOf(params, sp.section);
+    const chordPcs = tonesOf(sp.chord).filter((x) => raga.notes.includes(x));
+    const last = i === onsets.length - 1;
+    let p: number;
+    if (last) {
+      // end the phrase on a resting note of the raga that fits the chord, else on a chord tone
+      const rest = raga.nyasa.filter((x) => chordPcs.includes(x));
+      p = nearestOf(rest.length ? rest : chordPcs.length ? chordPcs : [0], range, cur);
+    } else if (o.st >= 0.55 && chordPcs.length) {
+      // now and then a leap (bigger with complexity), else the nearest chord tone
+      const leap = draw(pr) < 0.15 + 0.25 * cx;
+      const want = leap ? cur + (draw(pr) < 0.5 ? -1 : 1) * Math.round(3 + (maxLeap - 3) * draw(pr)) : cur;
+      p = nearestOf(chordPcs, range, Math.max(range.lo, Math.min(range.hi, want)));
+    } else {
+      // weak count: one raga step toward the next strong count's chord
+      const nxt = onsets.slice(i + 1).find((x) => x.st >= 0.55);
+      const tgt = nxt ? nearestOf(tonesOf(at(nxt.t).chord).filter((x) => raga.notes.includes(x)), range, cur) : cur;
+      p = stepToward(g, cur, tgt, range, draw(pr));
+    }
+    const end = last ? t1 - breath * 0.25 : onsets[i + 1].t;
+    notes.push({ t: o.t, d: Math.max(0.1, (end - o.t) * (last ? 1 : 0.95)), p, v: velOf(e, o.st, 0.42, 0.4, 0.1) });
+    cur = p;
+  });
+  return { notes, last: cur };
+}
+
+/** Fits the strong-count notes of a reused phrase to the chords at its new place (other notes stay). */
+function refit(ctx: MusicalContext, at: (t: number) => Span, notes: PartNote[], range: Range): PartNote[] {
+  const raga = getRaga(ctx.raga).notes;
+  return notes.map((n) => {
+    if (strengthAt(ctx, n.t) < 0.55) return n;
+    const pcs = tonesOf(at(n.t).chord).filter((x) => raga.includes(x));
+    return pcs.length && !pcs.includes(pc(n.p)) ? { ...n, p: nearestOf(pcs, range, n.p) } : n;
+  });
+}
+
+/** Phrase length: one tala cycle, or two short ones. */
+const phraseLen = (ctx: MusicalContext) => (ctx.tala.beats >= 6 ? ctx.tala.beats : ctx.tala.beats * 2);
+
+/** The lead register of a section, the line sitting higher as the section gets bigger. */
+function leadRange(sec: ContextSection): Range {
+  return sec.register.lead;
+}
+
+export function composeMelody(ctx: MusicalContext, params: PlayerParams, rng: Rng): TrackPart {
+  const style = MELODY_STYLES.some((s) => s.id === params.style) ? params.style : 'film';
+  const g = grammarFor(ctx.raga);
+  const rr = rng.fork(1), pr = rng.fork(2), gr = rng.fork(3);
+  const spans = spansOf(ctx, params);
+  const at = spanFinder(spans);
+  const cx = clamp01(params.complexity);
+  const L = phraseLen(ctx);
+  const out: PartNote[] = [];
+  // the first time a kind of section is written, its phrases are kept, and later sections of that kind reuse them
+  const byKind = new Map<string, { t0: number; notes: PartNote[] }[]>();
+  let cur = 0;
+  for (const sec of ctx.sections) {
+    const range = leadRange(sec);
+    const e = effOf(params, sec);
+    cur = Math.max(range.lo, Math.min(range.hi, Math.round(range.lo + (range.hi - range.lo) * (0.3 + 0.35 * e))));
+    const kept = byKind.get(sec.kind);
+    const made: { t0: number; notes: PartNote[] }[] = [];
+    // structure inside a section: low complexity repeats more (A A A' A), high complexity less (A B A' C)
+    const plan = cx < 0.4 ? ['A', 'A', "A'", 'A'] : cx < 0.75 ? ['A', "A'", 'B', "A'"] : ['A', 'B', "A'", 'C'];
+    const bank = new Map<string, PartNote[]>();
+    let k = 0;
+    for (let t0 = sec.start; t0 < sec.end - EPS; t0 += L, k++) {
+      const t1 = Math.min(sec.end, t0 + L);
+      const reuse = kept?.[k];
+      let notes: PartNote[];
+      if (reuse && Math.abs(t1 - t0 - L) < EPS) {
+        notes = refit(ctx, at, reuse.notes.map((n) => ({ ...n, t: n.t - reuse.t0 + t0, g: undefined })), range);
+      } else {
+        const tag = plan[k % plan.length];
+        const base = bank.get(tag[0]);
+        if (base && Math.abs(t1 - t0 - L) < EPS) {
+          notes = base.map((n) => ({ ...n, t: n.t + t0, g: undefined }));
+          if (tag.endsWith("'")) {
+            // variation: a new ending from the third-last note on
+            const cut = Math.max(1, notes.length - 3);
+            const from = notes[cut]?.t ?? t1;
+            const tail = phrase(ctx, params, at, g, from, t1, notes[cut - 1]?.p ?? cur, range, rr, pr, style).notes;
+            notes = [...notes.slice(0, cut), ...tail];
+          }
+          notes = refit(ctx, at, notes, range);
+        } else {
+          notes = phrase(ctx, params, at, g, t0, t1, cur, range, rr, pr, style).notes;
+          if (Math.abs(t1 - t0 - L) < EPS) bank.set(tag[0], notes.map((n) => ({ ...n, t: n.t - t0 })));
+        }
+      }
+      made.push({ t0, notes });
+      out.push(...notes);
+      if (notes.length) cur = notes[notes.length - 1].p;
+    }
+    if (!kept) byKind.set(sec.kind, made);
+  }
+  const line = monophonic(clip(out, ctx.length)).map((n) => { const m = { ...n }; delete m.g; return m; });
+  assignGamakas(line, g, style === 'fast' ? 0.15 : 0.2 + 0.5 * cx, 'film', ctx.tempo.bpm, gr);
+  return { composer: 'melody', style, notes: line, hits: [], fills: [] };
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Hook
+
+const HOOK_KINDS = new Set(['pallavi', 'drop', 'rap']);
+
+export function composeHook(ctx: MusicalContext, params: PlayerParams, rng: Rng): TrackPart {
+  const style = HOOK_STYLES.some((s) => s.id === params.style) ? params.style : 'loop4';
+  const draw = drawOf(params);
+  const g = grammarFor(ctx.raga);
+  const raga = getRaga(ctx.raga);
+  const mr = rng.fork(1), rr = rng.fork(2), gr = rng.fork(3);
+  const spans = spansOf(ctx, params);
+  const at = spanFinder(spans);
+  const cx = clamp01(params.complexity);
+  const M = ctx.tala.beats >= 8 ? 4 : ctx.tala.beats;
+  const secs = ctx.sections.some((s) => HOOK_KINDS.has(s.kind)) ? ctx.sections.filter((s) => HOOK_KINDS.has(s.kind)) : ctx.sections.filter((s) => s.kind !== 'alapana');
+  const top = secs[0]?.register.lead ?? { lo: -5, hi: 15 };
+  const hookRange: Range = { lo: Math.round((top.lo + top.hi) / 2) - 2, hi: top.hi };
+  // the motif: rhythm cells inside M beats, pitches from raga steps around a home note in the upper register
+  const unit = ctx.tala.nadai === 4 ? 0.5 : 1 / ctx.tala.nadai;
+  const cells = style === 'chant' ? [[0, 1], [1.5, 0.5], [2, 1.5]] : [[0, 0.75], [0.75, 0.75], [1.5, 0.5], [2, 1.5]];
+  const nCells = style === 'chant' ? 3 : 4 + (cx > 0.6 ? 1 : 0);
+  const rhythm: [number, number][] = [];
+  for (let i = 0; i < nCells; i++) {
+    const c = cells[i % cells.length];
+    const t = Math.round((c[0] + (i >= cells.length ? M / 2 : 0)) / unit) * unit;
+    if (t < M - unit) rhythm.push([t, Math.max(unit, Math.min(c[1], M - t - unit))]);
+  }
+  const home = nearestOfSet(raga.nyasa.length ? raga.nyasa : [0], hookRange, Math.round((hookRange.lo + hookRange.hi) / 2));
+  const pitches: number[] = [];
+  let p = home;
+  for (let i = 0; i < rhythm.length; i++) {
+    if (style === 'chant') p = i === 1 ? stepToward(g, home, home + 3, hookRange, draw(mr)) : home;
+    else if (i > 0) p = stepToward(g, p, draw(mr) < 0.5 ? hookRange.hi : hookRange.lo, hookRange, draw(mr));
+    pitches.push(p);
+  }
+  const out: PartNote[] = [];
+  for (const sec of secs) {
+    const e = effOf(params, sec);
+    let rep = 0;
+    const span = style === 'call-response' ? 2 * M : M;
+    for (let t0 = sec.start; t0 + span <= sec.end + EPS; t0 += span, rep++) {
+      const u = draw(rr);
+      // at low intensity the hook rests every other time; the first statement always plays
+      if (rep > 0 && rep % 2 === 1 && u >= clamp01(0.3 + e)) continue;
+      const resolve = style === 'aaa-resolve' && rep % 4 === 3;
+      rhythm.forEach(([dt, d], i) => {
+        let q = pitches[i];
+        if (resolve && i === rhythm.length - 1) q = nearestOfSet([0], hookRange, q);
+        out.push({ t: t0 + dt, d, p: q, v: velOf(e, strengthAt(ctx, t0 + dt), 0.45, 0.4) });
+      });
+      if (style === 'call-response') {
+        // the answer: the motif again a step lower, ending on Sa
+        rhythm.forEach(([dt, d], i) => {
+          const q = i === rhythm.length - 1 ? nearestOfSet([0], hookRange, pitches[i]) : stepToward(g, pitches[i], hookRange.lo, hookRange, 0.5);
+          out.push({ t: t0 + M + dt, d, p: q, v: velOf(e, strengthAt(ctx, t0 + M + dt), 0.4, 0.4) });
+        });
+      }
+    }
+  }
+  const line = monophonic(clip(refit(ctx, at, out, hookRange), ctx.length));
+  assignGamakas(line, g, 0.15 + 0.3 * cx, 'film', ctx.tempo.bpm, gr);
+  return { composer: 'hook', style, notes: line, hits: [], fills: [] };
+}
+
+function nearestOfSet(pcs: number[], range: Range, near: number): number {
+  return nearestOf(pcs, range, near);
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Counter-melody
+
+export function composeCounter(ctx: MusicalContext, params: PlayerParams, rng: Rng): TrackPart {
+  const style = COUNTER_STYLES.some((s) => s.id === params.style) ? params.style : 'answer';
+  const draw = drawOf(params);
+  const g = grammarFor(ctx.raga);
+  const raga = getRaga(ctx.raga).notes;
+  const rr = rng.fork(1), pr = rng.fork(2), gr = rng.fork(3);
+  const spans = spansOf(ctx, params);
+  const at = spanFinder(spans);
+  const cx = clamp01(params.complexity);
+  const out: PartNote[] = [];
+  if (style === 'line') {
+    // one long note per chord (two at high complexity), moving to the nearest chord tone, avoiding the root
+    let cur: number | null = null;
+    for (const s of spans) {
+      const e = effOf(params, s.section);
+      const range = s.section.register.counter;
+      const pcs = tonesOf(s.chord).filter((x) => raga.includes(x));
+      const pref = pcs.length > 1 ? pcs.slice(1) : pcs;
+      const parts = cx > 0.6 && s.d >= 2 ? 2 : 1;
+      for (let k = 0; k < parts; k++) {
+        const t = s.t + (k * s.d) / parts;
+        const u = draw(rr);
+        if (k > 0 && u >= clamp01(e)) continue;
+        const near: number = cur ?? Math.round((range.lo + range.hi) / 2);
+        const p = k === 0 ? nearestOf(pref.length ? pref : [0], range, near) : stepToward(g, near, near + (draw(pr) < 0.5 ? 2 : -2), range, draw(pr));
+        out.push({ t, d: s.d / parts, p, v: velOf(e, 0.75, 0.3, 0.4) });
+        cur = p;
+      }
+    }
+  } else {
+    // answers: short phrases in the gaps of the tune (or in the second half of each bar when there is no tune)
+    const guide = [...(ctx.melodyGuide ?? [])].sort((a, b) => a.t - b.t);
+    const gaps: [number, number][] = [];
+    if (guide.length) {
+      let end = 0;
+      for (const n of guide) { if (n.t - end >= 1 - EPS) gaps.push([end, n.t]); end = Math.max(end, n.t + n.d); }
+      if (ctx.length - end >= 1) gaps.push([end, ctx.length]);
+    } else {
+      const bar = ctx.tala.beats >= 8 ? 4 : ctx.tala.beats;
+      for (let t = 0; t + bar <= ctx.length + EPS; t += bar) gaps.push([t + bar / 2, t + bar]);
+    }
+    const sub = ctx.tala.nadai === 4 ? (cx > 0.6 ? 4 : 2) : ctx.tala.nadai;
+    let cur: number | null = null;
+    for (const [a, b] of gaps) {
+      const from = a + 0.25, to = Math.min(b - 0.25, from + 4);
+      if (to - from < 0.5) continue;
+      const sp = at(from);
+      if (sp.section.kind === 'alapana') continue;
+      const e = effOf(params, sp.section);
+      const range = sp.section.register.counter;
+      const target = nearestOf(tonesOf(at(to - EPS).chord).filter((x) => raga.includes(x)), range, cur ?? Math.round((range.lo + range.hi) / 2));
+      let p: number = cur === null ? target : stepToward(g, cur, target + (draw(pr) < 0.5 ? 3 : -3), range, draw(pr));
+      const ts = grid(from, to, sub);
+      const picked = ts.filter((t, i) => i === 0 || draw(rr) < clamp01(e * 1.2 + strengthAt(ctx, t) * 0.6 - 0.2));
+      picked.forEach((t, i) => {
+        if (i > 0) p = i === picked.length - 1 ? target : stepToward(g, p, target, range, draw(pr));
+        const end = picked[i + 1] ?? to;
+        out.push({ t, d: Math.max(0.1, (end - t) * 0.92), p, v: velOf(e, strengthAt(ctx, t), 0.32, 0.4) });
+      });
+      cur = p;
+    }
+  }
+  const line = monophonic(clip(out, ctx.length));
+  assignGamakas(line, g, 0.15 + 0.35 * cx, 'film', ctx.tempo.bpm, gr);
+  return { composer: 'counter', style, notes: line, hits: [], fills: [] };
+}
