@@ -1,5 +1,6 @@
 // Performance harness: times generateSong for 20 seeds and prints min / median / max.
-// Also times contextFromSong (Phase 6a) and, per harmony mode, harmonise and Chord ID (Phase 6b) on the same songs.
+// Also times contextFromSong (Phase 6a), per harmony mode harmonise and Chord ID (Phase 6b), and the 3.0 players
+// (Phase 6c: all ten tracks of a song at the Musical and Expert levels, and one track) on the same songs.
 // Run: npm run bench   (same as: node tools/run.mjs tools/bench.ts)
 // Options: --seeds=N  --style=film80s  --raga=kalyani  --structure=full  --version=2
 // Node tool only (CLAUDE.md §3): never bundled into the app.
@@ -11,6 +12,10 @@ import { detectChords } from '../src/compose/chords/detect';
 import { blockVoicing } from '../src/compose/chords/voicing';
 import { Rng } from '../src/generate/rng';
 import type { ChordEvent } from '../src/compose/context';
+import { COMPOSERS } from '../src/compose/composers';
+import { composePart } from '../src/compose/levels';
+import { COMPOSER_IDS, COMPOSER_VERSION, type Level } from '../src/compose/part';
+import { runJobs } from '../src/compose/song';
 
 type Opts = { seeds: number; style: string; raga: string; structure: string; version: number };
 
@@ -47,6 +52,8 @@ export function main(args: string[]): void {
   const harm = Object.fromEntries(HARMONY_MODES.map((m) => [m, [] as number[]])) as Record<HarmonyMode, number[]>;
   const suggestTimes: number[] = [];
   const detectTimes: number[] = [];
+  const songMusical: number[] = [], songExpert: number[] = [], oneTrack: number[] = [];
+  const jobs = (seed: number, level: Level) => COMPOSER_IDS.map((id) => ({ id, settings: { composer: id, ...COMPOSERS[id].defaults, follow: true, seed, version: COMPOSER_VERSION, level } }));
   let notes = 0, beats = 0, secs = 0;
   for (let i = 1; i <= o.seeds; i++) {
     const t0 = performance.now();
@@ -70,6 +77,16 @@ export function main(args: string[]): void {
     const t4 = performance.now();
     detectChords(voiced, { length: ctx.length, tala: ctx.tala });
     detectTimes.push(performance.now() - t4);
+    const withChords = { ...ctx, chordTrack: film };
+    const t5 = performance.now();
+    runJobs(withChords, jobs(i, 'musical'));
+    songMusical.push(performance.now() - t5);
+    const t6 = performance.now();
+    runJobs(withChords, jobs(i, 'expert'));
+    songExpert.push(performance.now() - t6);
+    const t7 = performance.now();
+    composePart(withChords, jobs(i, 'musical')[0].settings);
+    oneTrack.push(performance.now() - t7);
     notes += song.tracks.reduce((a, t) => a + t.notes.length, 0) + song.hits.length;
     beats += song.lengthBeats;
     secs += (song.lengthBeats * 60) / song.bpm;
@@ -81,4 +98,7 @@ export function main(args: string[]): void {
   for (const m of HARMONY_MODES) console.log(`  harmonise ${m.padEnd(9)} ${spread(harm[m])}`);
   console.log(`  suggest 5 (film)    ${spread(suggestTimes)}`);
   console.log(`  detectChords        ${spread(detectTimes)}`);
+  console.log(`  players: 10 tracks, Musical  ${spread(songMusical)}`);
+  console.log(`  players: 10 tracks, Expert   ${spread(songExpert)}`);
+  console.log(`  players: one track (melody)  ${spread(oneTrack)}`);
 }
