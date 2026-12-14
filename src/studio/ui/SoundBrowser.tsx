@@ -82,7 +82,7 @@ export function SoundBrowser() {
     }
     void touchRecent(it.id);
   };
-  const useLabel = (it: SoundItem) => (selTrack && selTrack.kind === it.kind ? `Use on “${selTrack.name}”` : `Add as a new ${it.kind === 'drums' ? 'drum' : 'instrument'} track`);
+  const labelForUse = (it: SoundItem) => (selTrack && selTrack.kind === it.kind ? `Use on “${selTrack.name}”` : `Add as a new ${it.kind === 'drums' ? 'drum' : 'instrument'} track`);
 
   const importPresets = async (f: File) => {
     try {
@@ -191,7 +191,7 @@ export function SoundBrowser() {
                       {it.moods.slice(0, 2).map((m) => <i key={m} className="mood">{MOODS[m] ?? m}</i>)}
                     </div>
                     <span className={`st-sb-badge ${it.source}`}>{it.source === 'factory' ? 'Factory' : it.source === 'pack' ? packName(it.pack) : 'Mine'}</span>
-                    <button className="st-mini" title={useLabel(it)} onClick={(e) => { e.stopPropagation(); use(it); }}>Use</button>
+                    <button className="st-mini" title={labelForUse(it)} onClick={(e) => { e.stopPropagation(); use(it); }}>Use</button>
                   </div>
                 );
               })}
@@ -209,7 +209,7 @@ export function SoundBrowser() {
                 </div>
                 <div className="st-row-btns">
                   <button className="st-mini" onClick={() => preview(sel)}><Play size={13} /> Preview</button>
-                  <button className="st-mini" onClick={() => use(sel)}>{useLabel(sel)}</button>
+                  <button className="st-mini" onClick={() => use(sel)}>{labelForUse(sel)}</button>
                   <button className={`st-mini ${lib.favs.includes(sel.id) ? 'on' : ''}`} onClick={() => void toggleFavourite(sel.id)}><Star size={13} /> {lib.favs.includes(sel.id) ? 'Favourite' : 'Add to favourites'}</button>
                 </div>
                 {sel.source === 'pack' && <p className="muted small">Licence: {lib.packs.find((k) => k.id === sel.pack)?.license ?? 'unknown'}</p>}
