@@ -1,4 +1,4 @@
-// Arrange view: ruler, markers, loop range, tracks with regions, automation lanes and the playhead.
+// Arrange view: ruler, markers, loop range, chord track, tracks with regions, automation lanes and the playhead.
 import { useEffect, useRef, useState, type PointerEvent as RPE } from 'react';
 import { Trash2, Plus, Drum, Music2, AudioLines, FileAudio, FileMusic, Activity, AlertTriangle } from 'lucide-react';
 import { useStore } from '../../state/store';
@@ -16,6 +16,7 @@ import { applyPick, auditionOf } from '../instruments/pick';
 import { patchSamples } from '../instruments/sampler';
 import { touchRecent, useLibrary } from '../library/library';
 import { useUserLookup } from './sounds';
+import { ChordLane } from './ChordLane';
 
 const ROW = 66;
 const AUTO_ROW = 54;
@@ -254,6 +255,8 @@ export function Timeline() {
             </div>
           </div>
         </div>
+
+        <ChordLane width={width} zoom={zoom} beatAt={beatAt} />
 
         {project.tracks.map((t) => {
           const param = autoParam[t.id] ?? 'volume';
