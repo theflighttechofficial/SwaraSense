@@ -879,3 +879,69 @@ the v1 fingerprints (104) still match. The audio and UI figures are the baseline
 **Limitations**: `tests/` and `tools/` are not part of the `tsc -b` projects (as before); the new files were type-checked once with a
 temporary config. The benchmark times the 2.0 generator on the main thread in Node; the 3.0 budget ("compose a full song in a worker,
 300 ms") applies to the Phase 6 composers.
+
+### Phase 6a: MusicalContext
+
+**Plan**: a pure `MusicalContext` type with builders from a generated Song and from a Studio project, a validator, and a tala helper
+(`beatInfo`); store it in projects without raising the schema (decided with the developer on 14 Dec 2026: use the schema 2 slot
+`compose.context`, which older builds already pass through untouched). No change to generator output.
+
+**Implemented and exercised**
+
+- `src/compose/context.ts` (new, pure, worker-safe; the import-boundary test now covers it):
+  - `MusicalContext`: Sa (MIDI), raga id, tala (id, beats, anga groups, angas, nadai 3/4/5/7/9), tempo and meter (the Studio's
+    tempo-map and meter-map formats), length, sections, chord track (the `ChordEvent` list Phase 6b fills), optional melody guide,
+    groove template and style profile id, seed and generator version. Pitches are semitones from Sa, times are beats.
+  - Sections cover the song with no gaps. Each has a kind, name, start, end, energy (0-1), density (0-1) and a register plan (lead,
+    counter and bass ranges). Defaults come from the section kind; energy follows the 2.0 generator's plan intensities (intro 0.35,
+    pallavi 0.65, interlude 0.9, drop 1, ...), a repeated kind lifts by 0.05 each time, density scales with the style's density
+    setting, and the lead register follows the generator's register setting shifted per kind (interlude +3, drop +5, rap -3).
+  - `contextFromSong(song, settings)`: Sa, raga, tala, tempo, length and section times from the song; register, density, style and
+    generator version from the settings. Time after the last section (the final note rings on) joins the last section.
+  - `contextFromProject(project)`: the project is the source of truth for Sa, raga, tala, tempo, meter and length (they can be
+    edited in the Studio after the context was stored); a stored context supplies the section plans, chords, seed and version.
+    Without one, sections come from the markers (kinds read from names such as Pallavi, Charanam 2, Hook, Verse, Drop; where two
+    markers share a time the first one names the section), or one section covers a blank project. Projects made before generator
+    version 2 report version 1, as `paramsForProject` already does.
+  - `validateContext` lists every problem in plain words; `parseContext` returns a clean copy (unknown keys dropped) or null.
+  - `beatInfo(ctx, beat)`: cycle, count, nadai pulse, anga, sama, group start and a metric strength (sama 1, group start 0.75,
+    clap or wave 0.55, other counts 0.4, nadai pulses 0.2, off the grid 0). Floating-point dust next to a beat counts as that beat.
+  - `sectionAt`, `kindFromName`, `talaInfo`, `defaultSection`, `registerFor`.
+- Projects: `projectFromSong` (Edit in Studio, the Studio generator) now stores `compose: { engine: 'classic', profile, seed,
+  level: 'classic', context }`. `migrateProject` keeps `compose` as raw data, unchanged, so a context written by a newer build
+  survives a save in this one. Projects still save as schema 2, or 3 with sampler zones; `SCHEMA` stays 3.
+- `tests/fixtures/project-3.0-context.swarastudio.json` (written by `tools/make-context-fixture.ts`): a generated kuthu song in
+  Mohanam with its context, schema 2.
+- `npm run bench` also times `contextFromSong`.
+
+**Tests**
+
+- `tests/context.test.ts` (20 tests): contexts from 20 version-2 songs across the styles keep raga, Sa, tala, tempo, length, seed,
+  version and every section; version 1 when settings have no version; energy and register follow the kind; repeated sections lift;
+  JSON round trip (with chords, a melody guide, a tempo ramp and a groove id) and idempotent parsing; 15 kinds of broken context
+  refused with a readable reason; `beatInfo` marks sama on every cycle for all 6 talas x 4 nadais (3, 4, 5, 7) over 3 cycles, with
+  every nadai pulse on the grid and weaker than its count; Adi group weights; floating-point dust; project contexts follow edits to
+  Sa, raga, tempo and length and cut or extend sections to the new length; the 1.4.0 fixture gets sections from its markers
+  (including its two markers at beat 16); a blank project and a broken stored context; marker names; the context fixture opens,
+  saves at schema 2 and reopens unchanged; a context from a newer build survives open and save; the preview.2 sampler fixture still
+  saves as schema 3 and the others as schema 2.
+- `npx vitest run`: 280 passed, 1 skipped (zip test needs Python), 26 files. Generator v1 fingerprints (104) unchanged.
+- `npx tsc --noEmit` and `npx tsc -b` clean; `npx oxlint` 0 errors, the same 35 warnings as the baseline.
+- `npm run test:ui`: 66 of 66 pass, 2 new: the context fixture opens with its 5 tracks, and autosave keeps its context at schema 2.
+- `npm run test:audio`: 73 of 74 pass; the failing check is the Opus import recorded in the baseline. One run aborted every later check
+  because the browser could not decode its Opus test recording at all; the check now records that as its own failure instead of
+  stopping the run (`src/studio/selftestSampler.ts`, test code only). The 1.4.0 fixture rendered in 106.5 s in this run against 58.3 s
+  in the baseline run, with no change to any audio code: render time on this laptop still swings with machine load.
+- Performance: `contextFromSong` median 0.10 ms, max 1.1 ms for a 256-beat song (Node, main thread, while the Edge audio checks ran).
+  Android not measured.
+
+**Limitations**
+
+- No Studio UI yet. FEATURES.md F6.1 asks for a "Song context" header (raga, Sa, tala, tempo, sections, editable); it comes with the
+  Player panel in Phase 6c, when there are composers that read the context.
+- Section energy, density and register plans are rule-based defaults per section kind, not measured from the notes.
+- Nadai is stored but nothing sets it yet: contexts from songs and projects use chatusra (4) unless a stored context says otherwise.
+- That 2.0 previews keep the context rests on their `migrateProject`, which this phase did not change (it copies unknown project
+  fields). It was not checked by opening the fixture in a 2.0 preview build.
+- The Vitest start-up failure from 1.8 ("reading 'config'") appeared again on freshly written test files, alone and in pairs, then
+  stopped without any change: six new files in a row passed afterwards. Cause still unknown; a rerun clears it.

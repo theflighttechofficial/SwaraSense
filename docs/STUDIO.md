@@ -72,6 +72,7 @@ tracks, recording to a timeline, effects beyond one reverb and a master compress
 | `src/studio/store.ts` | Studio state, undo/redo, autosave, region helpers (split, duplicate, snap) |
 | `src/studio/open.ts` | Open a song from another screen in the Studio |
 | `src/studio/ui/*` | Studio view, timeline, region editors, mixer, dial control, generator, master and export panels, styles |
+| `src/compose/context.ts` | 3.0: the MusicalContext every composer reads (Sa, raga, tala and nadai, tempo, sections with energy, density and register plans, chord track); built from a generated song or a project, stored in the project's `compose.context` (schema 2) |
 
 ## Phases
 
