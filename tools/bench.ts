@@ -1,11 +1,16 @@
 // Performance harness: times generateSong for 20 seeds and prints min / median / max.
-// Also times contextFromSong (Phase 6a) on the same songs.
+// Also times contextFromSong (Phase 6a) and, per harmony mode, harmonise and Chord ID (Phase 6b) on the same songs.
 // Run: npm run bench   (same as: node tools/run.mjs tools/bench.ts)
 // Options: --seeds=N  --style=film80s  --raga=kalyani  --structure=full  --version=2
 // Node tool only (CLAUDE.md §3): never bundled into the app.
 import { generateSong, paramsForStyle } from '../src/generate/arrange';
 import type { StyleId } from '../src/generate/styles';
 import { contextFromSong } from '../src/compose/context';
+import { HARMONY_MODES, harmonise, suggestProgressions, type HarmonyMode } from '../src/compose/chords/harmonise';
+import { detectChords } from '../src/compose/chords/detect';
+import { blockVoicing } from '../src/compose/chords/voicing';
+import { Rng } from '../src/generate/rng';
+import type { ChordEvent } from '../src/compose/context';
 
 type Opts = { seeds: number; style: string; raga: string; structure: string; version: number };
 
@@ -39,14 +44,32 @@ export function main(args: string[]): void {
 
   const times: number[] = [];
   const ctxTimes: number[] = [];
+  const harm = Object.fromEntries(HARMONY_MODES.map((m) => [m, [] as number[]])) as Record<HarmonyMode, number[]>;
+  const suggestTimes: number[] = [];
+  const detectTimes: number[] = [];
   let notes = 0, beats = 0, secs = 0;
   for (let i = 1; i <= o.seeds; i++) {
     const t0 = performance.now();
     const song = generateSong(params(i));
     times.push(performance.now() - t0);
     const t1 = performance.now();
-    contextFromSong(song, params(i));
+    const ctx = contextFromSong(song, params(i));
     ctxTimes.push(performance.now() - t1);
+    const melody = song.tracks.find((t) => t.id === 'lead')?.notes ?? [];
+    let film: ChordEvent[] = [];
+    for (const m of HARMONY_MODES) {
+      const t2 = performance.now();
+      const cs = harmonise(ctx, { mode: m, melody }, new Rng(i));
+      harm[m].push(performance.now() - t2);
+      if (m === 'film') film = cs;
+    }
+    const t3 = performance.now();
+    suggestProgressions(ctx, { mode: 'film', melody }, i, 5);
+    suggestTimes.push(performance.now() - t3);
+    const voiced = blockVoicing(film);
+    const t4 = performance.now();
+    detectChords(voiced, { length: ctx.length, tala: ctx.tala });
+    detectTimes.push(performance.now() - t4);
     notes += song.tracks.reduce((a, t) => a + t.notes.length, 0) + song.hits.length;
     beats += song.lengthBeats;
     secs += (song.lengthBeats * 60) / song.bpm;
@@ -55,4 +78,7 @@ export function main(args: string[]): void {
   console.log(`  song: ${(beats / o.seeds).toFixed(0)} beats, ${(secs / o.seeds).toFixed(0)} s, ${(notes / o.seeds).toFixed(0)} notes+hits on average`);
   console.log(`  generateSong     ${spread(times)}`);
   console.log(`  contextFromSong  ${spread(ctxTimes)}`);
+  for (const m of HARMONY_MODES) console.log(`  harmonise ${m.padEnd(9)} ${spread(harm[m])}`);
+  console.log(`  suggest 5 (film)    ${spread(suggestTimes)}`);
+  console.log(`  detectChords        ${spread(detectTimes)}`);
 }
