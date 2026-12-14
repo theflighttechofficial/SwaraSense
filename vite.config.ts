@@ -3,6 +3,12 @@ import react from '@vitejs/plugin-react';
 import { readFileSync } from 'node:fs';
 import { defineConfig } from 'vite';
 
+// Windows: when the shell's working folder has a lower-case drive letter (c:\...), Vitest loads two copies of itself
+// and every test file fails at start-up with "Cannot read properties of undefined (reading 'config')". Say so.
+if (process.env.VITEST && /^[a-z]:/.test(process.cwd())) {
+  console.warn(`\nVitest: the working folder starts with a lower-case drive letter (${process.cwd().slice(0, 2)}). If every test fails with\n"reading 'config'", cd to the folder with an upper-case drive letter (${process.cwd()[0].toUpperCase()}:) and run again.\n`);
+}
+
 const pkg = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8')) as { version: string };
 
 // base './' so the same build runs on Vercel, inside Electron (app://) and Capacitor (Android WebView)
