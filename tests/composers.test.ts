@@ -5,7 +5,7 @@ import { harmonise } from '../src/compose/chords/harmonise';
 import { bassPc } from '../src/compose/chords/model';
 import { COMPOSERS, classicBass, fillBar, type ClassicChord } from '../src/compose/composers';
 import { beatInfo, contextFromSong, NADAIS, talaInfo, validateContext, type MusicalContext } from '../src/compose/context';
-import { placeholderScorer } from '../src/compose/eval/placeholder';
+import { evalScorer } from '../src/compose/eval';
 import { GROOVES, humanise, solveTihai, tihaiPlan } from '../src/compose/groove';
 import { composePart, partDistance } from '../src/compose/levels';
 import { childSeed, COMPOSER_IDS, COMPOSER_VERSION, parsePlayer, type ComposerId, type Level, type PlayerSettings, type TrackPart } from '../src/compose/part';
@@ -252,7 +252,7 @@ describe('levels', () => {
         const ctx = ctxFor(seed);
         const m = composePart(ctx, settings(id, seed, { level: 'musical' }));
         const e = composePart(ctx, settings(id, seed, { level: 'expert' }));
-        if (placeholderScorer(e, ctx) >= placeholderScorer(m, ctx) - 1e-12) better++;
+        if (evalScorer(e, ctx) >= evalScorer(m, ctx) - 1e-12) better++;
         if (seed <= 20 && partDistance(composePart(ctx, settings(id, seed, { level: 'creative' })), m) > 0) differs++;
       }
       expect(better, id).toBeGreaterThanOrEqual(90);
@@ -336,14 +336,14 @@ describe('determinism and fingerprints (composer version 3)', () => {
         "guitar/picking/2": "11ab3a8ab0081d",
         "guitar/strum/1": "1ec068e543c1c6",
         "guitar/strum/2": "1cc75e2a414e36",
-        "hook/aaa-resolve/1": "0fe311c16fe86e",
-        "hook/aaa-resolve/2": "100973cbe8a0dc",
-        "hook/call-response/1": "05ad671da12908",
-        "hook/call-response/2": "1d2057e7950d22",
-        "hook/chant/1": "068c7a31b8a933",
-        "hook/chant/2": "00910b6e9f4406",
-        "hook/loop4/1": "1680239ef5d43b",
-        "hook/loop4/2": "053bf3ec47e9ab",
+        "hook/aaa-resolve/1": "01c3250644eca4",
+        "hook/aaa-resolve/2": "122501b086bbd4",
+        "hook/call-response/1": "174e715f6617a1",
+        "hook/call-response/2": "1d291e10198f86",
+        "hook/chant/1": "16eca81ffb2be4",
+        "hook/chant/2": "10c46109765b8b",
+        "hook/loop4/1": "17705f6abc093f",
+        "hook/loop4/2": "0ca5fb6478eb3a",
         "keys/pad/1": "0d2b99d13d6c20",
         "keys/pad/2": "196d63b313a7f1",
         "keys/player/1": "0514b1f83e1fdb",

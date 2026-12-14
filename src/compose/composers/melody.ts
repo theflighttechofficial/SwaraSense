@@ -193,6 +193,20 @@ export function composeMelody(ctx: MusicalContext, params: PlayerParams, rng: Rn
 
 const HOOK_KINDS = new Set(['pallavi', 'drop', 'rap']);
 
+/** Motif rhythms of the hook: [start, length] in beats inside a 4-beat cell. */
+const HOOK_RHYTHMS: readonly (readonly [number, number])[][] = [
+  [[0, 0.5], [0.5, 0.5], [1, 1], [2, 0.5], [2.5, 1]],
+  [[0, 1], [1, 0.5], [1.5, 0.5], [2, 1.5]],
+  [[0, 0.75], [0.75, 0.75], [1.5, 0.5], [2, 1.5]],
+  [[0.5, 0.5], [1, 0.5], [1.5, 1], [2.5, 1]],
+  [[0, 1.5], [1.5, 0.5], [2, 0.5], [2.5, 1]],
+];
+const CHANT_RHYTHMS: readonly (readonly [number, number])[][] = [
+  [[0, 0.5], [0.5, 0.5], [1, 2]],
+  [[0, 1], [1.5, 0.5], [2, 1.5]],
+  [[0, 1], [1, 1], [2, 1.5]],
+];
+
 export function composeHook(ctx: MusicalContext, params: PlayerParams, rng: Rng): TrackPart {
   const style = HOOK_STYLES.some((s) => s.id === params.style) ? params.style : 'loop4';
   const draw = drawOf(params);
@@ -208,15 +222,19 @@ export function composeHook(ctx: MusicalContext, params: PlayerParams, rng: Rng)
   const hookRange: Range = { lo: Math.round((top.lo + top.hi) / 2) - 2, hi: top.hi };
   // the motif: rhythm cells inside M beats, pitches from raga steps around a home note in the upper register
   const unit = ctx.tala.nadai === 4 ? 0.5 : 1 / ctx.tala.nadai;
-  const cells = style === 'chant' ? [[0, 1], [1.5, 0.5], [2, 1.5]] : [[0, 0.75], [0.75, 0.75], [1.5, 0.5], [2, 1.5]];
-  const nCells = style === 'chant' ? 3 : 4 + (cx > 0.6 ? 1 : 0);
+  // one of several motif rhythms (Simple, whose draws are all 0.5, gets the middle one of each list)
+  const pool = style === 'chant' ? CHANT_RHYTHMS : HOOK_RHYTHMS;
+  const cells = pool[Math.min(pool.length - 1, Math.floor(draw(mr) * pool.length))];
+  const nCells = cells.length + (style !== 'chant' && cx > 0.6 ? 1 : 0);
   const rhythm: [number, number][] = [];
   for (let i = 0; i < nCells; i++) {
     const c = cells[i % cells.length];
     const t = Math.round((c[0] + (i >= cells.length ? M / 2 : 0)) / unit) * unit;
     if (t < M - unit) rhythm.push([t, Math.max(unit, Math.min(c[1], M - t - unit))]);
   }
-  const home = nearestOfSet(raga.nyasa.length ? raga.nyasa : [0], hookRange, Math.round((hookRange.lo + hookRange.hi) / 2));
+  // the home note: one of the raga's resting notes, near the middle of the hook's range
+  const homes = [...new Set([0, ...raga.nyasa])].sort((a, b) => a - b);
+  const home = nearestOfSet([homes[Math.min(homes.length - 1, Math.floor(draw(mr) * homes.length))]], hookRange, Math.round((hookRange.lo + hookRange.hi) / 2));
   const pitches: number[] = [];
   let p = home;
   for (let i = 0; i < rhythm.length; i++) {

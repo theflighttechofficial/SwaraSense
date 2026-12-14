@@ -5,8 +5,7 @@ import type { Grammar } from '../generate/grammar';
 import { grammarFor } from './composers/common';
 import { COMPOSERS } from './composers';
 import type { MusicalContext } from './context';
-import { composePart } from './levels';
-import type { PartScorer } from './eval/placeholder';
+import { composePart, type LevelOptions } from './levels';
 import type { PartNote, PlayerSettings, TrackPart } from './part';
 
 const EPS = 1e-6;
@@ -54,6 +53,6 @@ export function mergeRange(ctx: MusicalContext, old: TrackPart, fresh: TrackPart
 }
 
 /** Rewrites bars [from, to) of a part with the player's settings (usually a new seed), keeping the rest. */
-export function regenerateRange(ctx: MusicalContext, s: PlayerSettings, old: TrackPart, from: number, to: number, scorer?: PartScorer): TrackPart {
-  return mergeRange(ctx, old, composePart(ctx, s, scorer), from, to);
+export function regenerateRange(ctx: MusicalContext, s: PlayerSettings, old: TrackPart, from: number, to: number, o: LevelOptions = {}): TrackPart {
+  return mergeRange(ctx, old, composePart(ctx, s, o), from, to);
 }

@@ -22,6 +22,7 @@ export interface Raga {
   time?: string;
   common: boolean;
   nyasa: number[]; // resting notes (pitch classes)
+  nyasaKnown: boolean; // true when the resting notes are stored for this raga (else nyasa is the Sa-Pa default)
   gamakaNotes: number[]; // notes that usually carry oscillation
   phrases: string[]; // characteristic phrases (SwaraSense notation)
   songs: FilmSong[];
@@ -275,6 +276,7 @@ function build(name: string, mela: number, isMela: boolean, aroStr: string, avar
     time: o.time,
     common: o.common ?? !isMela,
     nyasa,
+    nyasaKnown: !!o.nyasa,
     gamakaNotes: letterToPcs(o.gamaka, labels),
     phrases: o.phrases ?? [],
     songs: SONGS[id] ?? [],
