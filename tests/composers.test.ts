@@ -21,7 +21,8 @@ import { getRaga } from '../src/theory/ragas';
 import { hashNotes } from './util/hashParts';
 
 const RAGAS10 = ['kalyani', 'mohanam', 'shankarabharanam', 'kharaharapriya', 'hamsadhwani', 'hindolam', 'todi', 'mayamalavagowla', 'abhogi', 'madhyamavati'];
-const TALA_IDS = Object.keys(TALAS).sort();
+// The six talas the v3 fingerprints were taken with (Phase 7d added teentaal and rupak; the fixture must not move).
+const TALA_IDS = ['adi', 'dadra', 'keherwa', 'khanda_chapu', 'misra_chapu', 'rupaka'];
 const STYLES: StyleId[] = ['film80s', 'kuthu', 'romantic', 'modernPop', 'devotional'];
 
 const hashPart = (p: TrackPart) => hashNotes([

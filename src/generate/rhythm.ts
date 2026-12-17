@@ -21,6 +21,9 @@ export const TALAS: Record<string, Tala> = {
   khanda_chapu: { id: 'khanda_chapu', name: 'Khanda Chapu', beats: 5, groups: [2, 3], angas: ['clap', '-', 'clap', '-', '-'], bar: 5, note: '5 counts · 2+3' },
   dadra: { id: 'dadra', name: 'Dadra (6/8)', beats: 6, groups: [3, 3], angas: ['clap', '-', '-', 'wave', '-', '-'], bar: 6, note: '6 counts · 3+3 · light & romantic' },
   keherwa: { id: 'keherwa', name: 'Keherwa (4/4)', beats: 8, groups: [4, 4], angas: ['clap', '-', '-', '-', 'wave', '-', '-', '-'], bar: 4, note: '8 counts · 4+4 · film groove' },
+  // 3.0 (Phase 7d): Hindustani talas. Claps are tali, a wave is khali (the open vibhag).
+  teentaal: { id: 'teentaal', name: 'Teentaal (Hindustani)', beats: 16, groups: [4, 4, 4, 4], angas: ['clap', '-', '-', '-', 'clap', '-', '-', '-', 'wave', '-', '-', '-', 'clap', '-', '-', '-'], bar: 4, note: '16 counts · 4+4+4+4 · khali on 9' },
+  rupak: { id: 'rupak', name: 'Rupak (Hindustani)', beats: 7, groups: [3, 2, 2], angas: ['wave', '-', '-', 'clap', '-', 'clap', '-'], bar: 7, note: '7 counts · 3+2+2 · starts on khali' },
 };
 
 export function lineBeatsFor(tala: Tala): number {

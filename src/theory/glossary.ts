@@ -42,6 +42,12 @@ export const GLOSSARY: GlossaryEntry[] = [
   { key: 'drop', term: 'Drop', plain: 'The moment after a build-up and a short silence when the full beat crashes back in. Common in kuthu and EDM tracks.' },
   { key: 'kuthu', term: 'Kuthu', plain: 'Fast Tamil folk dance music driven by the parai and thavil drums, with a bouncy 3+3+2 beat.' },
   { key: 'gaana', term: 'Gaana', plain: 'Chennai street-song style: chatty, funny or heartfelt lyrics over dholak, claps and keyboard.' },
+  { key: 'thaat', term: 'Thaat', plain: 'A Hindustani parent scale of seven notes, like a melakarta. Bilaval has the same notes as Shankarabharanam; Kalyan as Kalyani.' },
+  { key: 'teentaal', term: 'Teentaal', plain: 'The most common Hindustani rhythm cycle: 16 counts in four groups of four. The third group is "khali" (open, a wave of the hand).' },
+  { key: 'rupak', term: 'Rupak', plain: 'A Hindustani rhythm cycle of 7 counts (3+2+2). Unusually, it starts on the open (khali) beat.' },
+  { key: 'mukhda', term: 'Mukhda and antara', plain: 'The two parts of a Hindi film song: the mukhda is the opening line that keeps coming back (like a pallavi), an antara is a verse (like a charanam).' },
+  { key: 'alap', term: 'Alap, jor, jhala', plain: 'The opening stages of a Hindustani recital: alap is slow and free, jor adds a steady pulse, jhala is fast and bright. Each is faster than the one before.' },
+  { key: 'logdrum', term: 'Log drum', plain: 'The pitched, woody bass drum at the heart of amapiano (South African house), often layered with a sub bass.' },
   { key: '808', term: '808 bass', plain: 'A deep, booming electronic bass drum used in hip-hop and modern pop. Here it is tuned to your Sa.' },
 ];
 
