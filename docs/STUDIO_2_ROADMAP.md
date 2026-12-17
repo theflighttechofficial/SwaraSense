@@ -1542,3 +1542,84 @@ developer's request.
 - The groove diversity rule is a different measure from the 50% 4-gram rule, as explained above.
 - The listening panel of 7b is still not run.
 - Kannada and Hindi share the general style suggestions: there are no Kannada or Hindi profiles yet.
+
+### Phase 7d: plan
+
+Kannada, Bollywood and first world packs (FEATURES.md F7.3, F15.2; PROMPTS.md 7d; RESEARCH.md §5). The developer
+asked for a fast finish, with the commits on main.
+
+- Three profiles per pack, in the 7b profile format, played by the existing composer v3 styles: no composer change,
+  so no new fingerprints beyond the profile ones.
+- New data: teentaal and rupak in `TALAS`, the ten thaats, a `notes` field on profiles for assumptions, one new
+  synth preset (the log drum). Maqam waits for Phase 15.
+
+### Phase 7d: Kannada, Bollywood and first world packs
+
+**Implemented and exercised**
+
+- 15 profiles in 5 packs (`src/compose/styles/packs.ts`). Each pack lists its scales (raga ids), talas, tempo range,
+  sounds and notes.
+  - Kannada film: Kannada melody, Kannada mass number, Kannada folk (janapada).
+  - Hindi film: Hindi romantic (mukhda-antara), Hindi dhol dance number, Hindi light ghazal. Mukhda maps to the
+    pallavi kind and antara to the charanam kind. Dholak and dhol come from the Bollywood Dhol kit; the harmonium is a
+    keys or counter player.
+  - Amapiano: log drum, jazzy and soft, with a sung hook. 110-115 BPM, the house kit's offbeat hats and shaker, and
+    the new `bass.logdrum` preset (synth engine: an FM-knocked sine with a short decay).
+  - K-pop structure: dance single, ballad, hip-hop crossover. Verse, pre-chorus, chorus, dance break (drums, bass and
+    hook only), bridge, last chorus.
+  - Hindustani basics: alap, jor and jhala as tempo stages (x1.3 and x1.6 ramps, melody and drone only) then a gat
+    with tabla in teentaal; a khayal-style recital (alap, sthayi, antara, taans); light classical in rupak or keherwa.
+- `src/generate/rhythm.ts`: teentaal (16 counts, 4+4+4+4, khali on 9) and rupak (7 counts, 3+2+2, starting on
+  khali). The 2.0 screens list them as well.
+- `src/theory/thaats.ts`: Bilaval, Khamaj, Kafi, Asavari, Bhairavi, Bhairav, Kalyan, Marwa, Purvi and Todi, each with
+  the melakarta that has its notes.
+- Profile schema: an optional `notes` list (still schema 1). Glossary: thaat, teentaal, rupak, mukhda and antara,
+  alap/jor/jhala, log drum.
+- The wizard suggests the Kannada and Hindi profiles for those languages, and Hindustani, amapiano and K-pop for
+  "instrumental". The Generate card is now "Styles built by players", with the styles grouped by pack.
+
+**Assumptions for the developer to check** (each is also in its profile's `notes`)
+
+- Kannada: the South Indian film form and grooves suit Kannada film songs; janapada songs in a 6- or 8-count cycle;
+  the Tamil folk kit stands in for dollu, the shehnai for the folk pipe.
+- Hindi: the tempo ranges (romantic 78-96, dhol dance 100-118, light ghazal 66-84 BPM).
+- Amapiano: the tempo, the log drum and the offbeat timekeeper are from RESEARCH.md §5. The minor and dorian scales,
+  and the film harmoniser's 7ths and 9ths (allowed, not forced), are assumptions.
+- K-pop: the structure itself (RESEARCH.md marks it unverified).
+- Hindustani: the thaat-to-melakarta mapping and the teentaal and rupak shapes (RESEARCH.md has no Hindustani
+  source).
+
+**Tests**
+
+- `tests/packs.test.ts` (10 tests):
+  - every pack has at least 3 valid profiles inside its tempo range, talas and sounds, each listing its assumptions;
+  - property test: 10 seeds x 15 profiles x every player on the pack's scales (notes in the scale and range, inside
+    the song, one note at a time on mono players, known strokes, quiet where the form says), and each builds a Studio
+    project;
+  - the ten thaats equal their melakartas' notes;
+  - teentaal and rupak shapes;
+  - alap, jor and jhala speed up and the tabla waits for the gat;
+  - Hindi mukhda and antara alternate on dholak or dhol, and the harmonium is there;
+  - the Kannada and wizard lists;
+  - amapiano tempo, log drum and at least 40% of hats and shakers on the offbeats;
+  - the K-pop section order.
+- `tests/styles.test.ts`: 58 profiles; 15 profile fingerprints added, the 43 existing unchanged.
+- `tests/composers.test.ts`: the test picked talas from the live list, so adding two talas moved its fixtures. The list
+  is now frozen to the six talas the v3 fingerprints were taken with. Every composer fingerprint is unchanged.
+- `tests/library.test.ts` and the UI checks: 163 presets (147 for instrument tracks).
+- `npx vitest run`: 413 passed, 1 skipped (zip test needs Python), 35 files. `npx tsc -b` clean; `npx oxlint` 0 errors,
+  the same 35 warnings.
+- `npm run test:ui`: all checks pass.
+- `npm run test:audio`: 101 of 101 (new: each of the 15 profiles renders 16 beats of its biggest section: not silent,
+  peak at most 0.92, no bad samples).
+- Performance: the 1.4 fixture rendered in 26.5 s (within 30 s this run). Main bundle 387.4 kB gzip (+4.9 kB on 7c:
+  the profiles and packs). No new runtime dependency. Android not measured.
+
+**Not done / limitations**
+
+- No listening check of the new styles yet; `tools/listen-pack.ts` renders them.
+- The K-pop key lift before the last chorus: a section cannot change key yet.
+- Hindustani meend uses the Carnatic gamaka style; the jor's pulse and the jhala's chikari strokes are not modelled,
+  only their speed.
+- No dollu, kombu-style or Karnataka folk wind presets: stand-ins are named in the notes.
+- Arabic maqam waits for cents-based tuning (Phase 15).

@@ -81,6 +81,8 @@ tracks, recording to a timeline, effects beyond one reverb and a master compress
 | `src/compose/composers/` | 3.0: the ten players (melody, hook, counter-melody, bass, keys, guitar, strings, drums, percussion, transitions), shared helpers and the registry |
 | `src/compose/eval/` | 3.0: the scorers (raga fit, hook strength, singability, chord-melody fit, groove fit, arrangement balance, novelty), each 0-1 with plain-English reasons, and the weighted total per player (`EVAL_VERSION`) |
 | `src/compose/styles/` | 3.0: style profiles as data: the `StyleProfile` type and hand-written validator (`schema.ts`), the 43 shipped profiles (32 from 2.0 plus the 11 South Indian film styles of Phase 7b) (`profiles/*.json`, which also hold the 2.0 generator's frozen settings), a context from a profile's song form and the players it gives each role (`index.ts`) |
+| `src/compose/styles/packs.ts` | 3.0 (7d): style packs (Kannada film, Hindi film, amapiano, K-pop structure, Hindustani basics): their profiles' group, scales, talas, tempo range, sounds and the assumptions still to check |
+| `src/theory/thaats.ts` | 3.0 (7d): the ten Hindustani thaats and the melakartas with the same notes |
 | `src/compose/arrange/` | 3.0: arrangement by section: which players play in a section and rests at its end (`quietSpans`, `arrangePart`) |
 | `src/studio/fromProfile.ts` | 3.0: a Studio project from a style profile: a track per player on the profile's presets, a drone track, markers, tempo map and the stored context, the players' parts written in |
 | `tools/listen-pack.ts` | Renders N songs per style profile to WAV (headless Edge, Studio engine) with a rating sheet, for listening tests; output is git-ignored |
