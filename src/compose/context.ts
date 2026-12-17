@@ -46,6 +46,13 @@ export interface ContextSection {
   /** how busy the parts are, 0-1 */
   density: number;
   register: RegisterPlan;
+  /**
+   * Phase 7b, optional: the players (composer ids) that play in this section; absent = every player. A style's form
+   * uses it for drum-led intros, rap slots and arrangements that build by adding layers.
+   */
+  players?: string[];
+  /** Phase 7b, optional: beats of silence for every player at the end of the section (a pause for cheers) */
+  rest?: number;
 }
 
 /**
@@ -365,6 +372,8 @@ export function validateContext(ctx: unknown): string[] {
       if (fin(s.end)) at = s.end;
       if (!fin(s.energy) || s.energy < 0 || s.energy > 1) out.push(`${w}: energy must be 0-1`);
       if (!fin(s.density) || s.density < 0 || s.density > 1) out.push(`${w}: density must be 0-1`);
+      if (s.players !== undefined && (!Array.isArray(s.players) || !s.players.every((x) => typeof x === 'string'))) out.push(`${w}: players must be a list of names`);
+      if (s.rest !== undefined && (!fin(s.rest) || s.rest < 0 || (fin(s.start) && fin(s.end) && s.rest > s.end - s.start))) out.push(`${w}: rest must be 0 to the section's length`);
       if (!isObj(s.register)) out.push(`${w}: register plan missing`);
       else for (const role of ['lead', 'counter', 'bass'] as const) out.push(...rangeProblems((s.register as unknown as Record<string, unknown>)[role], `${w} ${role} register`));
     });
@@ -398,6 +407,8 @@ export function parseContext(raw: unknown): MusicalContext | null {
     sections: c.sections.map((s) => ({
       kind: s.kind, name: s.name, start: s.start, end: s.end, energy: s.energy, density: s.density,
       register: { lead: range(s.register.lead), counter: range(s.register.counter), bass: range(s.register.bass) },
+      ...(s.players ? { players: [...s.players] } : {}),
+      ...(s.rest ? { rest: s.rest } : {}),
     })),
     chordTrack: c.chordTrack.map((ch) => ({
       t: ch.t, d: ch.d, root: ch.root, quality: ch.quality, extensions: [...ch.extensions],

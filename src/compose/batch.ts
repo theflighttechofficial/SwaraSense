@@ -2,6 +2,7 @@
 // differ (an idea is dropped when more than half of its 4-note figures are already in an idea picked before it),
 // and return them ranked with their reasons. Deterministic: idea seeds are child seeds of the player's seed.
 import { Rng } from '../generate/rng';
+import { arrangePart } from './arrange';
 import { COMPOSERS } from './composers';
 import type { MusicalContext } from './context';
 import { evaluatePart, type PartEval } from './eval';
@@ -49,7 +50,7 @@ export function ideaBatch(ctx: MusicalContext, s: PlayerSettings, o: BatchOption
   const params = { style: s.style, complexity: s.complexity, intensity: s.intensity, follow: s.follow, level: 'musical' as const };
   const pool = Array.from({ length: tries }, (_, i) => {
     const seed = ideaSeed(s.seed, i);
-    const part = inRange(info.compose(ctx, params, new Rng(seed)), o.range);
+    const part = inRange(arrangePart(info.compose(ctx, params, new Rng(seed)), ctx), o.range);
     return { i, seed, part, eval: evaluatePart(part, { ctx, follow: s.follow, recent: o.recent, others: o.others }) };
   });
   pool.sort((a, b) => b.eval.total - a.eval.total || a.i - b.i);

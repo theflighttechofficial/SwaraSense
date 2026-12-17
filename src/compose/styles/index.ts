@@ -17,6 +17,7 @@ export const PROFILE_BY_ID: Readonly<Record<string, StyleProfile>> = Object.from
 export const profileFor = (id: string | undefined): StyleProfile | undefined => (id ? PROFILE_BY_ID[id] : undefined);
 
 const LEAD: Record<string, { lo: number; hi: number }> = { low: { lo: -8, hi: 10 }, mid: { lo: -5, hi: 15 }, high: { lo: 0, hi: 19 } };
+const round2 = (x: number) => Math.round(x * 100) / 100;
 const mid = (r: [number, number]) => Math.round(((r[0] + r[1]) / 2) * 1000) / 1000;
 
 export interface ProfileContextOptions {
@@ -45,10 +46,18 @@ export function contextFromProfile(p: StyleProfile, o: ProfileContextOptions = {
   const base = LEAD[p.melody.register] ?? LEAD.mid;
   const density = p.legacy?.density ?? mid(p.players.melody?.complexity ?? [0.4, 0.6]);
   const sections: ContextSection[] = [];
-  let t = 0;
+  const bpm = o.bpm ?? p.tempo.default;
+  const map: MusicalContext['tempo']['map'] = [];
+  let t = 0, factor = 1;
   for (const s of form.sections) {
     const sec = defaultSection(s.kind, s.name, t, t + s.lines * L, { density, base });
-    sections.push({ ...sec, energy: s.energy });
+    sections.push({ ...sec, energy: s.energy, ...(s.players ? { players: [...s.players] } : {}), ...(s.rest ? { rest: s.rest } : {}) });
+    if (s.tempo !== undefined && Math.abs(s.tempo - factor) > 1e-9) {
+      // hold the tempo to the section's start, then ramp to the new one by its end
+      if (t > 0 && map[map.length - 1]?.beat !== t) map.push({ beat: t, bpm: round2(bpm * factor) });
+      map.push({ beat: t + s.lines * L, bpm: round2(bpm * s.tempo), ramp: true });
+      factor = s.tempo;
+    }
     t += s.lines * L;
   }
   const seed = (o.seed ?? 1) >>> 0;
@@ -57,7 +66,7 @@ export function contextFromProfile(p: StyleProfile, o: ProfileContextOptions = {
     sa: o.sa ?? 61,
     raga: o.raga ?? 'kalyani',
     tala,
-    tempo: { bpm: o.bpm ?? p.tempo.default, map: [] },
+    tempo: { bpm, map },
     meter: { num: Math.max(1, Math.min(16, Math.round(TALAS[talaId].bar))), den: 4, map: [] },
     length: t,
     sections,

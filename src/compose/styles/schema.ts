@@ -36,6 +36,12 @@ export interface FormSection {
   lines: number;
   /** 0-1: how big the section is (the energy curve) */
   energy: number;
+  /** the players that play here (absent = all): drum-led intros, rap slots, a theme that adds layers */
+  players?: ComposerId[];
+  /** beats of silence for everyone at the end of the section (a pause for cheers before a drop) */
+  rest?: number;
+  /** tempo at the end of the section, as a multiple of the default tempo, reached by a ramp across the section */
+  tempo?: number;
 }
 
 export interface FormTemplate { id: string; name: string; sections: FormSection[] }
@@ -132,6 +138,9 @@ export function validateProfile(raw: unknown): string[] {
       if (!isText(s.name)) err(`forms[${i}].sections[${j}].name must be text.`);
       if (!isNum(s.lines) || !Number.isInteger(s.lines) || s.lines < 1 || s.lines > 32) err(`forms[${i}].sections[${j}].lines must be a whole number 1-32.`);
       if (!in01(s.energy)) err(`forms[${i}].sections[${j}].energy must be 0-1.`);
+      if (s.players !== undefined && (!Array.isArray(s.players) || !s.players.length || !s.players.every((x) => COMPOSER_IDS.includes(x as ComposerId)))) err(`forms[${i}].sections[${j}].players must list players.`);
+      if (s.rest !== undefined && (!isNum(s.rest) || s.rest <= 0 || s.rest > 16)) err(`forms[${i}].sections[${j}].rest must be 0-16 beats.`);
+      if (s.tempo !== undefined && (!isNum(s.tempo) || s.tempo < 0.5 || s.tempo > 2)) err(`forms[${i}].sections[${j}].tempo must be 0.5-2 (a multiple of the default tempo).`);
     });
   });
 

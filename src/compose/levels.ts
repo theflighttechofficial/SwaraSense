@@ -3,6 +3,7 @@
 // among the candidates close to the best, the one that differs most from the others. Deterministic: candidate seeds
 // and the scorers are.
 import { Rng } from '../generate/rng';
+import { arrangePart } from './arrange';
 import { COMPOSERS } from './composers';
 import type { MusicalContext } from './context';
 import { evaluatePart, novelty, type PartEval } from './eval';
@@ -42,11 +43,13 @@ const paramsOf = (s: PlayerSettings): PlayerParams => ({ style: s.style, complex
 export function composeScored(ctx: MusicalContext, s: PlayerSettings, o: LevelOptions = {}): ScoredPart {
   const info = COMPOSERS[s.composer];
   const params = paramsOf(s);
+  // the form's silences (who plays in which section, pauses for cheers) apply to every part
+  const play = (rng: Rng) => arrangePart(info.compose(ctx, params, rng), ctx);
   // Simple ignores the seed altogether (a fixed pattern); Musical is the composer with the track's seed
-  if (s.level === 'simple') return { part: info.compose(ctx, params, new Rng(1)) };
-  if (s.level === 'musical') return { part: info.compose(ctx, params, new Rng(s.seed)) };
+  if (s.level === 'simple') return { part: play(new Rng(1)) };
+  if (s.level === 'musical') return { part: play(new Rng(s.seed)) };
   // candidate 0 is the Musical part itself, so Expert never scores below Musical
-  const cands = Array.from({ length: CANDIDATES }, (_, i) => info.compose(ctx, params, new Rng(i === 0 ? s.seed : childSeed(s.seed, i))));
+  const cands = Array.from({ length: CANDIDATES }, (_, i) => play(new Rng(i === 0 ? s.seed : childSeed(s.seed, i))));
   const evals = cands.map((c) => evaluatePart(c, { ctx, follow: s.follow, recent: o.recent, others: o.others }));
   let best = 0;
   if (s.level === 'expert') {
