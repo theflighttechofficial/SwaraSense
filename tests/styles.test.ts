@@ -21,7 +21,7 @@ const hashPart = (p: TrackPart) => hashNotes([...p.notes.map((n) => ({ ...n, g: 
 
 describe('style profiles', () => {
   it('every shipped profile validates, has a unique id and is listed', () => {
-    expect(PROFILES.length).toBe(43);
+    expect(PROFILES.length).toBe(58);
     for (const p of PROFILES) expect(validateProfile(p), p.id).toEqual([]);
     expect(new Set(PROFILES.map((p) => p.id)).size).toBe(PROFILES.length);
     const files = readdirSync(DIR).filter((f) => f.endsWith('.json')).sort();
@@ -133,6 +133,9 @@ describe('style profiles', () => {
     }
     expect(out).toMatchInlineSnapshot(`
       {
+        "amapianoJazzy": "0e6445b82f74bc",
+        "amapianoLogDrum": "03a30b4cbe959d",
+        "amapianoVocal": "0024c73923926b",
         "c26Anthem": "1dbd63c3babbf0",
         "c26Bgm": "1663237c929ce9",
         "c26Bounce": "19e97dee9ed541",
@@ -149,8 +152,20 @@ describe('style profiles', () => {
         "film80s": "1c90e79acc970e",
         "folkOrchestral80s": "1091f4c3d83386",
         "heroOrchestral": "0eebeb307ec4c6",
+        "hindiDholDance": "08384e588a143b",
+        "hindiGhazalLight": "05bed0efa5ce2e",
+        "hindiRomantic": "139b5ab791c776",
+        "hindustaniAlapJorJhala": "07fe604731f6ec",
+        "hindustaniKhayal": "151d0637605ea2",
+        "hindustaniLight": "0cf6acae9961bf",
         "indie": "1e66fcdcfe28cc",
+        "kannadaFolk": "048dca19952da6",
+        "kannadaMass": "09a0077265c0ec",
+        "kannadaMelody": "09042c31d619ec",
         "keralaMelam": "073751b16a3d7a",
+        "kpopBallad": "12c7839b5b596c",
+        "kpopDance": "1e7087ef5f4bf4",
+        "kpopHipHop": "1d756a2c9a8c3f",
         "kuthu": "0be361af15c4f3",
         "layeredFusion": "1fc18aa7d8556c",
         "lofi": "15196cf9aeb82c",

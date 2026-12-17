@@ -46,6 +46,22 @@ import malayalamRap from './malayalam-rap.json';
 import devotionalBhajan from './devotional-bhajan.json';
 import carnaticKriti from './carnatic-kriti.json';
 import heroOrchestral from './hero-orchestral.json';
+// Phase 7d: Kannada and Hindi film, and the first world packs (src/compose/styles/packs.ts). Player-built, no legacy.
+import kannadaMelody from './kannada-melody.json';
+import kannadaMass from './kannada-mass.json';
+import kannadaFolk from './kannada-folk.json';
+import hindiRomantic from './hindi-romantic.json';
+import hindiDholDance from './hindi-dhol-dance.json';
+import hindiGhazalLight from './hindi-ghazal-light.json';
+import amapianoLogDrum from './amapiano-log-drum.json';
+import amapianoJazzy from './amapiano-jazzy.json';
+import amapianoVocal from './amapiano-vocal.json';
+import kpopDance from './kpop-dance.json';
+import kpopBallad from './kpop-ballad.json';
+import kpopHipHop from './kpop-hip-hop.json';
+import hindustaniAlapJorJhala from './hindustani-alap-jor-jhala.json';
+import hindustaniKhayal from './hindustani-khayal.json';
+import hindustaniLight from './hindustani-light.json';
 
 /** Every shipped profile (validated by tests/styles.test.ts). */
 export const PROFILES: readonly StyleProfile[] = [
@@ -55,4 +71,6 @@ export const PROFILES: readonly StyleProfile[] = [
   teFolk, teMelody, c26Anthem, c26Melody, c26Bounce, c26Bgm, c26Sad, c26RapHook,
   folkOrchestral80s, layeredFusion, massHookAnthem, teluguMassDance, dappankuthu, keralaMelam, malayalamMelody,
   malayalamRap, devotionalBhajan, carnaticKriti, heroOrchestral,
+  kannadaMelody, kannadaMass, kannadaFolk, hindiRomantic, hindiDholDance, hindiGhazalLight,
+  amapianoLogDrum, amapianoJazzy, amapianoVocal, kpopDance, kpopBallad, kpopHipHop, hindustaniAlapJorJhala, hindustaniKhayal, hindustaniLight,
 ] as StyleProfile[];

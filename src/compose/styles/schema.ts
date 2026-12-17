@@ -87,6 +87,8 @@ export interface StyleProfile {
   /** scorer weights per player, where the style wants other than the defaults (src/compose/eval) */
   weights?: Partial<Record<ComposerId, Partial<Record<ScorerId, number>>>>;
   mix: { reverb: number; drone: boolean };
+  /** plain-language notes: where a trait is an assumption still to be checked against a source, or a stand-in sound */
+  notes?: string[];
   legacy?: LegacyStyle;
 }
 
@@ -110,7 +112,7 @@ export function validateProfile(raw: unknown): string[] {
   const err = (m: string) => out.push(m);
   if (!isObj(raw)) return ['A profile must be an object.'];
   const p = raw;
-  const known = new Set(['schema', 'id', 'name', 'group', 'blurb', 'feel', 'tempo', 'meter', 'forms', 'players', 'chords', 'gamaka', 'melody', 'weights', 'mix', 'legacy']);
+  const known = new Set(['schema', 'id', 'name', 'group', 'blurb', 'feel', 'tempo', 'meter', 'forms', 'players', 'chords', 'gamaka', 'melody', 'weights', 'mix', 'notes', 'legacy']);
   for (const k of Object.keys(p).sort()) if (!known.has(k)) err(`Unknown field "${k}".`);
   if (p.schema !== PROFILE_SCHEMA) err(`schema must be ${PROFILE_SCHEMA}.`);
   if (typeof p.id !== 'string' || !/^[a-zA-Z][a-zA-Z0-9-]{1,39}$/.test(p.id)) err('id must be 2-40 letters, digits or dashes, starting with a letter.');
@@ -181,6 +183,7 @@ export function validateProfile(raw: unknown): string[] {
     }
   }
   if (!isObj(p.mix) || !in01(p.mix.reverb) || typeof p.mix.drone !== 'boolean') err('mix needs reverb 0-1 and drone true or false.');
+  if (p.notes !== undefined && (!Array.isArray(p.notes) || !p.notes.every(isText))) err('notes must be a list of text.');
   if (p.legacy !== undefined) for (const e of validateLegacy(p.legacy)) err(`legacy: ${e}`);
   return out;
 }

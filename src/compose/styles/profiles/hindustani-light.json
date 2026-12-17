@@ -1,0 +1,129 @@
+{
+  "schema": 1,
+  "id": "hindustaniLight",
+  "name": "Hindustani light classical (rupak, keherwa)",
+  "group": "World: Hindustani",
+  "blurb": "A light classical piece: bansuri tune, santoor answers and tabla in rupak or keherwa, over a tanpura.",
+  "feel": "Sweet and lilting: a seven-count rupak that starts on the open (khali) beat, the santoor answering the flute.",
+  "tempo": {
+    "min": 70,
+    "max": 100,
+    "default": 84
+  },
+  "meter": {
+    "talas": [
+      "rupak",
+      "keherwa"
+    ],
+    "nadai": [
+      4
+    ],
+    "swing": 0,
+    "groove": "straight"
+  },
+  "forms": [
+    {
+      "id": "full",
+      "name": "Full piece",
+      "sections": [
+        {
+          "kind": "alapana",
+          "name": "Alap",
+          "lines": 1,
+          "energy": 0.2,
+          "players": [
+            "melody"
+          ]
+        },
+        {
+          "kind": "pallavi",
+          "name": "Sthayi",
+          "lines": 4,
+          "energy": 0.5
+        },
+        {
+          "kind": "interlude",
+          "name": "Santoor",
+          "lines": 2,
+          "energy": 0.55
+        },
+        {
+          "kind": "charanam",
+          "name": "Antara",
+          "lines": 4,
+          "energy": 0.6
+        },
+        {
+          "kind": "pallavi",
+          "name": "Sthayi",
+          "lines": 4,
+          "energy": 0.7
+        },
+        {
+          "kind": "outro",
+          "name": "Close",
+          "lines": 1,
+          "energy": 0.3
+        }
+      ]
+    }
+  ],
+  "players": {
+    "melody": {
+      "style": "lyrical",
+      "complexity": [
+        0.2,
+        0.5
+      ],
+      "intensity": [
+        0.4,
+        0.7
+      ],
+      "instrument": "ind.bansuri"
+    },
+    "counter": {
+      "style": "answer",
+      "complexity": [
+        0.2,
+        0.5
+      ],
+      "intensity": [
+        0.35,
+        0.6
+      ],
+      "instrument": "ind.santoor"
+    },
+    "perc": {
+      "style": "tabla",
+      "complexity": [
+        0.4,
+        0.7
+      ],
+      "intensity": [
+        0.4,
+        0.7
+      ],
+      "instrument": "kit.hindustani"
+    }
+  },
+  "chords": {
+    "mode": "drone"
+  },
+  "gamaka": {
+    "style": "carnatic",
+    "depth": 0.45
+  },
+  "melody": {
+    "feel": "calm",
+    "hook": "aaa-resolve",
+    "register": "mid"
+  },
+  "mix": {
+    "reverb": 0.35,
+    "drone": true
+  },
+  "notes": [
+    "Assumption to check: the thaat-to-melakarta mapping (Bilaval = Shankarabharanam and so on, src/theory/thaats.ts) is the standard textbook one; RESEARCH.md has no Hindustani source.",
+    "Assumption to check: teentaal is 16 beats in 4+4+4+4 with khali on 9; rupak is 7 beats in 3+2+2 starting on khali."
+  ]
+}

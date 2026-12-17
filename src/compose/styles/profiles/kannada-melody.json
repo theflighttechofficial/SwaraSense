@@ -1,0 +1,214 @@
+{
+  "schema": 1,
+  "id": "kannadaMelody",
+  "name": "Kannada melody",
+  "group": "Kannada film",
+  "blurb": "A gentle Sandalwood love song: flute tune, violin answers, piano and tabla, a soft string bed.",
+  "feel": "Lyrical film melody with a slow, swaying adi tala groove and long interludes for the flute.",
+  "tempo": {
+    "min": 80,
+    "max": 100,
+    "default": 90
+  },
+  "meter": {
+    "talas": [
+      "adi",
+      "keherwa"
+    ],
+    "nadai": [
+      4
+    ],
+    "swing": 0,
+    "groove": "laidback"
+  },
+  "forms": [
+    {
+      "id": "full",
+      "name": "Full song",
+      "sections": [
+        {
+          "kind": "intro",
+          "name": "Flute intro",
+          "lines": 2,
+          "energy": 0.3,
+          "players": [
+            "melody",
+            "strings",
+            "keys"
+          ]
+        },
+        {
+          "kind": "pallavi",
+          "name": "Pallavi",
+          "lines": 4,
+          "energy": 0.55
+        },
+        {
+          "kind": "interlude",
+          "name": "Interlude",
+          "lines": 2,
+          "energy": 0.6
+        },
+        {
+          "kind": "charanam",
+          "name": "Charanam",
+          "lines": 4,
+          "energy": 0.65
+        },
+        {
+          "kind": "pallavi",
+          "name": "Pallavi",
+          "lines": 2,
+          "energy": 0.6
+        },
+        {
+          "kind": "interlude",
+          "name": "Interlude 2",
+          "lines": 2,
+          "energy": 0.65
+        },
+        {
+          "kind": "charanam",
+          "name": "Charanam 2",
+          "lines": 4,
+          "energy": 0.7
+        },
+        {
+          "kind": "pallavi",
+          "name": "Pallavi",
+          "lines": 4,
+          "energy": 0.7
+        },
+        {
+          "kind": "outro",
+          "name": "Outro",
+          "lines": 1,
+          "energy": 0.3
+        }
+      ]
+    },
+    {
+      "id": "short",
+      "name": "Short",
+      "sections": [
+        {
+          "kind": "intro",
+          "name": "Intro",
+          "lines": 1,
+          "energy": 0.3
+        },
+        {
+          "kind": "pallavi",
+          "name": "Pallavi",
+          "lines": 4,
+          "energy": 0.6
+        },
+        {
+          "kind": "charanam",
+          "name": "Charanam",
+          "lines": 4,
+          "energy": 0.65
+        },
+        {
+          "kind": "pallavi",
+          "name": "Pallavi",
+          "lines": 4,
+          "energy": 0.7
+        }
+      ]
+    }
+  ],
+  "players": {
+    "melody": {
+      "style": "lyrical",
+      "complexity": [
+        0.2,
+        0.5
+      ],
+      "intensity": [
+        0.4,
+        0.7
+      ],
+      "instrument": "ind.bansuri"
+    },
+    "counter": {
+      "style": "answer",
+      "complexity": [
+        0.2,
+        0.5
+      ],
+      "intensity": [
+        0.35,
+        0.6
+      ],
+      "instrument": "str.violin"
+    },
+    "keys": {
+      "style": "player",
+      "complexity": [
+        0.2,
+        0.5
+      ],
+      "intensity": [
+        0.35,
+        0.6
+      ],
+      "instrument": "piano.ballad"
+    },
+    "bass": {
+      "style": "player",
+      "complexity": [
+        0.2,
+        0.5
+      ],
+      "intensity": [
+        0.4,
+        0.65
+      ],
+      "instrument": "ebass.fretless"
+    },
+    "strings": {
+      "style": "section",
+      "complexity": [
+        0.2,
+        0.5
+      ],
+      "intensity": [
+        0.35,
+        0.6
+      ],
+      "instrument": "str.chamber"
+    },
+    "perc": {
+      "style": "tabla",
+      "complexity": [
+        0.4,
+        0.7
+      ],
+      "intensity": [
+        0.4,
+        0.65
+      ],
+      "instrument": "kit.hindustani"
+    }
+  },
+  "chords": {
+    "mode": "film"
+  },
+  "gamaka": {
+    "style": "film",
+    "depth": 0.45
+  },
+  "melody": {
+    "feel": "lyrical",
+    "hook": "aaa-resolve",
+    "register": "mid"
+  },
+  "mix": {
+    "reverb": 0.35,
+    "drone": false
+  },
+  "notes": [
+    "Assumption to check: Kannada film melodies share the South Indian film form (pallavi, charanam) and adi or keherwa grooves; RESEARCH.md has no Kannada-specific source."
+  ]
+}

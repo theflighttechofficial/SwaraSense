@@ -1,0 +1,183 @@
+{
+  "schema": 1,
+  "id": "kpopBallad",
+  "name": "K-pop ballad",
+  "group": "World: K-pop",
+  "blurb": "A slow ballad: piano, strings that swell into the chorus, soft drums and a bass that enters late.",
+  "feel": "Piano-led, building verse by verse to a full-string last chorus.",
+  "tempo": {
+    "min": 66,
+    "max": 80,
+    "default": 72
+  },
+  "meter": {
+    "talas": [
+      "keherwa"
+    ],
+    "nadai": [
+      4
+    ],
+    "swing": 0,
+    "groove": "laidback"
+  },
+  "forms": [
+    {
+      "id": "full",
+      "name": "Full song",
+      "sections": [
+        {
+          "kind": "intro",
+          "name": "Piano intro",
+          "lines": 1,
+          "energy": 0.25,
+          "players": [
+            "keys"
+          ]
+        },
+        {
+          "kind": "charanam",
+          "name": "Verse 1",
+          "lines": 4,
+          "energy": 0.35,
+          "players": [
+            "melody",
+            "keys"
+          ]
+        },
+        {
+          "kind": "anupallavi",
+          "name": "Pre-chorus",
+          "lines": 2,
+          "energy": 0.5
+        },
+        {
+          "kind": "pallavi",
+          "name": "Chorus",
+          "lines": 4,
+          "energy": 0.7
+        },
+        {
+          "kind": "charanam",
+          "name": "Verse 2",
+          "lines": 4,
+          "energy": 0.5
+        },
+        {
+          "kind": "anupallavi",
+          "name": "Pre-chorus",
+          "lines": 2,
+          "energy": 0.6
+        },
+        {
+          "kind": "pallavi",
+          "name": "Chorus",
+          "lines": 4,
+          "energy": 0.8
+        },
+        {
+          "kind": "interlude",
+          "name": "Bridge",
+          "lines": 2,
+          "energy": 0.55
+        },
+        {
+          "kind": "pallavi",
+          "name": "Last chorus",
+          "lines": 4,
+          "energy": 0.95
+        },
+        {
+          "kind": "outro",
+          "name": "Outro",
+          "lines": 1,
+          "energy": 0.25,
+          "players": [
+            "keys"
+          ]
+        }
+      ]
+    }
+  ],
+  "players": {
+    "melody": {
+      "style": "lyrical",
+      "complexity": [
+        0.2,
+        0.5
+      ],
+      "intensity": [
+        0.4,
+        0.7
+      ],
+      "instrument": "lead.vocal"
+    },
+    "keys": {
+      "style": "player",
+      "complexity": [
+        0.4,
+        0.7
+      ],
+      "intensity": [
+        0.35,
+        0.65
+      ],
+      "instrument": "piano.ballad"
+    },
+    "strings": {
+      "style": "swell",
+      "complexity": [
+        0.2,
+        0.5
+      ],
+      "intensity": [
+        0.35,
+        0.7
+      ],
+      "instrument": "str.section"
+    },
+    "bass": {
+      "style": "root",
+      "complexity": [
+        0.2,
+        0.5
+      ],
+      "intensity": [
+        0.35,
+        0.6
+      ],
+      "instrument": "ebass.finger"
+    },
+    "drums": {
+      "style": "soft",
+      "complexity": [
+        0.2,
+        0.5
+      ],
+      "intensity": [
+        0.3,
+        0.6
+      ],
+      "instrument": "kit.studio"
+    }
+  },
+  "chords": {
+    "mode": "pop"
+  },
+  "gamaka": {
+    "style": "western",
+    "depth": 0.05
+  },
+  "melody": {
+    "feel": "ballad",
+    "hook": "aaa-resolve",
+    "register": "mid"
+  },
+  "mix": {
+    "reverb": 0.4,
+    "drone": false
+  },
+  "notes": [
+    "Assumption to check (RESEARCH.md marks the K-pop structure unverified): verse, pre-chorus, chorus, a dance break and a bridge before the last chorus.",
+    "Not done: the key lift before the last chorus. A section cannot change key yet, so the last chorus is only bigger."
+  ]
+}

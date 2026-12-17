@@ -1,0 +1,199 @@
+{
+  "schema": 1,
+  "id": "amapianoVocal",
+  "name": "Amapiano with a sung hook",
+  "group": "World: Amapiano",
+  "blurb": "Amapiano with a call-and-response vocal hook, log drum, organ chords and an offbeat shaker.",
+  "feel": "A chantable hook over the rolling log drum; the organ holds the chords, the drums stay on the offbeats.",
+  "tempo": {
+    "min": 110,
+    "max": 115,
+    "default": 113
+  },
+  "meter": {
+    "talas": [
+      "keherwa"
+    ],
+    "nadai": [
+      4
+    ],
+    "swing": 0,
+    "groove": "laidback"
+  },
+  "forms": [
+    {
+      "id": "full",
+      "name": "Full track",
+      "sections": [
+        {
+          "kind": "intro",
+          "name": "Intro",
+          "lines": 2,
+          "energy": 0.4,
+          "players": [
+            "drums",
+            "keys"
+          ]
+        },
+        {
+          "kind": "charanam",
+          "name": "Verse",
+          "lines": 4,
+          "energy": 0.6
+        },
+        {
+          "kind": "pallavi",
+          "name": "Hook",
+          "lines": 4,
+          "energy": 0.75
+        },
+        {
+          "kind": "drop",
+          "name": "Log drum",
+          "lines": 4,
+          "energy": 0.95,
+          "players": [
+            "drums",
+            "bass",
+            "keys",
+            "fills"
+          ]
+        },
+        {
+          "kind": "charanam",
+          "name": "Verse 2",
+          "lines": 4,
+          "energy": 0.65
+        },
+        {
+          "kind": "pallavi",
+          "name": "Hook",
+          "lines": 4,
+          "energy": 0.8
+        },
+        {
+          "kind": "drop",
+          "name": "Log drum 2",
+          "lines": 4,
+          "energy": 1.0
+        },
+        {
+          "kind": "outro",
+          "name": "Outro",
+          "lines": 2,
+          "energy": 0.4,
+          "players": [
+            "drums",
+            "keys"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "loop",
+      "name": "Loop",
+      "sections": [
+        {
+          "kind": "drop",
+          "name": "Log drum",
+          "lines": 4,
+          "energy": 0.95
+        }
+      ]
+    }
+  ],
+  "players": {
+    "melody": {
+      "style": "film",
+      "complexity": [
+        0.2,
+        0.5
+      ],
+      "intensity": [
+        0.5,
+        0.75
+      ],
+      "instrument": "lead.vocal"
+    },
+    "hook": {
+      "style": "chant",
+      "complexity": [
+        0.2,
+        0.5
+      ],
+      "intensity": [
+        0.55,
+        0.85
+      ],
+      "instrument": "choir.solo"
+    },
+    "keys": {
+      "style": "player",
+      "complexity": [
+        0.4,
+        0.7
+      ],
+      "intensity": [
+        0.4,
+        0.65
+      ],
+      "instrument": "organ.mellow"
+    },
+    "bass": {
+      "style": "syncopated",
+      "complexity": [
+        0.5,
+        0.8
+      ],
+      "intensity": [
+        0.6,
+        0.9
+      ],
+      "instrument": "bass.logdrum"
+    },
+    "drums": {
+      "style": "house",
+      "complexity": [
+        0.4,
+        0.7
+      ],
+      "intensity": [
+        0.55,
+        0.85
+      ],
+      "instrument": "kit.house"
+    },
+    "fills": {
+      "style": "electronic",
+      "complexity": [
+        0.2,
+        0.5
+      ],
+      "intensity": [
+        0.5,
+        0.8
+      ],
+      "instrument": "kit.house"
+    }
+  },
+  "chords": {
+    "mode": "film"
+  },
+  "gamaka": {
+    "style": "western",
+    "depth": 0.1
+  },
+  "melody": {
+    "feel": "popHook",
+    "hook": "call-response",
+    "register": "mid"
+  },
+  "mix": {
+    "reverb": 0.3,
+    "drone": false
+  },
+  "notes": [
+    "Amapiano facts from RESEARCH.md §5: 110-115 BPM, the log drum (layered with a sub), jazzy chords, an offbeat timekeeper.",
+    "Assumption to check: the chords come from the film harmoniser mode, which allows 7ths and 9ths but does not force them."
+  ]
+}

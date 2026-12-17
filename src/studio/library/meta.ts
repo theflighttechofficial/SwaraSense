@@ -72,6 +72,7 @@ bass.analog|Analogue|retro,pop,edm|energetic
 bass.reese|Modern|edm,hiphop|mysterious,energetic
 bass.pluck|Analogue|pop,edm|happy,energetic
 bass.808|Sub & 808|hiphop,film,edm|energetic
+bass.logdrum|Sub & 808|edm,hiphop|energetic,happy
 bass.fm|Modern|retro,pop,edm|energetic
 bass.wobble|Modern|edm|energetic
 pluck.bright|Plucks|edm,pop|happy,energetic

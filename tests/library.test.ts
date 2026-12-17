@@ -415,8 +415,8 @@ describe('library store', () => {
 describe('sound browser', () => {
   const items = factoryItems();
 
-  it('lists all 162 factory presets with a subcategory, genres and moods from the shared vocabulary', () => {
-    expect(items).toHaveLength(162); // the 133 of 2.0 preview 2, plus 29 added in Phase 5
+  it('lists all 163 factory presets with a subcategory, genres and moods from the shared vocabulary', () => {
+    expect(items).toHaveLength(163); // the 133 of 2.0 preview 2, 29 added in Phase 5, the log drum of 3.0 Phase 7d
     expect(items).toHaveLength(PRESETS.length);
     for (const p of PRESETS) {
       const m = FACTORY_META[p.id];

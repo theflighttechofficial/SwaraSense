@@ -1,0 +1,155 @@
+{
+  "schema": 1,
+  "id": "hindustaniAlapJorJhala",
+  "name": "Hindustani instrumental (alap, jor, jhala)",
+  "group": "World: Hindustani",
+  "blurb": "A sitar recital in miniature: a free alap over the tanpura, a pulsed jor that speeds up, a fast jhala, then a gat with tabla in teentaal.",
+  "feel": "Starts slow and free, gains a pulse, then speed; the tabla enters only for the gat.",
+  "tempo": {
+    "min": 60,
+    "max": 90,
+    "default": 72
+  },
+  "meter": {
+    "talas": [
+      "teentaal",
+      "rupak"
+    ],
+    "nadai": [
+      4
+    ],
+    "swing": 0,
+    "groove": "straight"
+  },
+  "forms": [
+    {
+      "id": "full",
+      "name": "Alap, jor, jhala, gat",
+      "sections": [
+        {
+          "kind": "alapana",
+          "name": "Alap",
+          "lines": 2,
+          "energy": 0.15,
+          "players": [
+            "melody"
+          ]
+        },
+        {
+          "kind": "composed",
+          "name": "Jor",
+          "lines": 2,
+          "energy": 0.45,
+          "players": [
+            "melody"
+          ],
+          "tempo": 1.3
+        },
+        {
+          "kind": "kalpanaswaram",
+          "name": "Jhala",
+          "lines": 2,
+          "energy": 0.8,
+          "players": [
+            "melody"
+          ],
+          "tempo": 1.6
+        },
+        {
+          "kind": "pallavi",
+          "name": "Gat",
+          "lines": 3,
+          "energy": 0.7
+        },
+        {
+          "kind": "tihai",
+          "name": "Tihai",
+          "lines": 1,
+          "energy": 0.9
+        }
+      ]
+    },
+    {
+      "id": "alap",
+      "name": "Alap, jor, jhala",
+      "sections": [
+        {
+          "kind": "alapana",
+          "name": "Alap",
+          "lines": 2,
+          "energy": 0.15,
+          "players": [
+            "melody"
+          ]
+        },
+        {
+          "kind": "composed",
+          "name": "Jor",
+          "lines": 2,
+          "energy": 0.45,
+          "players": [
+            "melody"
+          ],
+          "tempo": 1.3
+        },
+        {
+          "kind": "kalpanaswaram",
+          "name": "Jhala",
+          "lines": 2,
+          "energy": 0.8,
+          "players": [
+            "melody"
+          ],
+          "tempo": 1.6
+        }
+      ]
+    }
+  ],
+  "players": {
+    "melody": {
+      "style": "lyrical",
+      "complexity": [
+        0.2,
+        0.5
+      ],
+      "intensity": [
+        0.4,
+        0.7
+      ],
+      "instrument": "ind.sitar"
+    },
+    "perc": {
+      "style": "tabla",
+      "complexity": [
+        0.4,
+        0.7
+      ],
+      "intensity": [
+        0.45,
+        0.75
+      ],
+      "instrument": "kit.hindustani"
+    }
+  },
+  "chords": {
+    "mode": "drone"
+  },
+  "gamaka": {
+    "style": "carnatic",
+    "depth": 0.55
+  },
+  "melody": {
+    "feel": "calm",
+    "hook": "aaa-resolve",
+    "register": "mid"
+  },
+  "mix": {
+    "reverb": 0.35,
+    "drone": true
+  },
+  "notes": [
+    "Assumption to check: the thaat-to-melakarta mapping (Bilaval = Shankarabharanam and so on, src/theory/thaats.ts) is the standard textbook one; RESEARCH.md has no Hindustani source.",
+    "Assumption to check: teentaal is 16 beats in 4+4+4+4 with khali on 9; rupak is 7 beats in 3+2+2 starting on khali.",
+    "Alap, jor and jhala are tempo stages here (x1.3 and x1.6 ramps); the jor's steady pulse and the jhala's chikari strokes are not modelled."
+  ]
+}

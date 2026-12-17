@@ -1,0 +1,227 @@
+{
+  "schema": 1,
+  "id": "kpopHipHop",
+  "name": "K-pop hip-hop crossover",
+  "group": "World: K-pop",
+  "blurb": "Hip-hop-leaning K-pop: trap drums and 808, a chanted hook, a rap verse and a sung chorus.",
+  "feel": "Hard drums and a sub bass under a chant hook; the rap verse strips back to drums, bass and keys.",
+  "tempo": {
+    "min": 88,
+    "max": 100,
+    "default": 94
+  },
+  "meter": {
+    "talas": [
+      "keherwa"
+    ],
+    "nadai": [
+      4
+    ],
+    "swing": 0,
+    "groove": "straight"
+  },
+  "forms": [
+    {
+      "id": "full",
+      "name": "Full song",
+      "sections": [
+        {
+          "kind": "intro",
+          "name": "Intro",
+          "lines": 1,
+          "energy": 0.5
+        },
+        {
+          "kind": "charanam",
+          "name": "Verse 1",
+          "lines": 4,
+          "energy": 0.55
+        },
+        {
+          "kind": "anupallavi",
+          "name": "Pre-chorus",
+          "lines": 2,
+          "energy": 0.7
+        },
+        {
+          "kind": "pallavi",
+          "name": "Chorus",
+          "lines": 4,
+          "energy": 0.9
+        },
+        {
+          "kind": "rap",
+          "name": "Rap verse",
+          "lines": 4,
+          "energy": 0.7,
+          "players": [
+            "drums",
+            "bass",
+            "keys",
+            "fills"
+          ]
+        },
+        {
+          "kind": "anupallavi",
+          "name": "Pre-chorus",
+          "lines": 2,
+          "energy": 0.75
+        },
+        {
+          "kind": "pallavi",
+          "name": "Chorus",
+          "lines": 4,
+          "energy": 0.95
+        },
+        {
+          "kind": "drop",
+          "name": "Dance break",
+          "lines": 2,
+          "energy": 1.0,
+          "players": [
+            "drums",
+            "bass",
+            "hook",
+            "fills"
+          ]
+        },
+        {
+          "kind": "interlude",
+          "name": "Bridge",
+          "lines": 2,
+          "energy": 0.6
+        },
+        {
+          "kind": "pallavi",
+          "name": "Last chorus",
+          "lines": 4,
+          "energy": 1.0
+        },
+        {
+          "kind": "outro",
+          "name": "Outro",
+          "lines": 1,
+          "energy": 0.5
+        }
+      ]
+    },
+    {
+      "id": "short",
+      "name": "Short",
+      "sections": [
+        {
+          "kind": "charanam",
+          "name": "Verse",
+          "lines": 4,
+          "energy": 0.55
+        },
+        {
+          "kind": "anupallavi",
+          "name": "Pre-chorus",
+          "lines": 2,
+          "energy": 0.7
+        },
+        {
+          "kind": "pallavi",
+          "name": "Chorus",
+          "lines": 4,
+          "energy": 0.9
+        }
+      ]
+    }
+  ],
+  "players": {
+    "melody": {
+      "style": "film",
+      "complexity": [
+        0.4,
+        0.7
+      ],
+      "intensity": [
+        0.5,
+        0.8
+      ],
+      "instrument": "lead.vocal"
+    },
+    "hook": {
+      "style": "chant",
+      "complexity": [
+        0.2,
+        0.5
+      ],
+      "intensity": [
+        0.7,
+        0.95
+      ],
+      "instrument": "lead.square"
+    },
+    "keys": {
+      "style": "pad",
+      "complexity": [
+        0.2,
+        0.5
+      ],
+      "intensity": [
+        0.35,
+        0.6
+      ],
+      "instrument": "pad.analog"
+    },
+    "bass": {
+      "style": "pulse",
+      "complexity": [
+        0.4,
+        0.7
+      ],
+      "intensity": [
+        0.6,
+        0.9
+      ],
+      "instrument": "bass.808"
+    },
+    "drums": {
+      "style": "trap",
+      "complexity": [
+        0.4,
+        0.7
+      ],
+      "intensity": [
+        0.6,
+        0.9
+      ],
+      "instrument": "kit.trap"
+    },
+    "fills": {
+      "style": "electronic",
+      "complexity": [
+        0.4,
+        0.7
+      ],
+      "intensity": [
+        0.6,
+        0.9
+      ],
+      "instrument": "kit.trap"
+    }
+  },
+  "chords": {
+    "mode": "pop"
+  },
+  "gamaka": {
+    "style": "western",
+    "depth": 0.05
+  },
+  "melody": {
+    "feel": "trapFlow",
+    "hook": "chant",
+    "register": "mid"
+  },
+  "mix": {
+    "reverb": 0.25,
+    "drone": false
+  },
+  "notes": [
+    "Assumption to check (RESEARCH.md marks the K-pop structure unverified): verse, pre-chorus, chorus, a dance break and a bridge before the last chorus.",
+    "Not done: the key lift before the last chorus. A section cannot change key yet, so the last chorus is only bigger."
+  ]
+}

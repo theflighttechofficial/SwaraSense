@@ -1,0 +1,227 @@
+{
+  "schema": 1,
+  "id": "hindiRomantic",
+  "name": "Hindi romantic (mukhda-antara)",
+  "group": "Hindi film",
+  "blurb": "A Hindi film love song in mukhda-antara form: flute tune, violin answers, guitar, dholak and tabla.",
+  "feel": "The mukhda (the opening line that returns) frames each antara (verse); a soft keherwa groove on dholak.",
+  "tempo": {
+    "min": 78,
+    "max": 96,
+    "default": 88
+  },
+  "meter": {
+    "talas": [
+      "keherwa",
+      "dadra"
+    ],
+    "nadai": [
+      4
+    ],
+    "swing": 0,
+    "groove": "laidback"
+  },
+  "forms": [
+    {
+      "id": "full",
+      "name": "Mukhda-antara",
+      "sections": [
+        {
+          "kind": "intro",
+          "name": "Intro",
+          "lines": 2,
+          "energy": 0.35,
+          "players": [
+            "melody",
+            "strings",
+            "guitar"
+          ]
+        },
+        {
+          "kind": "pallavi",
+          "name": "Mukhda",
+          "lines": 4,
+          "energy": 0.6
+        },
+        {
+          "kind": "interlude",
+          "name": "Interlude 1",
+          "lines": 2,
+          "energy": 0.7
+        },
+        {
+          "kind": "charanam",
+          "name": "Antara 1",
+          "lines": 4,
+          "energy": 0.7
+        },
+        {
+          "kind": "pallavi",
+          "name": "Mukhda",
+          "lines": 2,
+          "energy": 0.65
+        },
+        {
+          "kind": "interlude",
+          "name": "Interlude 2",
+          "lines": 2,
+          "energy": 0.75
+        },
+        {
+          "kind": "charanam",
+          "name": "Antara 2",
+          "lines": 4,
+          "energy": 0.75
+        },
+        {
+          "kind": "pallavi",
+          "name": "Mukhda",
+          "lines": 4,
+          "energy": 0.8
+        },
+        {
+          "kind": "outro",
+          "name": "Outro",
+          "lines": 1,
+          "energy": 0.4
+        }
+      ]
+    },
+    {
+      "id": "short",
+      "name": "Short",
+      "sections": [
+        {
+          "kind": "intro",
+          "name": "Intro",
+          "lines": 1,
+          "energy": 0.3
+        },
+        {
+          "kind": "pallavi",
+          "name": "Mukhda",
+          "lines": 4,
+          "energy": 0.6
+        },
+        {
+          "kind": "charanam",
+          "name": "Antara",
+          "lines": 4,
+          "energy": 0.7
+        },
+        {
+          "kind": "pallavi",
+          "name": "Mukhda",
+          "lines": 4,
+          "energy": 0.75
+        }
+      ]
+    }
+  ],
+  "players": {
+    "melody": {
+      "style": "lyrical",
+      "complexity": [
+        0.2,
+        0.5
+      ],
+      "intensity": [
+        0.4,
+        0.7
+      ],
+      "instrument": "ind.bansuri"
+    },
+    "counter": {
+      "style": "answer",
+      "complexity": [
+        0.2,
+        0.5
+      ],
+      "intensity": [
+        0.35,
+        0.6
+      ],
+      "instrument": "str.violin"
+    },
+    "guitar": {
+      "style": "picking",
+      "complexity": [
+        0.2,
+        0.5
+      ],
+      "intensity": [
+        0.35,
+        0.6
+      ],
+      "instrument": "gtr.nylon"
+    },
+    "bass": {
+      "style": "player",
+      "complexity": [
+        0.2,
+        0.5
+      ],
+      "intensity": [
+        0.4,
+        0.65
+      ],
+      "instrument": "ebass.finger"
+    },
+    "strings": {
+      "style": "section",
+      "complexity": [
+        0.2,
+        0.5
+      ],
+      "intensity": [
+        0.35,
+        0.6
+      ],
+      "instrument": "str.section"
+    },
+    "keys": {
+      "style": "pad",
+      "complexity": [
+        0.2,
+        0.5
+      ],
+      "intensity": [
+        0.3,
+        0.5
+      ],
+      "instrument": "pad.strings"
+    },
+    "perc": {
+      "style": "tabla",
+      "complexity": [
+        0.4,
+        0.7
+      ],
+      "intensity": [
+        0.45,
+        0.7
+      ],
+      "instrument": "kit.bollywood"
+    }
+  },
+  "chords": {
+    "mode": "film"
+  },
+  "gamaka": {
+    "style": "film",
+    "depth": 0.35
+  },
+  "melody": {
+    "feel": "ballad",
+    "hook": "aaa-resolve",
+    "register": "mid"
+  },
+  "mix": {
+    "reverb": 0.35,
+    "drone": false
+  },
+  "notes": [
+    "Mukhda-antara form, dholak and harmonium are from FEATURES.md F7.3.",
+    "Assumption to check: tempo range 78-96 for a romantic number."
+  ]
+}

@@ -1,0 +1,167 @@
+{
+  "schema": 1,
+  "id": "kannadaFolk",
+  "name": "Kannada folk (janapada)",
+  "group": "Kannada film",
+  "blurb": "A village song in six: shehnai tune, harmonium, folk drums and claps, a bass that walks with the dance.",
+  "feel": "Folk song with a 6-count swing, call and answer between the tune and the harmonium.",
+  "tempo": {
+    "min": 96,
+    "max": 120,
+    "default": 108
+  },
+  "meter": {
+    "talas": [
+      "dadra",
+      "keherwa"
+    ],
+    "nadai": [
+      3,
+      4
+    ],
+    "swing": 0,
+    "groove": "tisra"
+  },
+  "forms": [
+    {
+      "id": "full",
+      "name": "Full song",
+      "sections": [
+        {
+          "kind": "intro",
+          "name": "Drum intro",
+          "lines": 1,
+          "energy": 0.45,
+          "players": [
+            "perc",
+            "bass"
+          ]
+        },
+        {
+          "kind": "pallavi",
+          "name": "Pallavi",
+          "lines": 4,
+          "energy": 0.65
+        },
+        {
+          "kind": "interlude",
+          "name": "Interlude",
+          "lines": 2,
+          "energy": 0.75
+        },
+        {
+          "kind": "charanam",
+          "name": "Charanam",
+          "lines": 4,
+          "energy": 0.7
+        },
+        {
+          "kind": "pallavi",
+          "name": "Pallavi",
+          "lines": 4,
+          "energy": 0.8
+        },
+        {
+          "kind": "charanam",
+          "name": "Charanam 2",
+          "lines": 4,
+          "energy": 0.75
+        },
+        {
+          "kind": "pallavi",
+          "name": "Pallavi",
+          "lines": 4,
+          "energy": 0.9
+        },
+        {
+          "kind": "outro",
+          "name": "Outro",
+          "lines": 1,
+          "energy": 0.5
+        }
+      ]
+    }
+  ],
+  "players": {
+    "melody": {
+      "style": "folk",
+      "complexity": [
+        0.4,
+        0.7
+      ],
+      "intensity": [
+        0.5,
+        0.8
+      ],
+      "instrument": "ind.shehnai"
+    },
+    "counter": {
+      "style": "answer",
+      "complexity": [
+        0.2,
+        0.5
+      ],
+      "intensity": [
+        0.4,
+        0.7
+      ],
+      "instrument": "ind.harmonium"
+    },
+    "keys": {
+      "style": "player",
+      "complexity": [
+        0.2,
+        0.5
+      ],
+      "intensity": [
+        0.35,
+        0.6
+      ],
+      "instrument": "ind.harmonium"
+    },
+    "bass": {
+      "style": "root",
+      "complexity": [
+        0.2,
+        0.5
+      ],
+      "intensity": [
+        0.45,
+        0.7
+      ],
+      "instrument": "ebass.upright"
+    },
+    "perc": {
+      "style": "folk",
+      "complexity": [
+        0.4,
+        0.7
+      ],
+      "intensity": [
+        0.6,
+        0.9
+      ],
+      "instrument": "kit.tamilfolk"
+    }
+  },
+  "chords": {
+    "mode": "modal"
+  },
+  "gamaka": {
+    "style": "film",
+    "depth": 0.35
+  },
+  "melody": {
+    "feel": "folk",
+    "hook": "call-response",
+    "register": "mid"
+  },
+  "mix": {
+    "reverb": 0.25,
+    "drone": false
+  },
+  "notes": [
+    "Assumption to check: janapada songs are often in a 6-count (dadra-like) or 8-count cycle; not in RESEARCH.md.",
+    "Assumption to check: shehnai stands in for the folk pipe (no Karnataka folk wind preset)."
+  ]
+}

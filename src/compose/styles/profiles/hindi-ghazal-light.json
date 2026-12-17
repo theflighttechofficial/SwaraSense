@@ -1,0 +1,155 @@
+{
+  "schema": 1,
+  "id": "hindiGhazalLight",
+  "name": "Hindi light ghazal",
+  "group": "Hindi film",
+  "blurb": "A slow light-classical song: sarangi tune, harmonium, santoor answers and tabla in six, over a tanpura.",
+  "feel": "Unhurried and intimate: long notes with slides, a six-count dadra on tabla, harmonium following the tune.",
+  "tempo": {
+    "min": 66,
+    "max": 84,
+    "default": 74
+  },
+  "meter": {
+    "talas": [
+      "dadra",
+      "keherwa"
+    ],
+    "nadai": [
+      3,
+      4
+    ],
+    "swing": 0,
+    "groove": "laidback"
+  },
+  "forms": [
+    {
+      "id": "full",
+      "name": "Mukhda-antara",
+      "sections": [
+        {
+          "kind": "alapana",
+          "name": "Opening",
+          "lines": 1,
+          "energy": 0.2,
+          "players": [
+            "melody",
+            "keys"
+          ]
+        },
+        {
+          "kind": "pallavi",
+          "name": "Mukhda",
+          "lines": 4,
+          "energy": 0.5
+        },
+        {
+          "kind": "interlude",
+          "name": "Interlude",
+          "lines": 1,
+          "energy": 0.55
+        },
+        {
+          "kind": "charanam",
+          "name": "Antara 1",
+          "lines": 4,
+          "energy": 0.55
+        },
+        {
+          "kind": "pallavi",
+          "name": "Mukhda",
+          "lines": 2,
+          "energy": 0.55
+        },
+        {
+          "kind": "charanam",
+          "name": "Antara 2",
+          "lines": 4,
+          "energy": 0.6
+        },
+        {
+          "kind": "pallavi",
+          "name": "Mukhda",
+          "lines": 4,
+          "energy": 0.6
+        },
+        {
+          "kind": "outro",
+          "name": "Outro",
+          "lines": 1,
+          "energy": 0.3
+        }
+      ]
+    }
+  ],
+  "players": {
+    "melody": {
+      "style": "lyrical",
+      "complexity": [
+        0.2,
+        0.5
+      ],
+      "intensity": [
+        0.35,
+        0.6
+      ],
+      "instrument": "ind.sarangi"
+    },
+    "counter": {
+      "style": "answer",
+      "complexity": [
+        0.2,
+        0.5
+      ],
+      "intensity": [
+        0.3,
+        0.55
+      ],
+      "instrument": "ind.santoor"
+    },
+    "keys": {
+      "style": "player",
+      "complexity": [
+        0.2,
+        0.5
+      ],
+      "intensity": [
+        0.3,
+        0.55
+      ],
+      "instrument": "ind.harmonium"
+    },
+    "perc": {
+      "style": "tabla",
+      "complexity": [
+        0.2,
+        0.5
+      ],
+      "intensity": [
+        0.35,
+        0.6
+      ],
+      "instrument": "kit.hindustani"
+    }
+  },
+  "chords": {
+    "mode": "drone"
+  },
+  "gamaka": {
+    "style": "carnatic",
+    "depth": 0.5
+  },
+  "melody": {
+    "feel": "calm",
+    "hook": "aaa-resolve",
+    "register": "mid"
+  },
+  "mix": {
+    "reverb": 0.4,
+    "drone": true
+  },
+  "notes": [
+    "Assumption to check: a light ghazal-style song in dadra (6) or keherwa (8), 66-84 BPM; not in RESEARCH.md.",
+    "The gamaka style is the Carnatic one (no Hindustani meend style yet)."
+  ]
+}
