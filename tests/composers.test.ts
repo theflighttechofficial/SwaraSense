@@ -46,7 +46,8 @@ const settings = (composer: ComposerId, seed: number, over: Partial<PlayerSettin
   ({ composer, ...COMPOSERS[composer].defaults, follow: true, seed, version: COMPOSER_VERSION, level: 'musical', ...over });
 
 const KNOWN_HITS = new Set(['kick', 'snare', 'clap', 'hat', 'ohat', 'sub808', 'shaker', 'parai', 'thavil_bass', 'thavil_stick', 'boom', 'taiko',
-  'tom_hi', 'tom', 'rim', 'snap', 'crackle', 'crash', 'riser', 'impact', 'tha', 'ka', 'dhi', 'nam', 'thom', 'dhin', 'na', 'ke', 'dhinT', 'tin', 'ge', 'dha']);
+  'tom_hi', 'tom', 'rim', 'snap', 'crackle', 'crash', 'riser', 'impact', 'tha', 'ka', 'dhi', 'nam', 'thom', 'dhin', 'na', 'ke', 'dhinT', 'tin', 'ge', 'dha',
+  'urumi', 'chenda', 'chenda_low', 'ilathalam', 'ilathalam_closed']);
 
 describe('players: property tests (200 seeds per composer)', () => {
   for (const id of COMPOSER_IDS) {
@@ -308,6 +309,8 @@ describe('determinism and fingerprints (composer version 3)', () => {
         "counter/answer/2": "103f566e301ff4",
         "counter/line/1": "0871d6de9fe3d4",
         "counter/line/2": "16a2d0b87ba11a",
+        "counter/response/1": "0af6e1115a8ce0",
+        "counter/response/2": "05ae76ad8c3306",
         "drums/epic/1": "047f1e78372408",
         "drums/epic/2": "044401a8ce0c9a",
         "drums/house/1": "1593b5074a830e",
@@ -344,20 +347,32 @@ describe('determinism and fingerprints (composer version 3)', () => {
         "hook/chant/2": "10c46109765b8b",
         "hook/loop4/1": "17705f6abc093f",
         "hook/loop4/2": "0ca5fb6478eb3a",
+        "hook/motif/1": "064c56ab1730f7",
+        "hook/motif/2": "191b74cfa5494f",
         "keys/pad/1": "0d2b99d13d6c20",
         "keys/pad/2": "196d63b313a7f1",
         "keys/player/1": "0514b1f83e1fdb",
         "keys/player/2": "04489679041572",
+        "melody/call/1": "18ca70e668c597",
+        "melody/call/2": "1fa0c7e85c2132",
         "melody/fast/1": "0ffc9f569fccd1",
         "melody/fast/2": "03a8bda6158845",
         "melody/film/1": "134f892aab390d",
         "melody/film/2": "19977eeb98794c",
         "melody/folk/1": "134f892aab390d",
         "melody/folk/2": "19977eeb98794c",
+        "melody/kriti/1": "12ec3e0ee9a48a",
+        "melody/kriti/2": "13c5803540099c",
         "melody/lyrical/1": "10d81dc013c55e",
         "melody/lyrical/2": "001046c4e50ff2",
+        "melody/melisma/1": "0da96a99316cdc",
+        "melody/melisma/2": "01851b20434697",
         "perc/folk/1": "127a117229cd1c",
         "perc/folk/2": "0f3d0ca7292305",
+        "perc/kuthu68/1": "0403e428da246c",
+        "perc/kuthu68/2": "15eddaca37a277",
+        "perc/melam/1": "15a90ad831e961",
+        "perc/melam/2": "000955babd1ead",
         "perc/mridangam/1": "0e84147b938920",
         "perc/mridangam/2": "10bdee42fa826c",
         "perc/tabla/1": "121531b1edcb15",

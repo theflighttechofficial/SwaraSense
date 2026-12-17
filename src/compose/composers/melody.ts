@@ -7,6 +7,7 @@ import type { Grammar } from '../../generate/grammar';
 import type { Rng } from '../../generate/rng';
 import { getRaga } from '../../theory/ragas';
 import type { ContextSection, MusicalContext, Range } from '../context';
+import { tihaiPlan } from '../groove';
 import type { PartNote, PlayerParams, TrackPart } from '../part';
 import { clamp01, clip, drawOf, effOf, EPS, grammarFor, grid, monophonic, pc, spansOf, strengthAt, tonesOf, velOf, type Span } from './common';
 
@@ -15,6 +16,9 @@ export const MELODY_STYLES = [
   { id: 'lyrical', label: 'Lyrical (long notes)' },
   { id: 'folk', label: 'Folk (short repeated cells)' },
   { id: 'fast', label: 'Fast swara runs' },
+  { id: 'call', label: 'Calls in the interludes (answered by a counter-melody)' },
+  { id: 'kriti', label: 'Kriti (sangatis, kalpanaswaram and tihai)' },
+  { id: 'melisma', label: 'Melisma (held notes and runs)' },
 ] as const;
 
 export const HOOK_STYLES = [
@@ -22,11 +26,13 @@ export const HOOK_STYLES = [
   { id: 'chant', label: 'Chant (one or two notes)' },
   { id: 'call-response', label: 'Call and response' },
   { id: 'aaa-resolve', label: 'Three times, then resolve' },
+  { id: 'motif', label: 'Theme motif (3-5 long notes, high)' },
 ] as const;
 
 export const COUNTER_STYLES = [
   { id: 'answer', label: 'Answers in the gaps' },
   { id: 'line', label: 'Long-note line under the tune' },
+  { id: 'response', label: 'Answers the calls in the interludes' },
 ] as const;
 
 /** Finds the span (chord and section) at a time; spans are sorted and cover the song. */
@@ -132,6 +138,9 @@ function leadRange(sec: ContextSection): Range {
 }
 
 export function composeMelody(ctx: MusicalContext, params: PlayerParams, rng: Rng): TrackPart {
+  if (params.style === 'call') return composeCall(ctx, params, rng);
+  if (params.style === 'kriti') return composeKriti(ctx, params, rng);
+  if (params.style === 'melisma') return composeMelisma(ctx, params, rng);
   const style = MELODY_STYLES.some((s) => s.id === params.style) ? params.style : 'film';
   const g = grammarFor(ctx.raga);
   const rr = rng.fork(1), pr = rng.fork(2), gr = rng.fork(3);
@@ -208,6 +217,7 @@ const CHANT_RHYTHMS: readonly (readonly [number, number])[][] = [
 ];
 
 export function composeHook(ctx: MusicalContext, params: PlayerParams, rng: Rng): TrackPart {
+  if (params.style === 'motif') return composeMotif(ctx, params, rng);
   const style = HOOK_STYLES.some((s) => s.id === params.style) ? params.style : 'loop4';
   const draw = drawOf(params);
   const g = grammarFor(ctx.raga);
@@ -279,6 +289,7 @@ function nearestOfSet(pcs: number[], range: Range, near: number): number {
 // Counter-melody
 
 export function composeCounter(ctx: MusicalContext, params: PlayerParams, rng: Rng): TrackPart {
+  if (params.style === 'response') return composeResponse(ctx, params, rng);
   const style = COUNTER_STYLES.some((s) => s.id === params.style) ? params.style : 'answer';
   const draw = drawOf(params);
   const g = grammarFor(ctx.raga);
@@ -343,4 +354,248 @@ export function composeCounter(ctx: MusicalContext, params: PlayerParams, rng: R
   const line = monophonic(clip(out, ctx.length));
   assignGamakas(line, g, 0.15 + 0.35 * cx, 'film', ctx.tempo.bpm, gr);
   return { composer: 'counter', style, notes: line, hits: [], fills: [] };
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Phase 7b styles (FEATURES.md F7.2): call and response interludes, the kriti form with sangatis and a
+// kalpanaswaram ending in a tihai, melisma, and a hero theme motif. New styles only: the styles above are unchanged.
+
+/** Pitch classes of Sa and the resting notes that `range` holds (else any raga note in it): safe ending notes. */
+function homesIn(raga: { notes: number[]; nyasa: number[] }, range: Range): number[] {
+  const has = (pcv: number) => { for (let q = Math.ceil(range.lo); q <= range.hi; q++) if (pc(q) === pcv) return true; return false; };
+  const all = [...new Set([0, ...raga.nyasa])].sort((a, b) => a - b);
+  return all.some(has) ? all.filter(has) : raga.notes.filter(has);
+}
+
+/** Interludes trade calls and answers in blocks of this many beats: the call in the first half, the answer after. */
+export const exchangeBlock = (ctx: MusicalContext) => 2 * (ctx.tala.beats >= 8 ? 4 : ctx.tala.beats);
+const inFirstHalf = (ctx: MusicalContext, sec: ContextSection, t: number) => {
+  const B = exchangeBlock(ctx);
+  return ((t - sec.start) % B + B) % B < B / 2 - EPS;
+};
+
+/** A film melody that, in interludes, plays only the call (the first half of each block) and leaves room. */
+function composeCall(ctx: MusicalContext, params: PlayerParams, rng: Rng): TrackPart {
+  const base = composeMelody(ctx, { ...params, style: 'film' }, rng);
+  const B = exchangeBlock(ctx);
+  const notes = base.notes.filter((n) => {
+    const sec = ctx.sections.find((x) => n.t >= x.start - EPS && n.t < x.end - EPS);
+    return !sec || sec.kind !== 'interlude' || inFirstHalf(ctx, sec, n.t);
+  }).map((n) => {
+    const sec = ctx.sections.find((x) => n.t >= x.start - EPS && n.t < x.end - EPS);
+    if (!sec || sec.kind !== 'interlude') return n;
+    const half = sec.start + Math.floor((n.t - sec.start) / B + EPS) * B + B / 2;
+    return n.t + n.d > half ? { ...n, d: Math.max(0.1, half - n.t) } : n;
+  });
+  return { ...base, style: 'call', notes };
+}
+
+/**
+ * The answer to each interlude call: the call's rhythm a block-half later, a raga step lower, ending on a resting
+ * note. Outside interludes it answers in the gaps of the tune (the 'answer' style).
+ */
+function composeResponse(ctx: MusicalContext, params: PlayerParams, rng: Rng): TrackPart {
+  const g = grammarFor(ctx.raga);
+  const raga = getRaga(ctx.raga);
+  const base = composeCounter(ctx, { ...params, style: 'answer' }, rng.fork(11));
+  const inter = ctx.sections.filter((x) => x.kind === 'interlude');
+  const inInter = (t: number) => inter.some((x) => t >= x.start - EPS && t < x.end - EPS);
+  // the calls: the melody guide, or (without one) the melody the 'call' style would write
+  const calls = ctx.melodyGuide?.length ? ctx.melodyGuide : composeCall(ctx, { ...params, style: 'call' }, rng.fork(12)).notes;
+  const B = exchangeBlock(ctx);
+  const out: PartNote[] = base.notes.filter((n) => !inInter(n.t));
+  for (const sec of inter) {
+    const range = sec.register.counter;
+    const e = effOf(params, sec);
+    for (let b0 = sec.start; b0 + B <= sec.end + EPS; b0 += B) {
+      const call = calls.filter((n) => n.t >= b0 - EPS && n.t < b0 + B / 2 - EPS).sort((a, c) => a.t - c.t);
+      if (!call.length) continue;
+      call.forEach((n, i) => {
+        const last = i === call.length - 1;
+        let p = g.down(n.p);
+        while (p > range.hi) p -= 12;
+        while (p < range.lo) p += 12;
+        if (last) p = nearestOf(homesIn(raga, range), range, p);
+        const t = n.t + B / 2;
+        const end = last ? b0 + B - 0.25 : call[i + 1].t + B / 2;
+        out.push({ t, d: Math.max(0.1, Math.min(n.d, end - t)), p, v: velOf(e, strengthAt(ctx, t), 0.34, 0.4) });
+      });
+    }
+  }
+  const line = monophonic(clip(out, ctx.length)).map((n) => { const m = { ...n }; delete m.g; return m; });
+  assignGamakas(line, g, 0.15 + 0.35 * clamp01(params.complexity), 'film', ctx.tempo.bpm, rng.fork(13));
+  return { composer: 'counter', style: 'response', notes: line, hits: [], fills: [] };
+}
+
+/** Ornaments for sangati r (r = 1, 2, ...): each later sangati adds one more (a repeated note, then turns). */
+function sangati(g: Grammar, line: PartNote[], r: number, range: Range): PartNote[] {
+  const out = line.map((n) => ({ ...n }));
+  // the longest notes are ornamented first, in time order among equals
+  const order = out.map((n, i) => ({ n, i })).filter(({ n }) => n.d >= 0.5 - EPS).sort((a, b) => b.n.d - a.n.d || a.i - b.i).slice(0, r).map((x) => x.i).sort((a, b) => b - a);
+  for (const [k, i] of order.entries()) {
+    const n = out[i];
+    const half = n.d / 2;
+    const up = g.up(n.p);
+    // even ornaments: a janta (the note struck twice); odd ones: a turn from the note above
+    const first: PartNote = k % 2 === 0 ? { ...n, d: half * 0.95 } : { ...n, d: half * 0.95, p: up <= range.hi ? up : n.p };
+    const second: PartNote = { ...n, t: n.t + half, d: half };
+    out.splice(i, 1, first, second);
+  }
+  return out;
+}
+
+/**
+ * Kriti: an alapana-like slow line, then each section's first line and its sangatis (each repeat adds an
+ * ornament), a kalpanaswaram of fast swara runs that ends in a tihai landing on the next sama, and a final Sa held
+ * from that sama.
+ */
+function composeKriti(ctx: MusicalContext, params: PlayerParams, rng: Rng): TrackPart {
+  const g = grammarFor(ctx.raga);
+  const raga = getRaga(ctx.raga);
+  const rr = rng.fork(1), pr = rng.fork(2), gr = rng.fork(3);
+  const at = spanFinder(spansOf(ctx, params));
+  const L = phraseLen(ctx);
+  const out: PartNote[] = [];
+  const tihaiNotes: PartNote[] = [];
+  let cur = 0;
+  ctx.sections.forEach((sec, si) => {
+    const range = sec.register.lead;
+    const e = effOf(params, sec);
+    if (sec.kind === 'tihai' && si === ctx.sections.length - 1) {
+      // the landing: Sa from the sama to the end
+      out.push({ t: sec.start, d: sec.end - sec.start, p: nearestOf([0], range, cur), v: velOf(e, 1, 0.5, 0.4) });
+      return;
+    }
+    const style = sec.kind === 'alapana' ? 'lyrical' : sec.kind === 'kalpanaswaram' ? 'fast' : 'film';
+    let base: PartNote[] | null = null;
+    let r = 0;
+    const next = ctx.sections[si + 1];
+    // the kalpanaswaram's last cycle becomes a tihai landing on the next section's sama
+    const tihai = sec.kind === 'kalpanaswaram' && next ? tihaiPlan(ctx, sec.end, ctx.tala.beats) : null;
+    const stop = tihai ? tihai.phrases[0][0] : sec.end;
+    for (let t0 = sec.start; t0 < stop - EPS; t0 += L) {
+      const t1 = Math.min(stop, t0 + L);
+      let notes: PartNote[];
+      if (style === 'film' && base && Math.abs(t1 - t0 - L) < EPS) {
+        r++;
+        notes = sangati(g, base.map((n) => ({ ...n, t: n.t + t0 })), r, range);
+      } else {
+        notes = phrase(ctx, params, at, g, t0, t1, cur, range, rr, pr, style).notes;
+        if (style === 'film' && Math.abs(t1 - t0 - L) < EPS) base = notes.map((n) => ({ ...n, t: n.t - t0 }));
+      }
+      out.push(...notes);
+      if (notes.length) cur = notes[notes.length - 1].p;
+    }
+    if (tihai) {
+      // one phrase, three times: a walk down the avarohanam to Sa; the landing is the next section's Sa
+      const n = tihai.p;
+      const top = nearestOf([0], range, cur) + 12 <= range.hi ? nearestOf([0], range, cur) + 12 : nearestOf([0], range, cur);
+      const pitches: number[] = [];
+      let p = top;
+      for (let j = 0; j < n; j++) { pitches.push(p); const d = g.down(p); if (d >= range.lo) p = d; }
+      const step = 1 / tihai.nadai;
+      tihai.phrases.forEach((ph, k) => ph.forEach((t, j) => {
+        if (k === 2 && j === ph.length - 1) return; // the sama itself belongs to the next section
+        tihaiNotes.push({ t, d: step * 0.9, p: pitches[j], v: velOf(e, strengthAt(ctx, t), 0.45, 0.4) });
+      }));
+    }
+  });
+  const line = monophonic(clip(out, ctx.length)).map((n) => { const m = { ...n }; delete m.g; return m; });
+  assignGamakas(line, g, 0.3 + 0.5 * clamp01(params.complexity), 'carnatic', ctx.tempo.bpm, gr);
+  // tihai notes go in after the gamakas, plain, so the three phrases stay identical
+  const all = [...line.filter((n) => !tihaiNotes.some((x) => Math.abs(x.t - n.t) < EPS)), ...tihaiNotes].sort((a, b) => a.t - b.t);
+  void raga;
+  return { composer: 'melody', style: 'kriti', notes: monophonic(all), hits: [], fills: [] };
+}
+
+/** Melisma: held notes on chord tones and resting notes, joined by quick stepwise runs. */
+function composeMelisma(ctx: MusicalContext, params: PlayerParams, rng: Rng): TrackPart {
+  const g = grammarFor(ctx.raga);
+  const raga = getRaga(ctx.raga);
+  const draw = drawOf(params);
+  const rr = rng.fork(1), gr = rng.fork(3);
+  const at = spanFinder(spansOf(ctx, params));
+  const cx = clamp01(params.complexity);
+  const L = phraseLen(ctx);
+  const step = ctx.tala.nadai === 4 ? 0.25 : 1 / ctx.tala.nadai;
+  const out: PartNote[] = [];
+  let cur = 0;
+  for (const sec of ctx.sections) {
+    const range = sec.register.lead;
+    const e = effOf(params, sec);
+    cur = Math.max(range.lo, Math.min(range.hi, cur));
+    for (let t0 = sec.start; t0 < sec.end - EPS; t0 += L) {
+      const t1 = Math.min(sec.end, t0 + L) - Math.min(1, L / 4); // a breath at the end of each phrase
+      let t = t0;
+      while (t < t1 - EPS) {
+        const hold = Math.min(t1 - t, 1.5 + Math.floor(draw(rr) * 4) * 0.5);
+        const pcs = tonesOf(at(t).chord).filter((x) => raga.notes.includes(x));
+        const p = nearestOf(pcs.length ? pcs : raga.nyasa, range, cur + Math.round((draw(rr) - 0.5) * 8));
+        out.push({ t, d: hold * 0.97, p, v: velOf(e, strengthAt(ctx, t), 0.4, 0.4) });
+        t += hold;
+        cur = p;
+        // a run of 3-6 quick notes toward a new target
+        const n = Math.min(Math.floor((t1 - t) / step), 3 + Math.round(3 * cx * draw(rr)));
+        if (n < 3) break;
+        const target = nearestOf(raga.nyasa.length ? raga.nyasa : [0], range, cur + (draw(rr) < 0.5 ? 5 : -5));
+        for (let j = 0; j < n; j++) {
+          cur = stepToward(g, cur, target, range, draw(rr));
+          out.push({ t, d: step * 0.9, p: cur, v: velOf(e, strengthAt(ctx, t), 0.34, 0.35) });
+          t += step;
+        }
+      }
+    }
+  }
+  const line = monophonic(clip(out, ctx.length)).map((n) => { const m = { ...n }; delete m.g; return m; });
+  assignGamakas(line, g, 0.35 + 0.4 * cx, 'film', ctx.tempo.bpm, gr);
+  return { composer: 'melody', style: 'melisma', notes: line, hits: [], fills: [] };
+}
+
+/**
+ * A hero theme motif: 3-5 long notes high in the register, stated every two bars in the hook sections, moved up a
+ * raga step every other time and brought home to Sa at the end of each section.
+ */
+function composeMotif(ctx: MusicalContext, params: PlayerParams, rng: Rng): TrackPart {
+  const g = grammarFor(ctx.raga);
+  const raga = getRaga(ctx.raga);
+  const draw = drawOf(params);
+  const mr = rng.fork(1), gr = rng.fork(3);
+  const cx = clamp01(params.complexity);
+  const M = ctx.tala.beats >= 8 ? 4 : ctx.tala.beats;
+  const n = 3 + Math.min(2, Math.floor(cx * 3));
+  const RHYTHMS: Record<number, number[]> = { 3: [1.5, 0.5, 2], 4: [1, 0.5, 0.5, 2], 5: [1, 0.5, 0.5, 1, 1] };
+  const durs = RHYTHMS[n].map((d) => (d * M) / 4);
+  const secs = ctx.sections.some((x) => HOOK_KINDS.has(x.kind)) ? ctx.sections.filter((x) => HOOK_KINDS.has(x.kind)) : ctx.sections.filter((x) => x.kind !== 'alapana' && x.kind !== 'intro');
+  const top = secs[0]?.register.lead ?? { lo: -5, hi: 15 };
+  const range: Range = { lo: Math.round((top.lo + top.hi) / 2), hi: top.hi };
+  // a home note (Sa or a resting note) that the theme's range holds, else any raga note in it
+  const homes = homesIn(raga, range);
+  const end = homes.includes(0) ? [0] : homes;
+  let p = nearestOf([homes[Math.min(homes.length - 1, Math.floor(draw(mr) * homes.length))]], range, range.lo + 3);
+  const motif: number[] = [p];
+  for (let i = 1; i < n; i++) {
+    p = draw(mr) < 0.5 ? g.up(p, 1 + Math.floor(draw(mr) * 2)) : g.down(p);
+    p = Math.max(range.lo, Math.min(range.hi, p));
+    motif.push(g.isNote(p) ? p : motif[i - 1]);
+  }
+  const out: PartNote[] = [];
+  for (const sec of secs) {
+    const e = effOf(params, sec);
+    let rep = 0;
+    for (let t0 = sec.start; t0 + 2 * M <= sec.end + EPS; t0 += 2 * M, rep++) {
+      const lift = rep % 2 === 1 ? 1 : 0;
+      const last = t0 + 4 * M > sec.end + EPS;
+      let t = t0;
+      motif.forEach((m, i) => {
+        let q = lift ? g.up(m) : m;
+        if (q > range.hi) q = m;
+        if (last && i === motif.length - 1) q = nearestOf(end, range, q);
+        out.push({ t, d: durs[i] * 0.97, p: q, v: velOf(e, strengthAt(ctx, t), 0.5, 0.4) });
+        t += durs[i];
+      });
+    }
+  }
+  const line = monophonic(clip(out, ctx.length));
+  assignGamakas(line, g, 0.1 + 0.2 * cx, 'film', ctx.tempo.bpm, gr);
+  return { composer: 'hook', style: 'motif', notes: line, hits: [], fills: [] };
 }
