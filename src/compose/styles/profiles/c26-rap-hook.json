@@ -1,0 +1,239 @@
+{
+  "schema": 1,
+  "id": "c26RapHook",
+  "name": "Rap + sung hook",
+  "group": "cinema26",
+  "blurb": "Vocal-style hook, sitar loop, synth pad, 808 bass and trap drums. Leaves room to rap.",
+  "feel": "Rap verses with a sung hook: trap hats and 808 under a sitar loop, with a melodic chorus between the verses.",
+  "tempo": {
+    "min": 140,
+    "max": 160,
+    "default": 150
+  },
+  "meter": {
+    "talas": [
+      "keherwa"
+    ],
+    "nadai": [
+      4
+    ],
+    "swing": 0,
+    "groove": "straight"
+  },
+  "forms": [
+    {
+      "id": "full",
+      "name": "Full song",
+      "sections": [
+        {
+          "kind": "intro",
+          "name": "Intro",
+          "lines": 2,
+          "energy": 0.35
+        },
+        {
+          "kind": "pallavi",
+          "name": "Pallavi",
+          "lines": 4,
+          "energy": 0.65
+        },
+        {
+          "kind": "interlude",
+          "name": "Interlude 1",
+          "lines": 4,
+          "energy": 0.9
+        },
+        {
+          "kind": "charanam",
+          "name": "Charanam 1",
+          "lines": 5,
+          "energy": 0.75
+        },
+        {
+          "kind": "pallavi",
+          "name": "Pallavi",
+          "lines": 2,
+          "energy": 0.7
+        },
+        {
+          "kind": "interlude",
+          "name": "Interlude 2",
+          "lines": 4,
+          "energy": 0.95
+        },
+        {
+          "kind": "charanam",
+          "name": "Charanam 2",
+          "lines": 5,
+          "energy": 0.8
+        },
+        {
+          "kind": "pallavi",
+          "name": "Pallavi",
+          "lines": 4,
+          "energy": 0.75
+        },
+        {
+          "kind": "outro",
+          "name": "Outro",
+          "lines": 1,
+          "energy": 0.4
+        }
+      ]
+    },
+    {
+      "id": "loop",
+      "name": "Loop",
+      "sections": [
+        {
+          "kind": "pallavi",
+          "name": "Pallavi",
+          "lines": 4,
+          "energy": 0.65
+        }
+      ]
+    }
+  ],
+  "players": {
+    "melody": {
+      "style": "film",
+      "complexity": [
+        0.3,
+        0.6
+      ],
+      "intensity": [
+        0.65,
+        0.95
+      ],
+      "instrument": "voice"
+    },
+    "hook": {
+      "style": "call-response",
+      "complexity": [
+        0.2,
+        0.5
+      ],
+      "intensity": [
+        0.75,
+        1
+      ],
+      "instrument": "voice"
+    },
+    "counter": {
+      "style": "answer",
+      "complexity": [
+        0.2,
+        0.5
+      ],
+      "intensity": [
+        0.55,
+        0.85
+      ],
+      "instrument": "sitar"
+    },
+    "bass": {
+      "style": "syncopated",
+      "complexity": [
+        0.3,
+        0.6
+      ],
+      "intensity": [
+        0.65,
+        0.95
+      ],
+      "instrument": "synthBass"
+    },
+    "keys": {
+      "style": "player",
+      "complexity": [
+        0.3,
+        0.6
+      ],
+      "intensity": [
+        0.55,
+        0.85
+      ],
+      "instrument": "pluck"
+    },
+    "strings": {
+      "style": "swell",
+      "complexity": [
+        0.15,
+        0.45
+      ],
+      "intensity": [
+        0.5,
+        0.8
+      ],
+      "instrument": "synthPad"
+    },
+    "drums": {
+      "style": "trap",
+      "complexity": [
+        0.3,
+        0.6
+      ],
+      "intensity": [
+        0.65,
+        0.95
+      ],
+      "instrument": "trap"
+    },
+    "fills": {
+      "style": "electronic",
+      "complexity": [
+        0.3,
+        0.6
+      ],
+      "intensity": [
+        0.65,
+        0.95
+      ],
+      "instrument": "trap"
+    }
+  },
+  "chords": {
+    "mode": "pop"
+  },
+  "gamaka": {
+    "style": "film",
+    "depth": 0.4
+  },
+  "melody": {
+    "feel": "trapFlow",
+    "hook": "call-response",
+    "register": "mid"
+  },
+  "mix": {
+    "reverb": 0.25,
+    "drone": false
+  },
+  "legacy": {
+    "bpm": [
+      140,
+      160,
+      150
+    ],
+    "tala": "keherwa",
+    "kit": "trap",
+    "density": 0.45,
+    "gamaka": 0.4,
+    "gamakaStyle": "film",
+    "harmony": "chords",
+    "bass": "syncopated",
+    "arp": true,
+    "counter": "fills",
+    "instruments": {
+      "lead": "voice",
+      "counter": "sitar",
+      "pad": "synthPad",
+      "bass": "synthBass",
+      "arp": "pluck"
+    },
+    "drone": false,
+    "structure": "full",
+    "reverb": 0.25,
+    "swing": 0,
+    "register": "mid"
+  }
+}

@@ -1,0 +1,119 @@
+{
+  "schema": 1,
+  "id": "meditation",
+  "name": "Meditation",
+  "group": "traditional",
+  "blurb": "Slow bansuri alapana over tanpura and a choir pad. No drums.",
+  "feel": "Slow, calm flute over a drone. No drums. Good for relaxing.",
+  "tempo": {
+    "min": 50,
+    "max": 72,
+    "default": 60
+  },
+  "meter": {
+    "talas": [
+      "adi"
+    ],
+    "nadai": [
+      4
+    ],
+    "swing": 0,
+    "groove": "straight"
+  },
+  "forms": [
+    {
+      "id": "ambient",
+      "name": "Ambient",
+      "sections": [
+        {
+          "kind": "alapana",
+          "name": "Alapana",
+          "lines": 6,
+          "energy": 0.15
+        },
+        {
+          "kind": "pallavi",
+          "name": "Theme",
+          "lines": 4,
+          "energy": 0.3
+        },
+        {
+          "kind": "alapana",
+          "name": "Alapana",
+          "lines": 4,
+          "energy": 0.15
+        }
+      ]
+    }
+  ],
+  "players": {
+    "melody": {
+      "style": "lyrical",
+      "complexity": [
+        0.05,
+        0.35
+      ],
+      "intensity": [
+        0.2,
+        0.5
+      ],
+      "instrument": "flute"
+    },
+    "strings": {
+      "style": "swell",
+      "complexity": [
+        0,
+        0.2
+      ],
+      "intensity": [
+        0.05,
+        0.35
+      ],
+      "instrument": "choir"
+    }
+  },
+  "chords": {
+    "mode": "drone"
+  },
+  "gamaka": {
+    "style": "carnatic",
+    "depth": 0.85
+  },
+  "melody": {
+    "feel": "calm",
+    "hook": "loop4",
+    "register": "mid"
+  },
+  "mix": {
+    "reverb": 0.7,
+    "drone": true
+  },
+  "legacy": {
+    "bpm": [
+      50,
+      72,
+      60
+    ],
+    "tala": "adi",
+    "kit": "none",
+    "density": 0.2,
+    "gamaka": 0.85,
+    "gamakaStyle": "carnatic",
+    "harmony": "drone",
+    "bass": "none",
+    "arp": false,
+    "counter": "none",
+    "instruments": {
+      "lead": "flute",
+      "counter": "violin",
+      "pad": "choir",
+      "bass": "bass",
+      "arp": "harp"
+    },
+    "drone": true,
+    "structure": "ambient",
+    "reverb": 0.7,
+    "swing": 0,
+    "register": "mid"
+  }
+}

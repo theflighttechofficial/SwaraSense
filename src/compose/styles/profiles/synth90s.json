@@ -1,0 +1,251 @@
+{
+  "schema": 1,
+  "id": "synth90s",
+  "name": "90s synth fusion",
+  "group": "retro",
+  "blurb": "Synth lead, santoor replies, pads, synth bass and tabla over electronic drums.",
+  "feel": "Sounds like 90s synth film songs: keyboards, santoor and electronic beats.",
+  "tempo": {
+    "min": 86,
+    "max": 116,
+    "default": 98
+  },
+  "meter": {
+    "talas": [
+      "keherwa"
+    ],
+    "nadai": [
+      4
+    ],
+    "swing": 0,
+    "groove": "straight"
+  },
+  "forms": [
+    {
+      "id": "full",
+      "name": "Full song",
+      "sections": [
+        {
+          "kind": "intro",
+          "name": "Intro",
+          "lines": 2,
+          "energy": 0.35
+        },
+        {
+          "kind": "pallavi",
+          "name": "Pallavi",
+          "lines": 4,
+          "energy": 0.65
+        },
+        {
+          "kind": "interlude",
+          "name": "Interlude 1",
+          "lines": 4,
+          "energy": 0.9
+        },
+        {
+          "kind": "charanam",
+          "name": "Charanam 1",
+          "lines": 5,
+          "energy": 0.75
+        },
+        {
+          "kind": "pallavi",
+          "name": "Pallavi",
+          "lines": 2,
+          "energy": 0.7
+        },
+        {
+          "kind": "interlude",
+          "name": "Interlude 2",
+          "lines": 4,
+          "energy": 0.95
+        },
+        {
+          "kind": "charanam",
+          "name": "Charanam 2",
+          "lines": 5,
+          "energy": 0.8
+        },
+        {
+          "kind": "pallavi",
+          "name": "Pallavi",
+          "lines": 4,
+          "energy": 0.75
+        },
+        {
+          "kind": "outro",
+          "name": "Outro",
+          "lines": 1,
+          "energy": 0.4
+        }
+      ]
+    },
+    {
+      "id": "loop",
+      "name": "Loop",
+      "sections": [
+        {
+          "kind": "pallavi",
+          "name": "Pallavi",
+          "lines": 4,
+          "energy": 0.65
+        }
+      ]
+    }
+  ],
+  "players": {
+    "melody": {
+      "style": "film",
+      "complexity": [
+        0.4,
+        0.7
+      ],
+      "intensity": [
+        0.39,
+        0.69
+      ],
+      "instrument": "synthLead"
+    },
+    "hook": {
+      "style": "loop4",
+      "complexity": [
+        0.3,
+        0.6
+      ],
+      "intensity": [
+        0.49,
+        0.79
+      ],
+      "instrument": "synthLead"
+    },
+    "counter": {
+      "style": "answer",
+      "complexity": [
+        0.3,
+        0.6
+      ],
+      "intensity": [
+        0.29,
+        0.59
+      ],
+      "instrument": "santoor"
+    },
+    "bass": {
+      "style": "syncopated",
+      "complexity": [
+        0.4,
+        0.7
+      ],
+      "intensity": [
+        0.39,
+        0.69
+      ],
+      "instrument": "synthBass"
+    },
+    "keys": {
+      "style": "player",
+      "complexity": [
+        0.4,
+        0.7
+      ],
+      "intensity": [
+        0.29,
+        0.59
+      ],
+      "instrument": "pluck"
+    },
+    "strings": {
+      "style": "swell",
+      "complexity": [
+        0.25,
+        0.55
+      ],
+      "intensity": [
+        0.24,
+        0.54
+      ],
+      "instrument": "synthPad"
+    },
+    "drums": {
+      "style": "pop",
+      "complexity": [
+        0.4,
+        0.7
+      ],
+      "intensity": [
+        0.39,
+        0.69
+      ],
+      "instrument": "electro"
+    },
+    "perc": {
+      "style": "tabla",
+      "complexity": [
+        0.4,
+        0.7
+      ],
+      "intensity": [
+        0.39,
+        0.69
+      ],
+      "instrument": "electro"
+    },
+    "fills": {
+      "style": "electronic",
+      "complexity": [
+        0.4,
+        0.7
+      ],
+      "intensity": [
+        0.39,
+        0.69
+      ],
+      "instrument": "electro"
+    }
+  },
+  "chords": {
+    "mode": "film"
+  },
+  "gamaka": {
+    "style": "film",
+    "depth": 0.45
+  },
+  "melody": {
+    "feel": "synthPop",
+    "hook": "loop4",
+    "register": "mid"
+  },
+  "mix": {
+    "reverb": 0.4,
+    "drone": true
+  },
+  "legacy": {
+    "bpm": [
+      86,
+      116,
+      98
+    ],
+    "tala": "keherwa",
+    "kit": "electro",
+    "density": 0.55,
+    "gamaka": 0.45,
+    "gamakaStyle": "film",
+    "harmony": "chords",
+    "bass": "syncopated",
+    "arp": true,
+    "counter": "response",
+    "instruments": {
+      "lead": "synthLead",
+      "counter": "santoor",
+      "pad": "synthPad",
+      "bass": "synthBass",
+      "arp": "pluck"
+    },
+    "drone": true,
+    "structure": "full",
+    "reverb": 0.4,
+    "swing": 0,
+    "register": "mid"
+  }
+}

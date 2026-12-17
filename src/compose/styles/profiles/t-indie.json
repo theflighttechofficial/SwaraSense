@@ -1,0 +1,239 @@
+{
+  "schema": 1,
+  "id": "tIndie",
+  "name": "Tamil indie / lo-fi",
+  "group": "tamil",
+  "blurb": "Nylon guitar lead, whistle replies, electric piano, warm pad and swung lo-fi drums.",
+  "feel": "Tamil indie / lo-fi: guitar, whistle and a dusty, relaxed beat. Feels like a bedroom recording.",
+  "tempo": {
+    "min": 76,
+    "max": 96,
+    "default": 86
+  },
+  "meter": {
+    "talas": [
+      "keherwa"
+    ],
+    "nadai": [
+      4
+    ],
+    "swing": 0.35,
+    "groove": "laidback"
+  },
+  "forms": [
+    {
+      "id": "full",
+      "name": "Full song",
+      "sections": [
+        {
+          "kind": "intro",
+          "name": "Intro",
+          "lines": 2,
+          "energy": 0.35
+        },
+        {
+          "kind": "pallavi",
+          "name": "Pallavi",
+          "lines": 4,
+          "energy": 0.65
+        },
+        {
+          "kind": "interlude",
+          "name": "Interlude 1",
+          "lines": 4,
+          "energy": 0.9
+        },
+        {
+          "kind": "charanam",
+          "name": "Charanam 1",
+          "lines": 5,
+          "energy": 0.75
+        },
+        {
+          "kind": "pallavi",
+          "name": "Pallavi",
+          "lines": 2,
+          "energy": 0.7
+        },
+        {
+          "kind": "interlude",
+          "name": "Interlude 2",
+          "lines": 4,
+          "energy": 0.95
+        },
+        {
+          "kind": "charanam",
+          "name": "Charanam 2",
+          "lines": 5,
+          "energy": 0.8
+        },
+        {
+          "kind": "pallavi",
+          "name": "Pallavi",
+          "lines": 4,
+          "energy": 0.75
+        },
+        {
+          "kind": "outro",
+          "name": "Outro",
+          "lines": 1,
+          "energy": 0.4
+        }
+      ]
+    },
+    {
+      "id": "loop",
+      "name": "Loop",
+      "sections": [
+        {
+          "kind": "pallavi",
+          "name": "Pallavi",
+          "lines": 4,
+          "energy": 0.65
+        }
+      ]
+    }
+  ],
+  "players": {
+    "melody": {
+      "style": "lyrical",
+      "complexity": [
+        0.27,
+        0.57
+      ],
+      "intensity": [
+        0.33,
+        0.63
+      ],
+      "instrument": "guitar"
+    },
+    "hook": {
+      "style": "loop4",
+      "complexity": [
+        0.17,
+        0.47
+      ],
+      "intensity": [
+        0.43,
+        0.73
+      ],
+      "instrument": "guitar"
+    },
+    "counter": {
+      "style": "answer",
+      "complexity": [
+        0.17,
+        0.47
+      ],
+      "intensity": [
+        0.23,
+        0.53
+      ],
+      "instrument": "whistle"
+    },
+    "bass": {
+      "style": "syncopated",
+      "complexity": [
+        0.27,
+        0.57
+      ],
+      "intensity": [
+        0.33,
+        0.63
+      ],
+      "instrument": "bass"
+    },
+    "keys": {
+      "style": "player",
+      "complexity": [
+        0.27,
+        0.57
+      ],
+      "intensity": [
+        0.23,
+        0.53
+      ],
+      "instrument": "epiano"
+    },
+    "strings": {
+      "style": "swell",
+      "complexity": [
+        0.12,
+        0.42
+      ],
+      "intensity": [
+        0.18,
+        0.48
+      ],
+      "instrument": "warmPad"
+    },
+    "drums": {
+      "style": "lofi",
+      "complexity": [
+        0.27,
+        0.57
+      ],
+      "intensity": [
+        0.33,
+        0.63
+      ],
+      "instrument": "lofi"
+    },
+    "fills": {
+      "style": "kit",
+      "complexity": [
+        0.27,
+        0.57
+      ],
+      "intensity": [
+        0.33,
+        0.63
+      ],
+      "instrument": "lofi"
+    }
+  },
+  "chords": {
+    "mode": "film"
+  },
+  "gamaka": {
+    "style": "film",
+    "depth": 0.4
+  },
+  "melody": {
+    "feel": "lofiLoop",
+    "hook": "loop4",
+    "register": "mid"
+  },
+  "mix": {
+    "reverb": 0.3,
+    "drone": false
+  },
+  "legacy": {
+    "bpm": [
+      76,
+      96,
+      86
+    ],
+    "tala": "keherwa",
+    "kit": "lofi",
+    "density": 0.42,
+    "gamaka": 0.4,
+    "gamakaStyle": "film",
+    "harmony": "chords",
+    "bass": "syncopated",
+    "arp": true,
+    "counter": "fills",
+    "instruments": {
+      "lead": "guitar",
+      "counter": "whistle",
+      "pad": "warmPad",
+      "bass": "bass",
+      "arp": "epiano"
+    },
+    "drone": false,
+    "structure": "full",
+    "reverb": 0.3,
+    "swing": 0.35,
+    "register": "mid"
+  }
+}

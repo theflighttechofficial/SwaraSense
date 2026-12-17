@@ -1,6 +1,6 @@
 // The evaluation layer (FEATURES.md F6.5): every scorer, and the weighted total per player that the Expert and
 // Creative levels and the idea batches rank by. Deterministic: the same part and context always get the same score.
-// The weights are the defaults until Phase 7's style profiles bring their own (weightsFor takes the profile id).
+// A style profile can set its own weights per player (src/compose/styles); the defaults apply otherwise.
 import type { MusicalContext } from '../context';
 import type { ComposerId, TrackPart } from '../part';
 import { arrangementBalance } from './arrangementBalance';
@@ -11,13 +11,16 @@ import { novelty } from './novelty';
 import { ragaFit } from './ragaFit';
 import { singability, type SingOptions } from './singability';
 import { clamp01, type Score } from './util';
+import { PROFILES } from '../styles/profiles';
+import type { StyleProfile } from '../styles/schema';
 
 export { arrangementBalance, chordMelodyFit, grooveFit, hookStrength, novelty, ragaFit, singability };
 export type { Score, SingOptions };
 
 /**
- * Version of the scorers and their weights. The Expert and Creative levels pick by this score, so their output for
- * a seed depends on it: changing a scorer or a weight is a new composer version (see src/compose/part.ts).
+ * Version of the scorers and their default weights. The Expert and Creative levels pick by this score, so their
+ * output for a seed depends on it: changing a scorer or a weight is a new composer version (see src/compose/part.ts).
+ * A profile's own weights belong to that profile: once it ships, change them only in a new profile.
  */
 export const EVAL_VERSION = 1;
 
@@ -49,8 +52,15 @@ export const DEFAULT_WEIGHTS: Record<ComposerId, Weights> = {
 
 const LINES: readonly ComposerId[] = ['melody', 'hook', 'counter'];
 
-/** The weights for a player under a style profile (only the defaults exist until Phase 7). */
-export function weightsFor(composer: ComposerId, _profileId?: string): Weights {
+let profileWeights: Map<string, StyleProfile['weights']> | null = null;
+
+/** The weights for a player: the style profile's own (`weights` in its JSON) when it sets them, else the defaults. */
+export function weightsFor(composer: ComposerId, profileId?: string): Weights {
+  if (profileId) {
+    profileWeights ??= new Map(PROFILES.map((p) => [p.id, p.weights]));
+    const w = profileWeights.get(profileId)?.[composer];
+    if (w) return w;
+  }
   return DEFAULT_WEIGHTS[composer];
 }
 

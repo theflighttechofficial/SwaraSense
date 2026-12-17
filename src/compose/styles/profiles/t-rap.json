@@ -1,0 +1,227 @@
+{
+  "schema": 1,
+  "id": "tRap",
+  "name": "Tamil rap / hip-hop",
+  "group": "tamil",
+  "blurb": "Veena loop, electric piano, warm pad, finger bass and a swung boom-bap beat with vinyl dust.",
+  "feel": "Tamil rap / hip-hop: head-nodding boom-bap beat with a looping veena or keys sample. Space to rap over.",
+  "tempo": {
+    "min": 84,
+    "max": 98,
+    "default": 90
+  },
+  "meter": {
+    "talas": [
+      "keherwa"
+    ],
+    "nadai": [
+      4
+    ],
+    "swing": 0.3,
+    "groove": "laidback"
+  },
+  "forms": [
+    {
+      "id": "full",
+      "name": "Full song",
+      "sections": [
+        {
+          "kind": "intro",
+          "name": "Intro",
+          "lines": 2,
+          "energy": 0.35
+        },
+        {
+          "kind": "pallavi",
+          "name": "Pallavi",
+          "lines": 4,
+          "energy": 0.65
+        },
+        {
+          "kind": "interlude",
+          "name": "Interlude 1",
+          "lines": 4,
+          "energy": 0.9
+        },
+        {
+          "kind": "charanam",
+          "name": "Charanam 1",
+          "lines": 5,
+          "energy": 0.75
+        },
+        {
+          "kind": "pallavi",
+          "name": "Pallavi",
+          "lines": 2,
+          "energy": 0.7
+        },
+        {
+          "kind": "interlude",
+          "name": "Interlude 2",
+          "lines": 4,
+          "energy": 0.95
+        },
+        {
+          "kind": "charanam",
+          "name": "Charanam 2",
+          "lines": 5,
+          "energy": 0.8
+        },
+        {
+          "kind": "pallavi",
+          "name": "Pallavi",
+          "lines": 4,
+          "energy": 0.75
+        },
+        {
+          "kind": "outro",
+          "name": "Outro",
+          "lines": 1,
+          "energy": 0.4
+        }
+      ]
+    },
+    {
+      "id": "loop",
+      "name": "Loop",
+      "sections": [
+        {
+          "kind": "pallavi",
+          "name": "Pallavi",
+          "lines": 4,
+          "energy": 0.65
+        }
+      ]
+    }
+  ],
+  "players": {
+    "melody": {
+      "style": "film",
+      "complexity": [
+        0.25,
+        0.55
+      ],
+      "intensity": [
+        0.35,
+        0.65
+      ],
+      "instrument": "veena"
+    },
+    "hook": {
+      "style": "call-response",
+      "complexity": [
+        0.15,
+        0.45
+      ],
+      "intensity": [
+        0.45,
+        0.75
+      ],
+      "instrument": "veena"
+    },
+    "counter": {
+      "style": "answer",
+      "complexity": [
+        0.15,
+        0.45
+      ],
+      "intensity": [
+        0.25,
+        0.55
+      ],
+      "instrument": "epiano"
+    },
+    "bass": {
+      "style": "syncopated",
+      "complexity": [
+        0.25,
+        0.55
+      ],
+      "intensity": [
+        0.35,
+        0.65
+      ],
+      "instrument": "bass"
+    },
+    "strings": {
+      "style": "swell",
+      "complexity": [
+        0.1,
+        0.4
+      ],
+      "intensity": [
+        0.2,
+        0.5
+      ],
+      "instrument": "warmPad"
+    },
+    "drums": {
+      "style": "lofi",
+      "complexity": [
+        0.25,
+        0.55
+      ],
+      "intensity": [
+        0.35,
+        0.65
+      ],
+      "instrument": "boombap"
+    },
+    "fills": {
+      "style": "kit",
+      "complexity": [
+        0.25,
+        0.55
+      ],
+      "intensity": [
+        0.35,
+        0.65
+      ],
+      "instrument": "boombap"
+    }
+  },
+  "chords": {
+    "mode": "film"
+  },
+  "gamaka": {
+    "style": "film",
+    "depth": 0.45
+  },
+  "melody": {
+    "feel": "boombap",
+    "hook": "call-response",
+    "register": "mid"
+  },
+  "mix": {
+    "reverb": 0.25,
+    "drone": false
+  },
+  "legacy": {
+    "bpm": [
+      84,
+      98,
+      90
+    ],
+    "tala": "keherwa",
+    "kit": "boombap",
+    "density": 0.4,
+    "gamaka": 0.45,
+    "gamakaStyle": "film",
+    "harmony": "chords",
+    "bass": "syncopated",
+    "arp": false,
+    "counter": "fills",
+    "instruments": {
+      "lead": "veena",
+      "counter": "epiano",
+      "pad": "warmPad",
+      "bass": "bass",
+      "arp": "epiano"
+    },
+    "drone": false,
+    "structure": "full",
+    "reverb": 0.25,
+    "swing": 0.3,
+    "register": "mid"
+  }
+}

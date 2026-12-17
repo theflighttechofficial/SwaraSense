@@ -1,0 +1,221 @@
+{
+  "schema": 1,
+  "id": "kuthu",
+  "name": "Folk kuthu",
+  "group": "retro",
+  "blurb": "Nadaswaram hook, parai and thavil groove, punchy bass. Fast and loud.",
+  "feel": "Loud folk dance beat for celebration songs; makes people dance.",
+  "tempo": {
+    "min": 118,
+    "max": 152,
+    "default": 134
+  },
+  "meter": {
+    "talas": [
+      "keherwa"
+    ],
+    "nadai": [
+      4
+    ],
+    "swing": 0,
+    "groove": "push"
+  },
+  "forms": [
+    {
+      "id": "short",
+      "name": "Short song",
+      "sections": [
+        {
+          "kind": "intro",
+          "name": "Intro",
+          "lines": 2,
+          "energy": 0.35
+        },
+        {
+          "kind": "pallavi",
+          "name": "Pallavi",
+          "lines": 4,
+          "energy": 0.65
+        },
+        {
+          "kind": "interlude",
+          "name": "Interlude",
+          "lines": 2,
+          "energy": 0.9
+        },
+        {
+          "kind": "charanam",
+          "name": "Charanam",
+          "lines": 4,
+          "energy": 0.75
+        },
+        {
+          "kind": "pallavi",
+          "name": "Pallavi",
+          "lines": 2,
+          "energy": 0.7
+        },
+        {
+          "kind": "outro",
+          "name": "Outro",
+          "lines": 1,
+          "energy": 0.4
+        }
+      ]
+    },
+    {
+      "id": "loop",
+      "name": "Loop",
+      "sections": [
+        {
+          "kind": "pallavi",
+          "name": "Pallavi",
+          "lines": 4,
+          "energy": 0.65
+        }
+      ]
+    }
+  ],
+  "players": {
+    "melody": {
+      "style": "fast",
+      "complexity": [
+        0.55,
+        0.85
+      ],
+      "intensity": [
+        0.57,
+        0.87
+      ],
+      "instrument": "nadaswaram"
+    },
+    "hook": {
+      "style": "loop4",
+      "complexity": [
+        0.45,
+        0.75
+      ],
+      "intensity": [
+        0.67,
+        0.97
+      ],
+      "instrument": "nadaswaram"
+    },
+    "counter": {
+      "style": "answer",
+      "complexity": [
+        0.45,
+        0.75
+      ],
+      "intensity": [
+        0.47,
+        0.77
+      ],
+      "instrument": "synthLead"
+    },
+    "bass": {
+      "style": "kuthu",
+      "complexity": [
+        0.55,
+        0.85
+      ],
+      "intensity": [
+        0.57,
+        0.87
+      ],
+      "instrument": "synthBass"
+    },
+    "strings": {
+      "style": "swell",
+      "complexity": [
+        0.4,
+        0.7
+      ],
+      "intensity": [
+        0.42,
+        0.72
+      ],
+      "instrument": "synthPad"
+    },
+    "drums": {
+      "style": "kuthu",
+      "complexity": [
+        0.55,
+        0.85
+      ],
+      "intensity": [
+        0.57,
+        0.87
+      ],
+      "instrument": "kuthu"
+    },
+    "perc": {
+      "style": "folk",
+      "complexity": [
+        0.55,
+        0.85
+      ],
+      "intensity": [
+        0.57,
+        0.87
+      ],
+      "instrument": "kuthu"
+    },
+    "fills": {
+      "style": "folk",
+      "complexity": [
+        0.55,
+        0.85
+      ],
+      "intensity": [
+        0.57,
+        0.87
+      ],
+      "instrument": "kuthu"
+    }
+  },
+  "chords": {
+    "mode": "drone"
+  },
+  "gamaka": {
+    "style": "film",
+    "depth": 0.4
+  },
+  "melody": {
+    "feel": "dance",
+    "hook": "loop4",
+    "register": "high"
+  },
+  "mix": {
+    "reverb": 0.15,
+    "drone": false
+  },
+  "legacy": {
+    "bpm": [
+      118,
+      152,
+      134
+    ],
+    "tala": "keherwa",
+    "kit": "kuthu",
+    "density": 0.7,
+    "gamaka": 0.4,
+    "gamakaStyle": "film",
+    "harmony": "drone",
+    "bass": "kuthu",
+    "arp": false,
+    "counter": "response",
+    "instruments": {
+      "lead": "nadaswaram",
+      "counter": "synthLead",
+      "pad": "synthPad",
+      "bass": "synthBass",
+      "arp": "pluck"
+    },
+    "drone": false,
+    "structure": "short",
+    "reverb": 0.15,
+    "swing": 0,
+    "register": "high"
+  }
+}

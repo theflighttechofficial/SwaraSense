@@ -1,0 +1,239 @@
+{
+  "schema": 1,
+  "id": "tMelody",
+  "name": "Soft melody (2020s love)",
+  "group": "tamil",
+  "blurb": "Vocal \"aa\" lead, flute and whistle replies, warm pad, guitar, snaps and a soft 808.",
+  "feel": "Soft modern love melody: airy vocal line, guitar, gentle snaps and a soft 808. Made for late-night playlists.",
+  "tempo": {
+    "min": 72,
+    "max": 92,
+    "default": 84
+  },
+  "meter": {
+    "talas": [
+      "keherwa"
+    ],
+    "nadai": [
+      4
+    ],
+    "swing": 0,
+    "groove": "straight"
+  },
+  "forms": [
+    {
+      "id": "full",
+      "name": "Full song",
+      "sections": [
+        {
+          "kind": "intro",
+          "name": "Intro",
+          "lines": 2,
+          "energy": 0.35
+        },
+        {
+          "kind": "pallavi",
+          "name": "Pallavi",
+          "lines": 4,
+          "energy": 0.65
+        },
+        {
+          "kind": "interlude",
+          "name": "Interlude 1",
+          "lines": 4,
+          "energy": 0.9
+        },
+        {
+          "kind": "charanam",
+          "name": "Charanam 1",
+          "lines": 5,
+          "energy": 0.75
+        },
+        {
+          "kind": "pallavi",
+          "name": "Pallavi",
+          "lines": 2,
+          "energy": 0.7
+        },
+        {
+          "kind": "interlude",
+          "name": "Interlude 2",
+          "lines": 4,
+          "energy": 0.95
+        },
+        {
+          "kind": "charanam",
+          "name": "Charanam 2",
+          "lines": 5,
+          "energy": 0.8
+        },
+        {
+          "kind": "pallavi",
+          "name": "Pallavi",
+          "lines": 4,
+          "energy": 0.75
+        },
+        {
+          "kind": "outro",
+          "name": "Outro",
+          "lines": 1,
+          "energy": 0.4
+        }
+      ]
+    },
+    {
+      "id": "loop",
+      "name": "Loop",
+      "sections": [
+        {
+          "kind": "pallavi",
+          "name": "Pallavi",
+          "lines": 4,
+          "energy": 0.65
+        }
+      ]
+    }
+  ],
+  "players": {
+    "melody": {
+      "style": "lyrical",
+      "complexity": [
+        0.27,
+        0.57
+      ],
+      "intensity": [
+        0.32,
+        0.62
+      ],
+      "instrument": "voice"
+    },
+    "hook": {
+      "style": "aaa-resolve",
+      "complexity": [
+        0.17,
+        0.47
+      ],
+      "intensity": [
+        0.42,
+        0.72
+      ],
+      "instrument": "voice"
+    },
+    "counter": {
+      "style": "answer",
+      "complexity": [
+        0.17,
+        0.47
+      ],
+      "intensity": [
+        0.22,
+        0.52
+      ],
+      "instrument": "flute"
+    },
+    "bass": {
+      "style": "root",
+      "complexity": [
+        0.27,
+        0.57
+      ],
+      "intensity": [
+        0.32,
+        0.62
+      ],
+      "instrument": "synthBass"
+    },
+    "guitar": {
+      "style": "picking",
+      "complexity": [
+        0.27,
+        0.57
+      ],
+      "intensity": [
+        0.32,
+        0.62
+      ],
+      "instrument": "guitar"
+    },
+    "strings": {
+      "style": "swell",
+      "complexity": [
+        0.12,
+        0.42
+      ],
+      "intensity": [
+        0.17,
+        0.47
+      ],
+      "instrument": "warmPad"
+    },
+    "drums": {
+      "style": "soft",
+      "complexity": [
+        0.27,
+        0.57
+      ],
+      "intensity": [
+        0.32,
+        0.62
+      ],
+      "instrument": "melody2k"
+    },
+    "fills": {
+      "style": "electronic",
+      "complexity": [
+        0.27,
+        0.57
+      ],
+      "intensity": [
+        0.32,
+        0.62
+      ],
+      "instrument": "melody2k"
+    }
+  },
+  "chords": {
+    "mode": "film"
+  },
+  "gamaka": {
+    "style": "film",
+    "depth": 0.5
+  },
+  "melody": {
+    "feel": "airy",
+    "hook": "aaa-resolve",
+    "register": "mid"
+  },
+  "mix": {
+    "reverb": 0.4,
+    "drone": false
+  },
+  "legacy": {
+    "bpm": [
+      72,
+      92,
+      84
+    ],
+    "tala": "keherwa",
+    "kit": "melody2k",
+    "density": 0.42,
+    "gamaka": 0.5,
+    "gamakaStyle": "film",
+    "harmony": "chords",
+    "bass": "root",
+    "arp": true,
+    "counter": "fills",
+    "instruments": {
+      "lead": "voice",
+      "counter": "flute",
+      "pad": "warmPad",
+      "bass": "synthBass",
+      "arp": "guitar"
+    },
+    "drone": false,
+    "structure": "full",
+    "reverb": 0.4,
+    "swing": 0,
+    "register": "mid"
+  }
+}

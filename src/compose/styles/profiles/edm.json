@@ -1,0 +1,239 @@
+{
+  "schema": 1,
+  "id": "edm",
+  "name": "EDM dance",
+  "group": "modern",
+  "blurb": "Kick on every beat, off-beat hats, synth pluck arps and a nadaswaram-style lead.",
+  "feel": "Festival dance music: four-on-the-floor kick and a raga melody as the drop.",
+  "tempo": {
+    "min": 118,
+    "max": 132,
+    "default": 126
+  },
+  "meter": {
+    "talas": [
+      "keherwa"
+    ],
+    "nadai": [
+      4
+    ],
+    "swing": 0,
+    "groove": "straight"
+  },
+  "forms": [
+    {
+      "id": "full",
+      "name": "Full song",
+      "sections": [
+        {
+          "kind": "intro",
+          "name": "Intro",
+          "lines": 2,
+          "energy": 0.35
+        },
+        {
+          "kind": "pallavi",
+          "name": "Pallavi",
+          "lines": 4,
+          "energy": 0.65
+        },
+        {
+          "kind": "interlude",
+          "name": "Interlude 1",
+          "lines": 4,
+          "energy": 0.9
+        },
+        {
+          "kind": "charanam",
+          "name": "Charanam 1",
+          "lines": 5,
+          "energy": 0.75
+        },
+        {
+          "kind": "pallavi",
+          "name": "Pallavi",
+          "lines": 2,
+          "energy": 0.7
+        },
+        {
+          "kind": "interlude",
+          "name": "Interlude 2",
+          "lines": 4,
+          "energy": 0.95
+        },
+        {
+          "kind": "charanam",
+          "name": "Charanam 2",
+          "lines": 5,
+          "energy": 0.8
+        },
+        {
+          "kind": "pallavi",
+          "name": "Pallavi",
+          "lines": 4,
+          "energy": 0.75
+        },
+        {
+          "kind": "outro",
+          "name": "Outro",
+          "lines": 1,
+          "energy": 0.4
+        }
+      ]
+    },
+    {
+      "id": "loop",
+      "name": "Loop",
+      "sections": [
+        {
+          "kind": "pallavi",
+          "name": "Pallavi",
+          "lines": 4,
+          "energy": 0.65
+        }
+      ]
+    }
+  ],
+  "players": {
+    "melody": {
+      "style": "fast",
+      "complexity": [
+        0.45,
+        0.75
+      ],
+      "intensity": [
+        0.53,
+        0.83
+      ],
+      "instrument": "synthLead"
+    },
+    "hook": {
+      "style": "call-response",
+      "complexity": [
+        0.35,
+        0.65
+      ],
+      "intensity": [
+        0.63,
+        0.93
+      ],
+      "instrument": "synthLead"
+    },
+    "counter": {
+      "style": "answer",
+      "complexity": [
+        0.35,
+        0.65
+      ],
+      "intensity": [
+        0.43,
+        0.73
+      ],
+      "instrument": "nadaswaram"
+    },
+    "bass": {
+      "style": "pulse",
+      "complexity": [
+        0.45,
+        0.75
+      ],
+      "intensity": [
+        0.53,
+        0.83
+      ],
+      "instrument": "synthBass"
+    },
+    "keys": {
+      "style": "player",
+      "complexity": [
+        0.45,
+        0.75
+      ],
+      "intensity": [
+        0.43,
+        0.73
+      ],
+      "instrument": "pluck"
+    },
+    "strings": {
+      "style": "swell",
+      "complexity": [
+        0.3,
+        0.6
+      ],
+      "intensity": [
+        0.38,
+        0.68
+      ],
+      "instrument": "synthPad"
+    },
+    "drums": {
+      "style": "house",
+      "complexity": [
+        0.45,
+        0.75
+      ],
+      "intensity": [
+        0.53,
+        0.83
+      ],
+      "instrument": "house"
+    },
+    "fills": {
+      "style": "electronic",
+      "complexity": [
+        0.45,
+        0.75
+      ],
+      "intensity": [
+        0.53,
+        0.83
+      ],
+      "instrument": "house"
+    }
+  },
+  "chords": {
+    "mode": "pop"
+  },
+  "gamaka": {
+    "style": "film",
+    "depth": 0.3
+  },
+  "melody": {
+    "feel": "riff",
+    "hook": "call-response",
+    "register": "high"
+  },
+  "mix": {
+    "reverb": 0.3,
+    "drone": false
+  },
+  "legacy": {
+    "bpm": [
+      118,
+      132,
+      126
+    ],
+    "tala": "keherwa",
+    "kit": "house",
+    "density": 0.6,
+    "gamaka": 0.3,
+    "gamakaStyle": "film",
+    "harmony": "chords",
+    "bass": "pulse",
+    "arp": true,
+    "counter": "response",
+    "instruments": {
+      "lead": "synthLead",
+      "counter": "nadaswaram",
+      "pad": "synthPad",
+      "bass": "synthBass",
+      "arp": "pluck"
+    },
+    "drone": false,
+    "structure": "full",
+    "reverb": 0.3,
+    "swing": 0,
+    "register": "high"
+  }
+}

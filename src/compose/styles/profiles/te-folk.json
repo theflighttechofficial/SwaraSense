@@ -1,0 +1,239 @@
+{
+  "schema": 1,
+  "id": "teFolk",
+  "name": "Janapadam folk",
+  "group": "telugu",
+  "blurb": "Flute lead, nadaswaram answers, dappu-style frame drum groove, light synth bass, harmonium pad.",
+  "feel": "Janapadam (Telugu folk): flute and sannai (shehnai-like nadaswaram) over a dappu frame-drum groove.",
+  "tempo": {
+    "min": 100,
+    "max": 128,
+    "default": 116
+  },
+  "meter": {
+    "talas": [
+      "keherwa"
+    ],
+    "nadai": [
+      4
+    ],
+    "swing": 0.1,
+    "groove": "push"
+  },
+  "forms": [
+    {
+      "id": "full",
+      "name": "Full song",
+      "sections": [
+        {
+          "kind": "intro",
+          "name": "Intro",
+          "lines": 2,
+          "energy": 0.35
+        },
+        {
+          "kind": "pallavi",
+          "name": "Pallavi",
+          "lines": 4,
+          "energy": 0.65
+        },
+        {
+          "kind": "interlude",
+          "name": "Interlude 1",
+          "lines": 4,
+          "energy": 0.9
+        },
+        {
+          "kind": "charanam",
+          "name": "Charanam 1",
+          "lines": 5,
+          "energy": 0.75
+        },
+        {
+          "kind": "pallavi",
+          "name": "Pallavi",
+          "lines": 2,
+          "energy": 0.7
+        },
+        {
+          "kind": "interlude",
+          "name": "Interlude 2",
+          "lines": 4,
+          "energy": 0.95
+        },
+        {
+          "kind": "charanam",
+          "name": "Charanam 2",
+          "lines": 5,
+          "energy": 0.8
+        },
+        {
+          "kind": "pallavi",
+          "name": "Pallavi",
+          "lines": 4,
+          "energy": 0.75
+        },
+        {
+          "kind": "outro",
+          "name": "Outro",
+          "lines": 1,
+          "energy": 0.4
+        }
+      ]
+    },
+    {
+      "id": "loop",
+      "name": "Loop",
+      "sections": [
+        {
+          "kind": "pallavi",
+          "name": "Pallavi",
+          "lines": 4,
+          "energy": 0.65
+        }
+      ]
+    }
+  ],
+  "players": {
+    "melody": {
+      "style": "folk",
+      "complexity": [
+        0.43,
+        0.73
+      ],
+      "intensity": [
+        0.48,
+        0.78
+      ],
+      "instrument": "flute"
+    },
+    "hook": {
+      "style": "loop4",
+      "complexity": [
+        0.33,
+        0.63
+      ],
+      "intensity": [
+        0.58,
+        0.88
+      ],
+      "instrument": "flute"
+    },
+    "counter": {
+      "style": "answer",
+      "complexity": [
+        0.33,
+        0.63
+      ],
+      "intensity": [
+        0.38,
+        0.68
+      ],
+      "instrument": "nadaswaram"
+    },
+    "bass": {
+      "style": "root",
+      "complexity": [
+        0.43,
+        0.73
+      ],
+      "intensity": [
+        0.48,
+        0.78
+      ],
+      "instrument": "synthBass"
+    },
+    "strings": {
+      "style": "section",
+      "complexity": [
+        0.28,
+        0.58
+      ],
+      "intensity": [
+        0.33,
+        0.63
+      ],
+      "instrument": "harmonium"
+    },
+    "drums": {
+      "style": "kuthu",
+      "complexity": [
+        0.43,
+        0.73
+      ],
+      "intensity": [
+        0.48,
+        0.78
+      ],
+      "instrument": "kuthu"
+    },
+    "perc": {
+      "style": "folk",
+      "complexity": [
+        0.43,
+        0.73
+      ],
+      "intensity": [
+        0.48,
+        0.78
+      ],
+      "instrument": "kuthu"
+    },
+    "fills": {
+      "style": "folk",
+      "complexity": [
+        0.43,
+        0.73
+      ],
+      "intensity": [
+        0.48,
+        0.78
+      ],
+      "instrument": "kuthu"
+    }
+  },
+  "chords": {
+    "mode": "drone"
+  },
+  "gamaka": {
+    "style": "film",
+    "depth": 0.45
+  },
+  "melody": {
+    "feel": "folk",
+    "hook": "loop4",
+    "register": "mid"
+  },
+  "mix": {
+    "reverb": 0.22,
+    "drone": false
+  },
+  "legacy": {
+    "bpm": [
+      100,
+      128,
+      116
+    ],
+    "tala": "keherwa",
+    "kit": "kuthu",
+    "density": 0.58,
+    "gamaka": 0.45,
+    "gamakaStyle": "film",
+    "harmony": "drone",
+    "bass": "root",
+    "arp": false,
+    "counter": "response",
+    "instruments": {
+      "lead": "flute",
+      "counter": "nadaswaram",
+      "pad": "harmonium",
+      "bass": "synthBass",
+      "arp": "santoor"
+    },
+    "drone": false,
+    "structure": "full",
+    "reverb": 0.22,
+    "swing": 0.1,
+    "register": "mid"
+  }
+}

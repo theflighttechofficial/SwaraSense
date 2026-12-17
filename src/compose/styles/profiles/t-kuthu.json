@@ -1,0 +1,251 @@
+{
+  "schema": 1,
+  "id": "tKuthu",
+  "name": "Kuthu anthem 2.0",
+  "group": "tamil",
+  "blurb": "Nadaswaram hook, synth answers, parai 3+3+2 over four-on-the-floor kick and Sa-tuned 808.",
+  "feel": "Today's dance-floor kuthu: parai and nadaswaram on top of an EDM kick and 808, with big drops.",
+  "tempo": {
+    "min": 124,
+    "max": 140,
+    "default": 132
+  },
+  "meter": {
+    "talas": [
+      "keherwa"
+    ],
+    "nadai": [
+      4
+    ],
+    "swing": 0,
+    "groove": "push"
+  },
+  "forms": [
+    {
+      "id": "full",
+      "name": "Full song",
+      "sections": [
+        {
+          "kind": "intro",
+          "name": "Intro",
+          "lines": 2,
+          "energy": 0.35
+        },
+        {
+          "kind": "pallavi",
+          "name": "Pallavi",
+          "lines": 4,
+          "energy": 0.65
+        },
+        {
+          "kind": "interlude",
+          "name": "Interlude 1",
+          "lines": 4,
+          "energy": 0.9
+        },
+        {
+          "kind": "charanam",
+          "name": "Charanam 1",
+          "lines": 5,
+          "energy": 0.75
+        },
+        {
+          "kind": "pallavi",
+          "name": "Pallavi",
+          "lines": 2,
+          "energy": 0.7
+        },
+        {
+          "kind": "interlude",
+          "name": "Interlude 2",
+          "lines": 4,
+          "energy": 0.95
+        },
+        {
+          "kind": "charanam",
+          "name": "Charanam 2",
+          "lines": 5,
+          "energy": 0.8
+        },
+        {
+          "kind": "pallavi",
+          "name": "Pallavi",
+          "lines": 4,
+          "energy": 0.75
+        },
+        {
+          "kind": "outro",
+          "name": "Outro",
+          "lines": 1,
+          "energy": 0.4
+        }
+      ]
+    },
+    {
+      "id": "loop",
+      "name": "Loop",
+      "sections": [
+        {
+          "kind": "pallavi",
+          "name": "Pallavi",
+          "lines": 4,
+          "energy": 0.65
+        }
+      ]
+    }
+  ],
+  "players": {
+    "melody": {
+      "style": "fast",
+      "complexity": [
+        0.5,
+        0.8
+      ],
+      "intensity": [
+        0.56,
+        0.86
+      ],
+      "instrument": "nadaswaram"
+    },
+    "hook": {
+      "style": "loop4",
+      "complexity": [
+        0.4,
+        0.7
+      ],
+      "intensity": [
+        0.66,
+        0.96
+      ],
+      "instrument": "nadaswaram"
+    },
+    "counter": {
+      "style": "answer",
+      "complexity": [
+        0.4,
+        0.7
+      ],
+      "intensity": [
+        0.46,
+        0.76
+      ],
+      "instrument": "synthLead"
+    },
+    "bass": {
+      "style": "kuthu",
+      "complexity": [
+        0.5,
+        0.8
+      ],
+      "intensity": [
+        0.56,
+        0.86
+      ],
+      "instrument": "synthBass"
+    },
+    "keys": {
+      "style": "player",
+      "complexity": [
+        0.5,
+        0.8
+      ],
+      "intensity": [
+        0.46,
+        0.76
+      ],
+      "instrument": "pluck"
+    },
+    "strings": {
+      "style": "swell",
+      "complexity": [
+        0.35,
+        0.65
+      ],
+      "intensity": [
+        0.41,
+        0.71
+      ],
+      "instrument": "synthPad"
+    },
+    "drums": {
+      "style": "house",
+      "complexity": [
+        0.5,
+        0.8
+      ],
+      "intensity": [
+        0.56,
+        0.86
+      ],
+      "instrument": "kuthuEdm"
+    },
+    "perc": {
+      "style": "folk",
+      "complexity": [
+        0.5,
+        0.8
+      ],
+      "intensity": [
+        0.56,
+        0.86
+      ],
+      "instrument": "kuthuEdm"
+    },
+    "fills": {
+      "style": "electronic",
+      "complexity": [
+        0.5,
+        0.8
+      ],
+      "intensity": [
+        0.56,
+        0.86
+      ],
+      "instrument": "kuthuEdm"
+    }
+  },
+  "chords": {
+    "mode": "film"
+  },
+  "gamaka": {
+    "style": "film",
+    "depth": 0.35
+  },
+  "melody": {
+    "feel": "dance",
+    "hook": "loop4",
+    "register": "high"
+  },
+  "mix": {
+    "reverb": 0.18,
+    "drone": false
+  },
+  "legacy": {
+    "bpm": [
+      124,
+      140,
+      132
+    ],
+    "tala": "keherwa",
+    "kit": "kuthuEdm",
+    "density": 0.65,
+    "gamaka": 0.35,
+    "gamakaStyle": "film",
+    "harmony": "chords",
+    "bass": "kuthu",
+    "arp": true,
+    "counter": "response",
+    "instruments": {
+      "lead": "nadaswaram",
+      "counter": "synthLead",
+      "pad": "synthPad",
+      "bass": "synthBass",
+      "arp": "pluck"
+    },
+    "drone": false,
+    "structure": "full",
+    "reverb": 0.18,
+    "swing": 0,
+    "register": "high"
+  }
+}

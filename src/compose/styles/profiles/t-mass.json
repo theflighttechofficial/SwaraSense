@@ -1,0 +1,251 @@
+{
+  "schema": 1,
+  "id": "tMass",
+  "name": "Mass hero BGM",
+  "group": "tamil",
+  "blurb": "Brass lead, string and choir power, taiko gallop, cracking snare and booming 808.",
+  "feel": "Hero-entry mass BGM: brass stabs, giant taiko, 808 and choir. Goosebumps on the drop.",
+  "tempo": {
+    "min": 136,
+    "max": 156,
+    "default": 146
+  },
+  "meter": {
+    "talas": [
+      "keherwa"
+    ],
+    "nadai": [
+      4
+    ],
+    "swing": 0,
+    "groove": "push"
+  },
+  "forms": [
+    {
+      "id": "full",
+      "name": "Full song",
+      "sections": [
+        {
+          "kind": "intro",
+          "name": "Intro",
+          "lines": 2,
+          "energy": 0.35
+        },
+        {
+          "kind": "pallavi",
+          "name": "Pallavi",
+          "lines": 4,
+          "energy": 0.65
+        },
+        {
+          "kind": "interlude",
+          "name": "Interlude 1",
+          "lines": 4,
+          "energy": 0.9
+        },
+        {
+          "kind": "charanam",
+          "name": "Charanam 1",
+          "lines": 5,
+          "energy": 0.75
+        },
+        {
+          "kind": "pallavi",
+          "name": "Pallavi",
+          "lines": 2,
+          "energy": 0.7
+        },
+        {
+          "kind": "interlude",
+          "name": "Interlude 2",
+          "lines": 4,
+          "energy": 0.95
+        },
+        {
+          "kind": "charanam",
+          "name": "Charanam 2",
+          "lines": 5,
+          "energy": 0.8
+        },
+        {
+          "kind": "pallavi",
+          "name": "Pallavi",
+          "lines": 4,
+          "energy": 0.75
+        },
+        {
+          "kind": "outro",
+          "name": "Outro",
+          "lines": 1,
+          "energy": 0.4
+        }
+      ]
+    },
+    {
+      "id": "loop",
+      "name": "Loop",
+      "sections": [
+        {
+          "kind": "pallavi",
+          "name": "Pallavi",
+          "lines": 4,
+          "energy": 0.65
+        }
+      ]
+    }
+  ],
+  "players": {
+    "melody": {
+      "style": "film",
+      "complexity": [
+        0.4,
+        0.7
+      ],
+      "intensity": [
+        0.63,
+        0.93
+      ],
+      "instrument": "brass"
+    },
+    "hook": {
+      "style": "chant",
+      "complexity": [
+        0.3,
+        0.6
+      ],
+      "intensity": [
+        0.73,
+        1
+      ],
+      "instrument": "brass"
+    },
+    "counter": {
+      "style": "line",
+      "complexity": [
+        0.3,
+        0.6
+      ],
+      "intensity": [
+        0.53,
+        0.83
+      ],
+      "instrument": "strings"
+    },
+    "bass": {
+      "style": "pulse",
+      "complexity": [
+        0.4,
+        0.7
+      ],
+      "intensity": [
+        0.63,
+        0.93
+      ],
+      "instrument": "synthBass"
+    },
+    "keys": {
+      "style": "player",
+      "complexity": [
+        0.4,
+        0.7
+      ],
+      "intensity": [
+        0.53,
+        0.83
+      ],
+      "instrument": "pluck"
+    },
+    "strings": {
+      "style": "swell",
+      "complexity": [
+        0.25,
+        0.55
+      ],
+      "intensity": [
+        0.48,
+        0.78
+      ],
+      "instrument": "choir"
+    },
+    "drums": {
+      "style": "epic",
+      "complexity": [
+        0.4,
+        0.7
+      ],
+      "intensity": [
+        0.63,
+        0.93
+      ],
+      "instrument": "mass"
+    },
+    "perc": {
+      "style": "folk",
+      "complexity": [
+        0.4,
+        0.7
+      ],
+      "intensity": [
+        0.63,
+        0.93
+      ],
+      "instrument": "mass"
+    },
+    "fills": {
+      "style": "epic",
+      "complexity": [
+        0.4,
+        0.7
+      ],
+      "intensity": [
+        0.63,
+        0.93
+      ],
+      "instrument": "mass"
+    }
+  },
+  "chords": {
+    "mode": "cinematic"
+  },
+  "gamaka": {
+    "style": "film",
+    "depth": 0.3
+  },
+  "melody": {
+    "feel": "massBgm",
+    "hook": "chant",
+    "register": "mid"
+  },
+  "mix": {
+    "reverb": 0.35,
+    "drone": false
+  },
+  "legacy": {
+    "bpm": [
+      136,
+      156,
+      146
+    ],
+    "tala": "keherwa",
+    "kit": "mass",
+    "density": 0.55,
+    "gamaka": 0.3,
+    "gamakaStyle": "film",
+    "harmony": "chords",
+    "bass": "pulse",
+    "arp": true,
+    "counter": "shadow",
+    "instruments": {
+      "lead": "brass",
+      "counter": "strings",
+      "pad": "choir",
+      "bass": "synthBass",
+      "arp": "pluck"
+    },
+    "drone": false,
+    "structure": "full",
+    "reverb": 0.35,
+    "swing": 0,
+    "register": "mid"
+  }
+}

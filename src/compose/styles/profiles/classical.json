@@ -1,0 +1,149 @@
+{
+  "schema": 1,
+  "id": "classical",
+  "name": "Carnatic kriti",
+  "group": "traditional",
+  "blurb": "Alapana, kriti, kalpanaswaram and a tihai. Veena, violin, mridangam, tanpura.",
+  "feel": "Sounds like a Carnatic concert: slow free opening, then the song with violin and mridangam.",
+  "tempo": {
+    "min": 64,
+    "max": 100,
+    "default": 84
+  },
+  "meter": {
+    "talas": [
+      "adi"
+    ],
+    "nadai": [
+      4
+    ],
+    "swing": 0,
+    "groove": "straight"
+  },
+  "forms": [
+    {
+      "id": "classical",
+      "name": "Kriti with kalpanaswaram",
+      "sections": [
+        {
+          "kind": "alapana",
+          "name": "Alapana",
+          "lines": 5,
+          "energy": 0.15
+        },
+        {
+          "kind": "pallavi",
+          "name": "Pallavi",
+          "lines": 4,
+          "energy": 0.6
+        },
+        {
+          "kind": "anupallavi",
+          "name": "Anupallavi",
+          "lines": 4,
+          "energy": 0.7
+        },
+        {
+          "kind": "charanam",
+          "name": "Charanam",
+          "lines": 4,
+          "energy": 0.7
+        },
+        {
+          "kind": "kalpanaswaram",
+          "name": "Kalpanaswaram",
+          "lines": 4,
+          "energy": 0.85
+        },
+        {
+          "kind": "tihai",
+          "name": "Tihai",
+          "lines": 1,
+          "energy": 0.9
+        }
+      ]
+    }
+  ],
+  "players": {
+    "melody": {
+      "style": "lyrical",
+      "complexity": [
+        0.4,
+        0.7
+      ],
+      "intensity": [
+        0.32,
+        0.62
+      ],
+      "instrument": "veena"
+    },
+    "counter": {
+      "style": "line",
+      "complexity": [
+        0.3,
+        0.6
+      ],
+      "intensity": [
+        0.22,
+        0.52
+      ],
+      "instrument": "violin"
+    },
+    "perc": {
+      "style": "mridangam",
+      "complexity": [
+        0.4,
+        0.7
+      ],
+      "intensity": [
+        0.32,
+        0.62
+      ],
+      "instrument": "mridangam"
+    }
+  },
+  "chords": {
+    "mode": "drone"
+  },
+  "gamaka": {
+    "style": "carnatic",
+    "depth": 0.9
+  },
+  "melody": {
+    "feel": "kriti",
+    "hook": "aaa-resolve",
+    "register": "mid"
+  },
+  "mix": {
+    "reverb": 0.25,
+    "drone": true
+  },
+  "legacy": {
+    "bpm": [
+      64,
+      100,
+      84
+    ],
+    "tala": "adi",
+    "kit": "mridangam",
+    "density": 0.55,
+    "gamaka": 0.9,
+    "gamakaStyle": "carnatic",
+    "harmony": "none",
+    "bass": "none",
+    "arp": false,
+    "counter": "shadow",
+    "instruments": {
+      "lead": "veena",
+      "counter": "violin",
+      "pad": "strings",
+      "bass": "bass",
+      "arp": "guitar"
+    },
+    "drone": true,
+    "structure": "classical",
+    "reverb": 0.25,
+    "swing": 0,
+    "register": "mid"
+  }
+}

@@ -1,0 +1,239 @@
+{
+  "schema": 1,
+  "id": "modernPop",
+  "name": "Modern film pop",
+  "group": "modern",
+  "blurb": "Synth hook and flute answers over a tight pop beat with 808 kick, claps and pulsing bass.",
+  "feel": "Sounds like a current film hit: punchy beat, synth hook, big chorus.",
+  "tempo": {
+    "min": 90,
+    "max": 116,
+    "default": 102
+  },
+  "meter": {
+    "talas": [
+      "keherwa"
+    ],
+    "nadai": [
+      4
+    ],
+    "swing": 0,
+    "groove": "straight"
+  },
+  "forms": [
+    {
+      "id": "full",
+      "name": "Full song",
+      "sections": [
+        {
+          "kind": "intro",
+          "name": "Intro",
+          "lines": 2,
+          "energy": 0.35
+        },
+        {
+          "kind": "pallavi",
+          "name": "Pallavi",
+          "lines": 4,
+          "energy": 0.65
+        },
+        {
+          "kind": "interlude",
+          "name": "Interlude 1",
+          "lines": 4,
+          "energy": 0.9
+        },
+        {
+          "kind": "charanam",
+          "name": "Charanam 1",
+          "lines": 5,
+          "energy": 0.75
+        },
+        {
+          "kind": "pallavi",
+          "name": "Pallavi",
+          "lines": 2,
+          "energy": 0.7
+        },
+        {
+          "kind": "interlude",
+          "name": "Interlude 2",
+          "lines": 4,
+          "energy": 0.95
+        },
+        {
+          "kind": "charanam",
+          "name": "Charanam 2",
+          "lines": 5,
+          "energy": 0.8
+        },
+        {
+          "kind": "pallavi",
+          "name": "Pallavi",
+          "lines": 4,
+          "energy": 0.75
+        },
+        {
+          "kind": "outro",
+          "name": "Outro",
+          "lines": 1,
+          "energy": 0.4
+        }
+      ]
+    },
+    {
+      "id": "loop",
+      "name": "Loop",
+      "sections": [
+        {
+          "kind": "pallavi",
+          "name": "Pallavi",
+          "lines": 4,
+          "energy": 0.65
+        }
+      ]
+    }
+  ],
+  "players": {
+    "melody": {
+      "style": "film",
+      "complexity": [
+        0.4,
+        0.7
+      ],
+      "intensity": [
+        0.41,
+        0.71
+      ],
+      "instrument": "synthLead"
+    },
+    "hook": {
+      "style": "loop4",
+      "complexity": [
+        0.3,
+        0.6
+      ],
+      "intensity": [
+        0.51,
+        0.81
+      ],
+      "instrument": "synthLead"
+    },
+    "counter": {
+      "style": "answer",
+      "complexity": [
+        0.3,
+        0.6
+      ],
+      "intensity": [
+        0.31,
+        0.61
+      ],
+      "instrument": "flute"
+    },
+    "bass": {
+      "style": "pulse",
+      "complexity": [
+        0.4,
+        0.7
+      ],
+      "intensity": [
+        0.41,
+        0.71
+      ],
+      "instrument": "synthBass"
+    },
+    "keys": {
+      "style": "player",
+      "complexity": [
+        0.4,
+        0.7
+      ],
+      "intensity": [
+        0.31,
+        0.61
+      ],
+      "instrument": "pluck"
+    },
+    "strings": {
+      "style": "swell",
+      "complexity": [
+        0.25,
+        0.55
+      ],
+      "intensity": [
+        0.26,
+        0.56
+      ],
+      "instrument": "warmPad"
+    },
+    "drums": {
+      "style": "pop",
+      "complexity": [
+        0.4,
+        0.7
+      ],
+      "intensity": [
+        0.41,
+        0.71
+      ],
+      "instrument": "pop"
+    },
+    "fills": {
+      "style": "electronic",
+      "complexity": [
+        0.4,
+        0.7
+      ],
+      "intensity": [
+        0.41,
+        0.71
+      ],
+      "instrument": "pop"
+    }
+  },
+  "chords": {
+    "mode": "pop"
+  },
+  "gamaka": {
+    "style": "film",
+    "depth": 0.35
+  },
+  "melody": {
+    "feel": "popHook",
+    "hook": "loop4",
+    "register": "mid"
+  },
+  "mix": {
+    "reverb": 0.3,
+    "drone": false
+  },
+  "legacy": {
+    "bpm": [
+      90,
+      116,
+      102
+    ],
+    "tala": "keherwa",
+    "kit": "pop",
+    "density": 0.55,
+    "gamaka": 0.35,
+    "gamakaStyle": "film",
+    "harmony": "chords",
+    "bass": "pulse",
+    "arp": true,
+    "counter": "response",
+    "instruments": {
+      "lead": "synthLead",
+      "counter": "flute",
+      "pad": "warmPad",
+      "bass": "synthBass",
+      "arp": "pluck"
+    },
+    "drone": false,
+    "structure": "full",
+    "reverb": 0.3,
+    "swing": 0,
+    "register": "mid"
+  }
+}

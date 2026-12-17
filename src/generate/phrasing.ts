@@ -13,6 +13,7 @@ import type { Rng } from './rng';
 import type { Contour, LineOpts } from './melody';
 import type { RhythmItem } from './rhythm';
 import type { StyleId } from './styles';
+import { PROFILES } from '../compose/styles/profiles';
 
 export type PhrasingId =
   | 'kriti' | 'lyrical' | 'ballad' | 'sway' | 'synthPop' | 'popHook' | 'chant' | 'gaana' | 'dance' | 'riff'
@@ -194,14 +195,13 @@ export const PHRASINGS: Record<PhrasingId, Phrasing> = {
   },
 };
 
-/** Default phrasing for each style. Styles that share a feel share a phrasing on purpose. */
-export const STYLE_PHRASING: Record<StyleId, PhrasingId> = {
-  classical: 'kriti', film80s: 'lyrical', synth90s: 'synthPop', kuthu: 'dance', romantic: 'sway', devotional: 'chant',
-  lofi: 'lofiLoop', meditation: 'calm', modernPop: 'popHook', edm: 'riff', trap: 'trapFlow', indie: 'acoustic',
-  cinematic: 'heroic', rnb: 'smooth', tKuthu: 'dance', tGaana: 'gaana', tMelody: 'airy', tMass: 'massBgm', tRap: 'boombap',
-  tIndie: 'lofiLoop', tSoup: 'ballad', tFolk: 'folk', tRetro: 'lyrical', teMass: 'dance', teFolk: 'folk', teMelody: 'lyrical',
-  c26Anthem: 'stadium', c26Melody: 'minimal', c26Bounce: 'bounce', c26Bgm: 'heroic', c26Sad: 'ballad', c26RapHook: 'trapFlow',
-};
+/**
+ * Default phrasing for each style. Styles that share a feel share a phrasing on purpose. Read from each style
+ * profile's `melody.feel`; generator version 2 uses it, so those values never change.
+ */
+export const STYLE_PHRASING: Record<StyleId, PhrasingId> = Object.fromEntries(
+  PROFILES.filter((p) => p.legacy).map((p) => [p.id, p.melody.feel]),
+) as Record<StyleId, PhrasingId>;
 
 export function phrasingFor(style: StyleId, override?: PhrasingId): Phrasing {
   return PHRASINGS[override && override in PHRASINGS ? override : STYLE_PHRASING[style] ?? 'lyrical'];

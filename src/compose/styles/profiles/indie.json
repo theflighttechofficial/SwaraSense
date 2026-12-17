@@ -1,0 +1,239 @@
+{
+  "schema": 1,
+  "id": "indie",
+  "name": "Indie acoustic",
+  "group": "modern",
+  "blurb": "Nylon guitar patterns, vocal \"aa\" lead, flute replies, shaker and rim.",
+  "feel": "Warm acoustic indie song: guitar strums, soft beat, vocal-style melody.",
+  "tempo": {
+    "min": 84,
+    "max": 110,
+    "default": 96
+  },
+  "meter": {
+    "talas": [
+      "keherwa"
+    ],
+    "nadai": [
+      4
+    ],
+    "swing": 0,
+    "groove": "straight"
+  },
+  "forms": [
+    {
+      "id": "full",
+      "name": "Full song",
+      "sections": [
+        {
+          "kind": "intro",
+          "name": "Intro",
+          "lines": 2,
+          "energy": 0.35
+        },
+        {
+          "kind": "pallavi",
+          "name": "Pallavi",
+          "lines": 4,
+          "energy": 0.65
+        },
+        {
+          "kind": "interlude",
+          "name": "Interlude 1",
+          "lines": 4,
+          "energy": 0.9
+        },
+        {
+          "kind": "charanam",
+          "name": "Charanam 1",
+          "lines": 5,
+          "energy": 0.75
+        },
+        {
+          "kind": "pallavi",
+          "name": "Pallavi",
+          "lines": 2,
+          "energy": 0.7
+        },
+        {
+          "kind": "interlude",
+          "name": "Interlude 2",
+          "lines": 4,
+          "energy": 0.95
+        },
+        {
+          "kind": "charanam",
+          "name": "Charanam 2",
+          "lines": 5,
+          "energy": 0.8
+        },
+        {
+          "kind": "pallavi",
+          "name": "Pallavi",
+          "lines": 4,
+          "energy": 0.75
+        },
+        {
+          "kind": "outro",
+          "name": "Outro",
+          "lines": 1,
+          "energy": 0.4
+        }
+      ]
+    },
+    {
+      "id": "loop",
+      "name": "Loop",
+      "sections": [
+        {
+          "kind": "pallavi",
+          "name": "Pallavi",
+          "lines": 4,
+          "energy": 0.65
+        }
+      ]
+    }
+  ],
+  "players": {
+    "melody": {
+      "style": "lyrical",
+      "complexity": [
+        0.3,
+        0.6
+      ],
+      "intensity": [
+        0.38,
+        0.68
+      ],
+      "instrument": "voice"
+    },
+    "hook": {
+      "style": "loop4",
+      "complexity": [
+        0.2,
+        0.5
+      ],
+      "intensity": [
+        0.48,
+        0.78
+      ],
+      "instrument": "voice"
+    },
+    "counter": {
+      "style": "answer",
+      "complexity": [
+        0.2,
+        0.5
+      ],
+      "intensity": [
+        0.28,
+        0.58
+      ],
+      "instrument": "flute"
+    },
+    "bass": {
+      "style": "root",
+      "complexity": [
+        0.3,
+        0.6
+      ],
+      "intensity": [
+        0.38,
+        0.68
+      ],
+      "instrument": "bass"
+    },
+    "guitar": {
+      "style": "picking",
+      "complexity": [
+        0.3,
+        0.6
+      ],
+      "intensity": [
+        0.38,
+        0.68
+      ],
+      "instrument": "guitar"
+    },
+    "strings": {
+      "style": "section",
+      "complexity": [
+        0.15,
+        0.45
+      ],
+      "intensity": [
+        0.23,
+        0.53
+      ],
+      "instrument": "strings"
+    },
+    "drums": {
+      "style": "soft",
+      "complexity": [
+        0.3,
+        0.6
+      ],
+      "intensity": [
+        0.38,
+        0.68
+      ],
+      "instrument": "soft"
+    },
+    "fills": {
+      "style": "kit",
+      "complexity": [
+        0.3,
+        0.6
+      ],
+      "intensity": [
+        0.38,
+        0.68
+      ],
+      "instrument": "soft"
+    }
+  },
+  "chords": {
+    "mode": "pop"
+  },
+  "gamaka": {
+    "style": "film",
+    "depth": 0.4
+  },
+  "melody": {
+    "feel": "acoustic",
+    "hook": "loop4",
+    "register": "mid"
+  },
+  "mix": {
+    "reverb": 0.35,
+    "drone": false
+  },
+  "legacy": {
+    "bpm": [
+      84,
+      110,
+      96
+    ],
+    "tala": "keherwa",
+    "kit": "soft",
+    "density": 0.45,
+    "gamaka": 0.4,
+    "gamakaStyle": "film",
+    "harmony": "chords",
+    "bass": "root",
+    "arp": true,
+    "counter": "fills",
+    "instruments": {
+      "lead": "voice",
+      "counter": "flute",
+      "pad": "strings",
+      "bass": "bass",
+      "arp": "guitar"
+    },
+    "drone": false,
+    "structure": "full",
+    "reverb": 0.35,
+    "swing": 0,
+    "register": "mid"
+  }
+}

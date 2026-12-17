@@ -1,0 +1,239 @@
+{
+  "schema": 1,
+  "id": "film80s",
+  "name": "80s orchestral melody",
+  "group": "retro",
+  "blurb": "Flute lead, string answers, guitar, walking bass and tabla.",
+  "feel": "Sounds like a classic 80s film melody: flute, strings and tabla.",
+  "tempo": {
+    "min": 76,
+    "max": 112,
+    "default": 92
+  },
+  "meter": {
+    "talas": [
+      "keherwa"
+    ],
+    "nadai": [
+      4
+    ],
+    "swing": 0,
+    "groove": "straight"
+  },
+  "forms": [
+    {
+      "id": "full",
+      "name": "Full song",
+      "sections": [
+        {
+          "kind": "intro",
+          "name": "Intro",
+          "lines": 2,
+          "energy": 0.35
+        },
+        {
+          "kind": "pallavi",
+          "name": "Pallavi",
+          "lines": 4,
+          "energy": 0.65
+        },
+        {
+          "kind": "interlude",
+          "name": "Interlude 1",
+          "lines": 4,
+          "energy": 0.9
+        },
+        {
+          "kind": "charanam",
+          "name": "Charanam 1",
+          "lines": 5,
+          "energy": 0.75
+        },
+        {
+          "kind": "pallavi",
+          "name": "Pallavi",
+          "lines": 2,
+          "energy": 0.7
+        },
+        {
+          "kind": "interlude",
+          "name": "Interlude 2",
+          "lines": 4,
+          "energy": 0.95
+        },
+        {
+          "kind": "charanam",
+          "name": "Charanam 2",
+          "lines": 5,
+          "energy": 0.8
+        },
+        {
+          "kind": "pallavi",
+          "name": "Pallavi",
+          "lines": 4,
+          "energy": 0.75
+        },
+        {
+          "kind": "outro",
+          "name": "Outro",
+          "lines": 1,
+          "energy": 0.4
+        }
+      ]
+    },
+    {
+      "id": "loop",
+      "name": "Loop",
+      "sections": [
+        {
+          "kind": "pallavi",
+          "name": "Pallavi",
+          "lines": 4,
+          "energy": 0.65
+        }
+      ]
+    }
+  ],
+  "players": {
+    "melody": {
+      "style": "lyrical",
+      "complexity": [
+        0.35,
+        0.65
+      ],
+      "intensity": [
+        0.36,
+        0.66
+      ],
+      "instrument": "flute"
+    },
+    "hook": {
+      "style": "aaa-resolve",
+      "complexity": [
+        0.25,
+        0.55
+      ],
+      "intensity": [
+        0.46,
+        0.76
+      ],
+      "instrument": "flute"
+    },
+    "counter": {
+      "style": "answer",
+      "complexity": [
+        0.25,
+        0.55
+      ],
+      "intensity": [
+        0.26,
+        0.56
+      ],
+      "instrument": "strings"
+    },
+    "bass": {
+      "style": "walking",
+      "complexity": [
+        0.35,
+        0.65
+      ],
+      "intensity": [
+        0.36,
+        0.66
+      ],
+      "instrument": "bass"
+    },
+    "guitar": {
+      "style": "picking",
+      "complexity": [
+        0.35,
+        0.65
+      ],
+      "intensity": [
+        0.36,
+        0.66
+      ],
+      "instrument": "guitar"
+    },
+    "strings": {
+      "style": "section",
+      "complexity": [
+        0.2,
+        0.5
+      ],
+      "intensity": [
+        0.21,
+        0.51
+      ],
+      "instrument": "strings"
+    },
+    "perc": {
+      "style": "tabla",
+      "complexity": [
+        0.35,
+        0.65
+      ],
+      "intensity": [
+        0.36,
+        0.66
+      ],
+      "instrument": "tabla"
+    },
+    "fills": {
+      "style": "kit",
+      "complexity": [
+        0.35,
+        0.65
+      ],
+      "intensity": [
+        0.36,
+        0.66
+      ],
+      "instrument": "tabla"
+    }
+  },
+  "chords": {
+    "mode": "film"
+  },
+  "gamaka": {
+    "style": "film",
+    "depth": 0.55
+  },
+  "melody": {
+    "feel": "lyrical",
+    "hook": "aaa-resolve",
+    "register": "mid"
+  },
+  "mix": {
+    "reverb": 0.35,
+    "drone": false
+  },
+  "legacy": {
+    "bpm": [
+      76,
+      112,
+      92
+    ],
+    "tala": "keherwa",
+    "kit": "tabla",
+    "density": 0.5,
+    "gamaka": 0.55,
+    "gamakaStyle": "film",
+    "harmony": "chords",
+    "bass": "walking",
+    "arp": true,
+    "counter": "fills",
+    "instruments": {
+      "lead": "flute",
+      "counter": "strings",
+      "pad": "strings",
+      "bass": "bass",
+      "arp": "guitar"
+    },
+    "drone": false,
+    "structure": "full",
+    "reverb": 0.35,
+    "swing": 0,
+    "register": "mid"
+  }
+}

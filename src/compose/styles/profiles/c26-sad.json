@@ -1,0 +1,239 @@
+{
+  "schema": 1,
+  "id": "c26Sad",
+  "name": "Sad song",
+  "group": "cinema26",
+  "blurb": "Vocal-style lead, violin, warm pad, acoustic bass and guitar with a soft shaker.",
+  "feel": "Sad song: an aching vocal-style line, violin answers and soft guitar, slow and bare until the last chorus.",
+  "tempo": {
+    "min": 64,
+    "max": 80,
+    "default": 72
+  },
+  "meter": {
+    "talas": [
+      "keherwa"
+    ],
+    "nadai": [
+      4
+    ],
+    "swing": 0,
+    "groove": "straight"
+  },
+  "forms": [
+    {
+      "id": "full",
+      "name": "Full song",
+      "sections": [
+        {
+          "kind": "intro",
+          "name": "Intro",
+          "lines": 2,
+          "energy": 0.35
+        },
+        {
+          "kind": "pallavi",
+          "name": "Pallavi",
+          "lines": 4,
+          "energy": 0.65
+        },
+        {
+          "kind": "interlude",
+          "name": "Interlude 1",
+          "lines": 4,
+          "energy": 0.9
+        },
+        {
+          "kind": "charanam",
+          "name": "Charanam 1",
+          "lines": 5,
+          "energy": 0.75
+        },
+        {
+          "kind": "pallavi",
+          "name": "Pallavi",
+          "lines": 2,
+          "energy": 0.7
+        },
+        {
+          "kind": "interlude",
+          "name": "Interlude 2",
+          "lines": 4,
+          "energy": 0.95
+        },
+        {
+          "kind": "charanam",
+          "name": "Charanam 2",
+          "lines": 5,
+          "energy": 0.8
+        },
+        {
+          "kind": "pallavi",
+          "name": "Pallavi",
+          "lines": 4,
+          "energy": 0.75
+        },
+        {
+          "kind": "outro",
+          "name": "Outro",
+          "lines": 1,
+          "energy": 0.4
+        }
+      ]
+    },
+    {
+      "id": "loop",
+      "name": "Loop",
+      "sections": [
+        {
+          "kind": "pallavi",
+          "name": "Pallavi",
+          "lines": 4,
+          "energy": 0.65
+        }
+      ]
+    }
+  ],
+  "players": {
+    "melody": {
+      "style": "lyrical",
+      "complexity": [
+        0.17,
+        0.47
+      ],
+      "intensity": [
+        0.26,
+        0.56
+      ],
+      "instrument": "voice"
+    },
+    "hook": {
+      "style": "aaa-resolve",
+      "complexity": [
+        0.07,
+        0.37
+      ],
+      "intensity": [
+        0.36,
+        0.66
+      ],
+      "instrument": "voice"
+    },
+    "counter": {
+      "style": "line",
+      "complexity": [
+        0.07,
+        0.37
+      ],
+      "intensity": [
+        0.16,
+        0.46
+      ],
+      "instrument": "violin"
+    },
+    "bass": {
+      "style": "root",
+      "complexity": [
+        0.17,
+        0.47
+      ],
+      "intensity": [
+        0.26,
+        0.56
+      ],
+      "instrument": "bass"
+    },
+    "guitar": {
+      "style": "picking",
+      "complexity": [
+        0.17,
+        0.47
+      ],
+      "intensity": [
+        0.26,
+        0.56
+      ],
+      "instrument": "guitar"
+    },
+    "strings": {
+      "style": "swell",
+      "complexity": [
+        0.02,
+        0.32
+      ],
+      "intensity": [
+        0.11,
+        0.41
+      ],
+      "instrument": "warmPad"
+    },
+    "drums": {
+      "style": "soft",
+      "complexity": [
+        0.17,
+        0.47
+      ],
+      "intensity": [
+        0.26,
+        0.56
+      ],
+      "instrument": "soft"
+    },
+    "fills": {
+      "style": "kit",
+      "complexity": [
+        0.17,
+        0.47
+      ],
+      "intensity": [
+        0.26,
+        0.56
+      ],
+      "instrument": "soft"
+    }
+  },
+  "chords": {
+    "mode": "pop"
+  },
+  "gamaka": {
+    "style": "film",
+    "depth": 0.6
+  },
+  "melody": {
+    "feel": "ballad",
+    "hook": "aaa-resolve",
+    "register": "mid"
+  },
+  "mix": {
+    "reverb": 0.42,
+    "drone": false
+  },
+  "legacy": {
+    "bpm": [
+      64,
+      80,
+      72
+    ],
+    "tala": "keherwa",
+    "kit": "soft",
+    "density": 0.32,
+    "gamaka": 0.6,
+    "gamakaStyle": "film",
+    "harmony": "chords",
+    "bass": "root",
+    "arp": true,
+    "counter": "shadow",
+    "instruments": {
+      "lead": "voice",
+      "counter": "violin",
+      "pad": "warmPad",
+      "bass": "bass",
+      "arp": "guitar"
+    },
+    "drone": false,
+    "structure": "full",
+    "reverb": 0.42,
+    "swing": 0,
+    "register": "mid"
+  }
+}

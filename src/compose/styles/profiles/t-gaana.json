@@ -1,0 +1,239 @@
+{
+  "schema": 1,
+  "id": "tGaana",
+  "name": "Gaana street",
+  "group": "tamil",
+  "blurb": "Keyboard and harmonium tune, dholak bounce, claps, tambourine and punchy synth bass.",
+  "feel": "Chennai street gaana: bouncing dholak, claps and tambourine with a keyboard tune. Fun and cheeky.",
+  "tempo": {
+    "min": 104,
+    "max": 124,
+    "default": 114
+  },
+  "meter": {
+    "talas": [
+      "keherwa"
+    ],
+    "nadai": [
+      4
+    ],
+    "swing": 0.15,
+    "groove": "push"
+  },
+  "forms": [
+    {
+      "id": "full",
+      "name": "Full song",
+      "sections": [
+        {
+          "kind": "intro",
+          "name": "Intro",
+          "lines": 2,
+          "energy": 0.35
+        },
+        {
+          "kind": "pallavi",
+          "name": "Pallavi",
+          "lines": 4,
+          "energy": 0.65
+        },
+        {
+          "kind": "interlude",
+          "name": "Interlude 1",
+          "lines": 4,
+          "energy": 0.9
+        },
+        {
+          "kind": "charanam",
+          "name": "Charanam 1",
+          "lines": 5,
+          "energy": 0.75
+        },
+        {
+          "kind": "pallavi",
+          "name": "Pallavi",
+          "lines": 2,
+          "energy": 0.7
+        },
+        {
+          "kind": "interlude",
+          "name": "Interlude 2",
+          "lines": 4,
+          "energy": 0.95
+        },
+        {
+          "kind": "charanam",
+          "name": "Charanam 2",
+          "lines": 5,
+          "energy": 0.8
+        },
+        {
+          "kind": "pallavi",
+          "name": "Pallavi",
+          "lines": 4,
+          "energy": 0.75
+        },
+        {
+          "kind": "outro",
+          "name": "Outro",
+          "lines": 1,
+          "energy": 0.4
+        }
+      ]
+    },
+    {
+      "id": "loop",
+      "name": "Loop",
+      "sections": [
+        {
+          "kind": "pallavi",
+          "name": "Pallavi",
+          "lines": 4,
+          "energy": 0.65
+        }
+      ]
+    }
+  ],
+  "players": {
+    "melody": {
+      "style": "folk",
+      "complexity": [
+        0.45,
+        0.75
+      ],
+      "intensity": [
+        0.47,
+        0.77
+      ],
+      "instrument": "harmonium"
+    },
+    "hook": {
+      "style": "loop4",
+      "complexity": [
+        0.35,
+        0.65
+      ],
+      "intensity": [
+        0.57,
+        0.87
+      ],
+      "instrument": "harmonium"
+    },
+    "counter": {
+      "style": "answer",
+      "complexity": [
+        0.35,
+        0.65
+      ],
+      "intensity": [
+        0.37,
+        0.67
+      ],
+      "instrument": "synthLead"
+    },
+    "bass": {
+      "style": "syncopated",
+      "complexity": [
+        0.45,
+        0.75
+      ],
+      "intensity": [
+        0.47,
+        0.77
+      ],
+      "instrument": "synthBass"
+    },
+    "strings": {
+      "style": "swell",
+      "complexity": [
+        0.3,
+        0.6
+      ],
+      "intensity": [
+        0.32,
+        0.62
+      ],
+      "instrument": "synthPad"
+    },
+    "drums": {
+      "style": "kuthu",
+      "complexity": [
+        0.45,
+        0.75
+      ],
+      "intensity": [
+        0.47,
+        0.77
+      ],
+      "instrument": "gaana"
+    },
+    "perc": {
+      "style": "folk",
+      "complexity": [
+        0.45,
+        0.75
+      ],
+      "intensity": [
+        0.47,
+        0.77
+      ],
+      "instrument": "gaana"
+    },
+    "fills": {
+      "style": "folk",
+      "complexity": [
+        0.45,
+        0.75
+      ],
+      "intensity": [
+        0.47,
+        0.77
+      ],
+      "instrument": "gaana"
+    }
+  },
+  "chords": {
+    "mode": "film"
+  },
+  "gamaka": {
+    "style": "film",
+    "depth": 0.35
+  },
+  "melody": {
+    "feel": "gaana",
+    "hook": "loop4",
+    "register": "mid"
+  },
+  "mix": {
+    "reverb": 0.2,
+    "drone": false
+  },
+  "legacy": {
+    "bpm": [
+      104,
+      124,
+      114
+    ],
+    "tala": "keherwa",
+    "kit": "gaana",
+    "density": 0.6,
+    "gamaka": 0.35,
+    "gamakaStyle": "film",
+    "harmony": "chords",
+    "bass": "syncopated",
+    "arp": false,
+    "counter": "response",
+    "instruments": {
+      "lead": "harmonium",
+      "counter": "synthLead",
+      "pad": "synthPad",
+      "bass": "synthBass",
+      "arp": "pluck"
+    },
+    "drone": false,
+    "structure": "full",
+    "reverb": 0.2,
+    "swing": 0.15,
+    "register": "mid"
+  }
+}

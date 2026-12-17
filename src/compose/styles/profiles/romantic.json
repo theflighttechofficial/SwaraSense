@@ -1,0 +1,239 @@
+{
+  "schema": 1,
+  "id": "romantic",
+  "name": "Romantic 6/8",
+  "group": "retro",
+  "blurb": "Soft keys or flute, violin, strings, guitar and a gentle dadra sway.",
+  "feel": "Gentle swaying love song in 6/8 with piano and strings.",
+  "tempo": {
+    "min": 144,
+    "max": 200,
+    "default": 168
+  },
+  "meter": {
+    "talas": [
+      "dadra"
+    ],
+    "nadai": [
+      4
+    ],
+    "swing": 0,
+    "groove": "straight"
+  },
+  "forms": [
+    {
+      "id": "full",
+      "name": "Full song",
+      "sections": [
+        {
+          "kind": "intro",
+          "name": "Intro",
+          "lines": 2,
+          "energy": 0.35
+        },
+        {
+          "kind": "pallavi",
+          "name": "Pallavi",
+          "lines": 4,
+          "energy": 0.65
+        },
+        {
+          "kind": "interlude",
+          "name": "Interlude 1",
+          "lines": 4,
+          "energy": 0.9
+        },
+        {
+          "kind": "charanam",
+          "name": "Charanam 1",
+          "lines": 5,
+          "energy": 0.75
+        },
+        {
+          "kind": "pallavi",
+          "name": "Pallavi",
+          "lines": 2,
+          "energy": 0.7
+        },
+        {
+          "kind": "interlude",
+          "name": "Interlude 2",
+          "lines": 4,
+          "energy": 0.95
+        },
+        {
+          "kind": "charanam",
+          "name": "Charanam 2",
+          "lines": 5,
+          "energy": 0.8
+        },
+        {
+          "kind": "pallavi",
+          "name": "Pallavi",
+          "lines": 4,
+          "energy": 0.75
+        },
+        {
+          "kind": "outro",
+          "name": "Outro",
+          "lines": 1,
+          "energy": 0.4
+        }
+      ]
+    },
+    {
+      "id": "loop",
+      "name": "Loop",
+      "sections": [
+        {
+          "kind": "pallavi",
+          "name": "Pallavi",
+          "lines": 4,
+          "energy": 0.65
+        }
+      ]
+    }
+  ],
+  "players": {
+    "melody": {
+      "style": "lyrical",
+      "complexity": [
+        0.2,
+        0.5
+      ],
+      "intensity": [
+        0.74,
+        1
+      ],
+      "instrument": "epiano"
+    },
+    "hook": {
+      "style": "aaa-resolve",
+      "complexity": [
+        0.1,
+        0.4
+      ],
+      "intensity": [
+        0.84,
+        1
+      ],
+      "instrument": "epiano"
+    },
+    "counter": {
+      "style": "answer",
+      "complexity": [
+        0.1,
+        0.4
+      ],
+      "intensity": [
+        0.64,
+        0.94
+      ],
+      "instrument": "violin"
+    },
+    "bass": {
+      "style": "root",
+      "complexity": [
+        0.2,
+        0.5
+      ],
+      "intensity": [
+        0.74,
+        1
+      ],
+      "instrument": "bass"
+    },
+    "guitar": {
+      "style": "picking",
+      "complexity": [
+        0.2,
+        0.5
+      ],
+      "intensity": [
+        0.74,
+        1
+      ],
+      "instrument": "guitar"
+    },
+    "strings": {
+      "style": "section",
+      "complexity": [
+        0.05,
+        0.35
+      ],
+      "intensity": [
+        0.59,
+        0.89
+      ],
+      "instrument": "strings"
+    },
+    "drums": {
+      "style": "soft",
+      "complexity": [
+        0.2,
+        0.5
+      ],
+      "intensity": [
+        0.74,
+        1
+      ],
+      "instrument": "soft"
+    },
+    "fills": {
+      "style": "kit",
+      "complexity": [
+        0.2,
+        0.5
+      ],
+      "intensity": [
+        0.74,
+        1
+      ],
+      "instrument": "soft"
+    }
+  },
+  "chords": {
+    "mode": "film"
+  },
+  "gamaka": {
+    "style": "film",
+    "depth": 0.5
+  },
+  "melody": {
+    "feel": "sway",
+    "hook": "aaa-resolve",
+    "register": "mid"
+  },
+  "mix": {
+    "reverb": 0.4,
+    "drone": false
+  },
+  "legacy": {
+    "bpm": [
+      144,
+      200,
+      168
+    ],
+    "tala": "dadra",
+    "kit": "soft",
+    "density": 0.35,
+    "gamaka": 0.5,
+    "gamakaStyle": "film",
+    "harmony": "chords",
+    "bass": "root",
+    "arp": true,
+    "counter": "fills",
+    "instruments": {
+      "lead": "epiano",
+      "counter": "violin",
+      "pad": "strings",
+      "bass": "bass",
+      "arp": "guitar"
+    },
+    "drone": false,
+    "structure": "full",
+    "reverb": 0.4,
+    "swing": 0,
+    "register": "mid"
+  }
+}

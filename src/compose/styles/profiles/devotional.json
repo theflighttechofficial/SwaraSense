@@ -1,0 +1,210 @@
+{
+  "schema": 1,
+  "id": "devotional",
+  "name": "Devotional bhajan",
+  "group": "traditional",
+  "blurb": "Harmonium, flute, choir pad, tabla with manjira, temple bells.",
+  "feel": "Temple bhajan feel: harmonium, choir, bells and soft tabla.",
+  "tempo": {
+    "min": 72,
+    "max": 108,
+    "default": 88
+  },
+  "meter": {
+    "talas": [
+      "keherwa"
+    ],
+    "nadai": [
+      4
+    ],
+    "swing": 0,
+    "groove": "straight"
+  },
+  "forms": [
+    {
+      "id": "short",
+      "name": "Short song",
+      "sections": [
+        {
+          "kind": "intro",
+          "name": "Intro",
+          "lines": 2,
+          "energy": 0.35
+        },
+        {
+          "kind": "pallavi",
+          "name": "Pallavi",
+          "lines": 4,
+          "energy": 0.65
+        },
+        {
+          "kind": "interlude",
+          "name": "Interlude",
+          "lines": 2,
+          "energy": 0.9
+        },
+        {
+          "kind": "charanam",
+          "name": "Charanam",
+          "lines": 4,
+          "energy": 0.75
+        },
+        {
+          "kind": "pallavi",
+          "name": "Pallavi",
+          "lines": 2,
+          "energy": 0.7
+        },
+        {
+          "kind": "outro",
+          "name": "Outro",
+          "lines": 1,
+          "energy": 0.4
+        }
+      ]
+    },
+    {
+      "id": "loop",
+      "name": "Loop",
+      "sections": [
+        {
+          "kind": "pallavi",
+          "name": "Pallavi",
+          "lines": 4,
+          "energy": 0.65
+        }
+      ]
+    }
+  ],
+  "players": {
+    "melody": {
+      "style": "film",
+      "complexity": [
+        0.3,
+        0.6
+      ],
+      "intensity": [
+        0.34,
+        0.64
+      ],
+      "instrument": "harmonium"
+    },
+    "hook": {
+      "style": "chant",
+      "complexity": [
+        0.2,
+        0.5
+      ],
+      "intensity": [
+        0.44,
+        0.74
+      ],
+      "instrument": "harmonium"
+    },
+    "counter": {
+      "style": "answer",
+      "complexity": [
+        0.2,
+        0.5
+      ],
+      "intensity": [
+        0.24,
+        0.54
+      ],
+      "instrument": "flute"
+    },
+    "bass": {
+      "style": "root",
+      "complexity": [
+        0.3,
+        0.6
+      ],
+      "intensity": [
+        0.34,
+        0.64
+      ],
+      "instrument": "bass"
+    },
+    "strings": {
+      "style": "swell",
+      "complexity": [
+        0.15,
+        0.45
+      ],
+      "intensity": [
+        0.19,
+        0.49
+      ],
+      "instrument": "choir"
+    },
+    "perc": {
+      "style": "tabla",
+      "complexity": [
+        0.3,
+        0.6
+      ],
+      "intensity": [
+        0.34,
+        0.64
+      ],
+      "instrument": "bhajan"
+    },
+    "fills": {
+      "style": "kit",
+      "complexity": [
+        0.3,
+        0.6
+      ],
+      "intensity": [
+        0.34,
+        0.64
+      ],
+      "instrument": "bhajan"
+    }
+  },
+  "chords": {
+    "mode": "modal"
+  },
+  "gamaka": {
+    "style": "carnatic",
+    "depth": 0.6
+  },
+  "melody": {
+    "feel": "chant",
+    "hook": "chant",
+    "register": "mid"
+  },
+  "mix": {
+    "reverb": 0.45,
+    "drone": true
+  },
+  "legacy": {
+    "bpm": [
+      72,
+      108,
+      88
+    ],
+    "tala": "keherwa",
+    "kit": "bhajan",
+    "density": 0.45,
+    "gamaka": 0.6,
+    "gamakaStyle": "carnatic",
+    "harmony": "chords",
+    "bass": "root",
+    "arp": false,
+    "counter": "fills",
+    "instruments": {
+      "lead": "harmonium",
+      "counter": "flute",
+      "pad": "choir",
+      "bass": "bass",
+      "arp": "santoor"
+    },
+    "drone": true,
+    "structure": "short",
+    "reverb": 0.45,
+    "swing": 0,
+    "register": "mid",
+    "bells": true
+  }
+}

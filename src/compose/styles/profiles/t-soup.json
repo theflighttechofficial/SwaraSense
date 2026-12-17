@@ -1,0 +1,239 @@
+{
+  "schema": 1,
+  "id": "tSoup",
+  "name": "Love-failure (soup) song",
+  "group": "tamil",
+  "blurb": "Violin lead, flute replies, strings, electric piano and a soft, slow beat.",
+  "feel": "Love-failure (\"soup\") song: slow, aching violin and flute over soft keys. Sad but singable.",
+  "tempo": {
+    "min": 66,
+    "max": 84,
+    "default": 74
+  },
+  "meter": {
+    "talas": [
+      "keherwa"
+    ],
+    "nadai": [
+      4
+    ],
+    "swing": 0,
+    "groove": "straight"
+  },
+  "forms": [
+    {
+      "id": "full",
+      "name": "Full song",
+      "sections": [
+        {
+          "kind": "intro",
+          "name": "Intro",
+          "lines": 2,
+          "energy": 0.35
+        },
+        {
+          "kind": "pallavi",
+          "name": "Pallavi",
+          "lines": 4,
+          "energy": 0.65
+        },
+        {
+          "kind": "interlude",
+          "name": "Interlude 1",
+          "lines": 4,
+          "energy": 0.9
+        },
+        {
+          "kind": "charanam",
+          "name": "Charanam 1",
+          "lines": 5,
+          "energy": 0.75
+        },
+        {
+          "kind": "pallavi",
+          "name": "Pallavi",
+          "lines": 2,
+          "energy": 0.7
+        },
+        {
+          "kind": "interlude",
+          "name": "Interlude 2",
+          "lines": 4,
+          "energy": 0.95
+        },
+        {
+          "kind": "charanam",
+          "name": "Charanam 2",
+          "lines": 5,
+          "energy": 0.8
+        },
+        {
+          "kind": "pallavi",
+          "name": "Pallavi",
+          "lines": 4,
+          "energy": 0.75
+        },
+        {
+          "kind": "outro",
+          "name": "Outro",
+          "lines": 1,
+          "energy": 0.4
+        }
+      ]
+    },
+    {
+      "id": "loop",
+      "name": "Loop",
+      "sections": [
+        {
+          "kind": "pallavi",
+          "name": "Pallavi",
+          "lines": 4,
+          "energy": 0.65
+        }
+      ]
+    }
+  ],
+  "players": {
+    "melody": {
+      "style": "lyrical",
+      "complexity": [
+        0.23,
+        0.53
+      ],
+      "intensity": [
+        0.27,
+        0.57
+      ],
+      "instrument": "violin"
+    },
+    "hook": {
+      "style": "aaa-resolve",
+      "complexity": [
+        0.13,
+        0.43
+      ],
+      "intensity": [
+        0.37,
+        0.67
+      ],
+      "instrument": "violin"
+    },
+    "counter": {
+      "style": "answer",
+      "complexity": [
+        0.13,
+        0.43
+      ],
+      "intensity": [
+        0.17,
+        0.47
+      ],
+      "instrument": "flute"
+    },
+    "bass": {
+      "style": "root",
+      "complexity": [
+        0.23,
+        0.53
+      ],
+      "intensity": [
+        0.27,
+        0.57
+      ],
+      "instrument": "bass"
+    },
+    "keys": {
+      "style": "player",
+      "complexity": [
+        0.23,
+        0.53
+      ],
+      "intensity": [
+        0.17,
+        0.47
+      ],
+      "instrument": "epiano"
+    },
+    "strings": {
+      "style": "section",
+      "complexity": [
+        0.08,
+        0.38
+      ],
+      "intensity": [
+        0.12,
+        0.42
+      ],
+      "instrument": "strings"
+    },
+    "drums": {
+      "style": "soft",
+      "complexity": [
+        0.23,
+        0.53
+      ],
+      "intensity": [
+        0.27,
+        0.57
+      ],
+      "instrument": "melody2k"
+    },
+    "fills": {
+      "style": "electronic",
+      "complexity": [
+        0.23,
+        0.53
+      ],
+      "intensity": [
+        0.27,
+        0.57
+      ],
+      "instrument": "melody2k"
+    }
+  },
+  "chords": {
+    "mode": "film"
+  },
+  "gamaka": {
+    "style": "film",
+    "depth": 0.6
+  },
+  "melody": {
+    "feel": "ballad",
+    "hook": "aaa-resolve",
+    "register": "mid"
+  },
+  "mix": {
+    "reverb": 0.45,
+    "drone": false
+  },
+  "legacy": {
+    "bpm": [
+      66,
+      84,
+      74
+    ],
+    "tala": "keherwa",
+    "kit": "melody2k",
+    "density": 0.38,
+    "gamaka": 0.6,
+    "gamakaStyle": "film",
+    "harmony": "chords",
+    "bass": "root",
+    "arp": true,
+    "counter": "fills",
+    "instruments": {
+      "lead": "violin",
+      "counter": "flute",
+      "pad": "strings",
+      "bass": "bass",
+      "arp": "epiano"
+    },
+    "drone": false,
+    "structure": "full",
+    "reverb": 0.45,
+    "swing": 0,
+    "register": "mid"
+  }
+}

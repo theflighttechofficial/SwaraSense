@@ -1,0 +1,239 @@
+{
+  "schema": 1,
+  "id": "tRetro",
+  "name": "Retro remix",
+  "group": "tamil",
+  "blurb": "Flute and string melody, synth pad, pluck arps and a four-on-the-floor house groove.",
+  "feel": "Retro remix: an old-school film melody (flute and strings) rebuilt on a modern house beat.",
+  "tempo": {
+    "min": 116,
+    "max": 126,
+    "default": 122
+  },
+  "meter": {
+    "talas": [
+      "keherwa"
+    ],
+    "nadai": [
+      4
+    ],
+    "swing": 0,
+    "groove": "straight"
+  },
+  "forms": [
+    {
+      "id": "full",
+      "name": "Full song",
+      "sections": [
+        {
+          "kind": "intro",
+          "name": "Intro",
+          "lines": 2,
+          "energy": 0.35
+        },
+        {
+          "kind": "pallavi",
+          "name": "Pallavi",
+          "lines": 4,
+          "energy": 0.65
+        },
+        {
+          "kind": "interlude",
+          "name": "Interlude 1",
+          "lines": 4,
+          "energy": 0.9
+        },
+        {
+          "kind": "charanam",
+          "name": "Charanam 1",
+          "lines": 5,
+          "energy": 0.75
+        },
+        {
+          "kind": "pallavi",
+          "name": "Pallavi",
+          "lines": 2,
+          "energy": 0.7
+        },
+        {
+          "kind": "interlude",
+          "name": "Interlude 2",
+          "lines": 4,
+          "energy": 0.95
+        },
+        {
+          "kind": "charanam",
+          "name": "Charanam 2",
+          "lines": 5,
+          "energy": 0.8
+        },
+        {
+          "kind": "pallavi",
+          "name": "Pallavi",
+          "lines": 4,
+          "energy": 0.75
+        },
+        {
+          "kind": "outro",
+          "name": "Outro",
+          "lines": 1,
+          "energy": 0.4
+        }
+      ]
+    },
+    {
+      "id": "loop",
+      "name": "Loop",
+      "sections": [
+        {
+          "kind": "pallavi",
+          "name": "Pallavi",
+          "lines": 4,
+          "energy": 0.65
+        }
+      ]
+    }
+  ],
+  "players": {
+    "melody": {
+      "style": "lyrical",
+      "complexity": [
+        0.35,
+        0.65
+      ],
+      "intensity": [
+        0.51,
+        0.81
+      ],
+      "instrument": "flute"
+    },
+    "hook": {
+      "style": "aaa-resolve",
+      "complexity": [
+        0.25,
+        0.55
+      ],
+      "intensity": [
+        0.61,
+        0.91
+      ],
+      "instrument": "flute"
+    },
+    "counter": {
+      "style": "answer",
+      "complexity": [
+        0.25,
+        0.55
+      ],
+      "intensity": [
+        0.41,
+        0.71
+      ],
+      "instrument": "strings"
+    },
+    "bass": {
+      "style": "pulse",
+      "complexity": [
+        0.35,
+        0.65
+      ],
+      "intensity": [
+        0.51,
+        0.81
+      ],
+      "instrument": "synthBass"
+    },
+    "keys": {
+      "style": "player",
+      "complexity": [
+        0.35,
+        0.65
+      ],
+      "intensity": [
+        0.41,
+        0.71
+      ],
+      "instrument": "pluck"
+    },
+    "strings": {
+      "style": "swell",
+      "complexity": [
+        0.2,
+        0.5
+      ],
+      "intensity": [
+        0.36,
+        0.66
+      ],
+      "instrument": "synthPad"
+    },
+    "drums": {
+      "style": "house",
+      "complexity": [
+        0.35,
+        0.65
+      ],
+      "intensity": [
+        0.51,
+        0.81
+      ],
+      "instrument": "house"
+    },
+    "fills": {
+      "style": "electronic",
+      "complexity": [
+        0.35,
+        0.65
+      ],
+      "intensity": [
+        0.51,
+        0.81
+      ],
+      "instrument": "house"
+    }
+  },
+  "chords": {
+    "mode": "film"
+  },
+  "gamaka": {
+    "style": "film",
+    "depth": 0.5
+  },
+  "melody": {
+    "feel": "lyrical",
+    "hook": "aaa-resolve",
+    "register": "mid"
+  },
+  "mix": {
+    "reverb": 0.3,
+    "drone": false
+  },
+  "legacy": {
+    "bpm": [
+      116,
+      126,
+      122
+    ],
+    "tala": "keherwa",
+    "kit": "house",
+    "density": 0.5,
+    "gamaka": 0.5,
+    "gamakaStyle": "film",
+    "harmony": "chords",
+    "bass": "pulse",
+    "arp": true,
+    "counter": "fills",
+    "instruments": {
+      "lead": "flute",
+      "counter": "strings",
+      "pad": "synthPad",
+      "bass": "synthBass",
+      "arp": "pluck"
+    },
+    "drone": false,
+    "structure": "full",
+    "reverb": 0.3,
+    "swing": 0,
+    "register": "mid"
+  }
+}

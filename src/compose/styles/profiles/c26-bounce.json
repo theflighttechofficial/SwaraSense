@@ -1,0 +1,251 @@
+{
+  "schema": 1,
+  "id": "c26Bounce",
+  "name": "Bounce dance number",
+  "group": "cinema26",
+  "blurb": "Nadaswaram or whistle hook, plucks, syncopated bass, kuthu × EDM drums at a laid-back bounce tempo.",
+  "feel": "Mid-tempo dance number with a swung 3-3-2 bounce: parai and thavil over a four-on-the-floor kick and a rolling bass.",
+  "tempo": {
+    "min": 108,
+    "max": 122,
+    "default": 116
+  },
+  "meter": {
+    "talas": [
+      "keherwa"
+    ],
+    "nadai": [
+      4
+    ],
+    "swing": 0.2,
+    "groove": "push"
+  },
+  "forms": [
+    {
+      "id": "full",
+      "name": "Full song",
+      "sections": [
+        {
+          "kind": "intro",
+          "name": "Intro",
+          "lines": 2,
+          "energy": 0.35
+        },
+        {
+          "kind": "pallavi",
+          "name": "Pallavi",
+          "lines": 4,
+          "energy": 0.65
+        },
+        {
+          "kind": "interlude",
+          "name": "Interlude 1",
+          "lines": 4,
+          "energy": 0.9
+        },
+        {
+          "kind": "charanam",
+          "name": "Charanam 1",
+          "lines": 5,
+          "energy": 0.75
+        },
+        {
+          "kind": "pallavi",
+          "name": "Pallavi",
+          "lines": 2,
+          "energy": 0.7
+        },
+        {
+          "kind": "interlude",
+          "name": "Interlude 2",
+          "lines": 4,
+          "energy": 0.95
+        },
+        {
+          "kind": "charanam",
+          "name": "Charanam 2",
+          "lines": 5,
+          "energy": 0.8
+        },
+        {
+          "kind": "pallavi",
+          "name": "Pallavi",
+          "lines": 4,
+          "energy": 0.75
+        },
+        {
+          "kind": "outro",
+          "name": "Outro",
+          "lines": 1,
+          "energy": 0.4
+        }
+      ]
+    },
+    {
+      "id": "loop",
+      "name": "Loop",
+      "sections": [
+        {
+          "kind": "pallavi",
+          "name": "Pallavi",
+          "lines": 4,
+          "energy": 0.65
+        }
+      ]
+    }
+  ],
+  "players": {
+    "melody": {
+      "style": "fast",
+      "complexity": [
+        0.4,
+        0.7
+      ],
+      "intensity": [
+        0.48,
+        0.78
+      ],
+      "instrument": "whistle"
+    },
+    "hook": {
+      "style": "loop4",
+      "complexity": [
+        0.3,
+        0.6
+      ],
+      "intensity": [
+        0.58,
+        0.88
+      ],
+      "instrument": "whistle"
+    },
+    "counter": {
+      "style": "answer",
+      "complexity": [
+        0.3,
+        0.6
+      ],
+      "intensity": [
+        0.38,
+        0.68
+      ],
+      "instrument": "nadaswaram"
+    },
+    "bass": {
+      "style": "syncopated",
+      "complexity": [
+        0.4,
+        0.7
+      ],
+      "intensity": [
+        0.48,
+        0.78
+      ],
+      "instrument": "synthBass"
+    },
+    "keys": {
+      "style": "player",
+      "complexity": [
+        0.4,
+        0.7
+      ],
+      "intensity": [
+        0.38,
+        0.68
+      ],
+      "instrument": "pluck"
+    },
+    "strings": {
+      "style": "swell",
+      "complexity": [
+        0.25,
+        0.55
+      ],
+      "intensity": [
+        0.33,
+        0.63
+      ],
+      "instrument": "synthPad"
+    },
+    "drums": {
+      "style": "house",
+      "complexity": [
+        0.4,
+        0.7
+      ],
+      "intensity": [
+        0.48,
+        0.78
+      ],
+      "instrument": "kuthuEdm"
+    },
+    "perc": {
+      "style": "folk",
+      "complexity": [
+        0.4,
+        0.7
+      ],
+      "intensity": [
+        0.48,
+        0.78
+      ],
+      "instrument": "kuthuEdm"
+    },
+    "fills": {
+      "style": "electronic",
+      "complexity": [
+        0.4,
+        0.7
+      ],
+      "intensity": [
+        0.48,
+        0.78
+      ],
+      "instrument": "kuthuEdm"
+    }
+  },
+  "chords": {
+    "mode": "pop"
+  },
+  "gamaka": {
+    "style": "film",
+    "depth": 0.3
+  },
+  "melody": {
+    "feel": "bounce",
+    "hook": "loop4",
+    "register": "mid"
+  },
+  "mix": {
+    "reverb": 0.2,
+    "drone": false
+  },
+  "legacy": {
+    "bpm": [
+      108,
+      122,
+      116
+    ],
+    "tala": "keherwa",
+    "kit": "kuthuEdm",
+    "density": 0.55,
+    "gamaka": 0.3,
+    "gamakaStyle": "film",
+    "harmony": "chords",
+    "bass": "syncopated",
+    "arp": true,
+    "counter": "fills",
+    "instruments": {
+      "lead": "whistle",
+      "counter": "nadaswaram",
+      "pad": "synthPad",
+      "bass": "synthBass",
+      "arp": "pluck"
+    },
+    "drone": false,
+    "structure": "full",
+    "reverb": 0.2,
+    "swing": 0.2,
+    "register": "mid"
+  }
+}
