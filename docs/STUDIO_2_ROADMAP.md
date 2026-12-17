@@ -1234,3 +1234,76 @@ Scorers and best-of-N (FEATURES.md F6.5, F7.5; PROMPTS.md 6d).
   scorer takes them when given).
 - Only 7 ragas have stored resting notes, so most ragas are scored on note use, order and phrases.
 - The idea batch has no screen yet: Phase 7c's wizard and "compare ideas" view will use it.
+
+### Phase 7a: plan
+
+Style profiles as data (FEATURES.md F7.1; PROMPTS.md 7a).
+
+- `src/compose/styles/schema.ts`: the `StyleProfile` type (tempo range, talas, nadais, swing and groove template; song
+  forms with an energy curve; players per role with style, complexity and intensity ranges and an instrument; chord
+  mode; gamaka; melody feel; hook type; optional scorer weights; mix; and a `legacy` block with the 2.0 generator's
+  settings) and a hand-written validator with plain-language messages. No dependency.
+- `src/compose/styles/profiles/*.json`: the 32 styles converted. The 2.0 generator (`src/generate/styles.ts` STYLES
+  and `src/generate/phrasing.ts` STYLE_PHRASING) reads its settings from the profiles' `legacy` and `melody.feel`, so
+  styles are data; a snapshot of the old code values taken before the move proves nothing changed, and the v1/v2
+  fingerprints must still pass.
+- `src/compose/styles/index.ts`: a MusicalContext from a profile's form and the player settings for each role; the
+  scorers' `weightsFor` reads a profile's own weights.
+- Tests: all profiles validate; the validator's messages; the old styles are identical; profile -> composer v3
+  fingerprints.
+
+### Phase 7a: Style profiles as data
+
+**Implemented and exercised**
+
+- `src/compose/styles/schema.ts`: `StyleProfile` (schema 1) and `validateProfile`, which checks every field (known
+  talas, nadais, groove templates, section kinds, player styles each composer knows, ranges inside 0-1 with low <=
+  high, harmony modes, the 23 melody feels, hook types, scorer ids and weights, and the legacy block) and says what is
+  wrong in plain words. Unknown fields are refused.
+- `src/compose/styles/profiles/`: 32 JSON profiles, converted once by a script (not kept: from now on profiles are
+  edited by hand). File names are kebab-case (`t-rap.json`) because `tRap` and `trap` would clash on a
+  case-insensitive disk. `profiles/index.ts` lists them in the app's order and holds no logic, so the 2.0 generator can
+  read them without loading the composers. What the conversion chose for the 3.0 side:
+  - forms: the style's 2.0 structure as a form (the same sections, lines and intensities as the generator's plans,
+    with alapana at energy 0.15 instead of 0), plus a one-section loop form for songs;
+  - players: melody (film, lyrical, folk or fast from the melody feel), hook (chant, call and response, three times
+    then resolve, or a 4-beat loop, from the feel; not for kritis and ambient pieces), counter-melody (from the 2.0
+    counter style), bass (the 2.0 bass style, played by the classic bass players that match the 2.0 line), keys or
+    guitar (from the 2.0 arpeggio instrument), strings or pad (from the pad instrument), drums, Indian percussion and
+    transitions (from the kit); complexity around the style's density and intensity around its tempo, each +-0.15;
+  - chord mode: drone when the 2.0 style had no chords, modal for traditional styles, cinematic for heroic or epic
+    ones, pop for modern and 2026 ones, film otherwise; groove from the kit and swing.
+  - No profile sets its own scorer weights yet, so Expert and Creative choose exactly as in 6d.
+- `src/generate/styles.ts` builds `STYLES` from the profiles' `legacy` blocks and `src/generate/phrasing.ts` builds
+  `STYLE_PHRASING` from `melody.feel`; both keep their types and order.
+- `src/compose/styles/index.ts`: `PROFILE_BY_ID`, `profileFor`, `contextFromProfile` (the form's sections and energy
+  curve, default tempo, tala, nadai and groove, and seeded chords in the profile's chord mode) and `playersFor` (each
+  role at the middle of its ranges, a seed per role).
+- `weightsFor(composer, profileId)` returns a profile's own weights when it sets them.
+- `tsconfig.app.json`: `resolveJsonModule` for the JSON imports.
+
+**Tests**
+
+- `tests/styles.test.ts` (8 tests): every shipped profile and every JSON file on disk validates, ids are unique and
+  file names match; players use instruments that exist in the engine and kits that exist; the 2.0 generator's styles
+  and melody feels read from the profiles are identical, value for value and in order, to a snapshot of the code
+  taken before the move (`tests/fixtures/styles-2.0.json`); 20 broken profiles get the right messages; a profile's
+  context follows its form and energy curve, tempo, tala and groove and is deterministic; `playersFor` gives each
+  role the middle of its ranges with its own seed; the shipped profiles keep the default weights; profile -> composer
+  v3 fingerprints for all 32 profiles.
+- `npx vitest run`: 373 passed, 1 skipped (zip test needs Python), 32 files. Generator v1 (104), v2, harmoniser v1,
+  composer v3 and Expert/Creative fingerprints all unchanged.
+- `npx tsc -b` clean; `npx oxlint` 0 errors, the same 35 warnings.
+- `npm run test:ui`: 84 of 84 (every screen that lists or uses styles reads them from the profiles now).
+- `npm run test:audio`: 75 of 75. The 1.4 fixture rendered in 33.4 s, over the 30 s budget; this phase changes
+  no audio code, and the same check took 28.7 s (6d) and 31.3 s (6c) on this laptop, so the render time varies
+  run to run by about 5 s here. Logged, not gating (CLAUDE.md §6); worth watching in Phase 11.
+- Main bundle 361.87 kB gzip (+4.1 kB on 6d: the profiles are JSON in the main bundle, since the generator needs them
+  at start). No new runtime dependency. Android not measured.
+
+**Limitations**
+
+- Profiles have one song form each (plus a loop); Phase 7b's South Indian set adds forms with their own energy curves.
+- Player instruments are 2.0 instrument ids; mapping them to Studio presets happens when a project is built (as now).
+- The conversion's 3.0 choices (players, ranges, chord modes) are a first pass; 7b tunes them by ear for the South
+  Indian styles. Changing a shipped profile's 3.0 fields changes its profile fingerprint, which the test catches.

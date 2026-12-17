@@ -80,6 +80,7 @@ tracks, recording to a timeline, effects beyond one reverb and a master compress
 | `src/compose/groove.ts` | 3.0: groove templates (straight, swing, laid back, pushed, tisra to sankeerna), seeded humanising, fill strokes, the tihai solver and planner |
 | `src/compose/composers/` | 3.0: the ten players (melody, hook, counter-melody, bass, keys, guitar, strings, drums, percussion, transitions), shared helpers and the registry |
 | `src/compose/eval/` | 3.0: the scorers (raga fit, hook strength, singability, chord-melody fit, groove fit, arrangement balance, novelty), each 0-1 with plain-English reasons, and the weighted total per player (`EVAL_VERSION`) |
+| `src/compose/styles/` | 3.0: style profiles as data: the `StyleProfile` type and hand-written validator (`schema.ts`), the 32 shipped profiles (`profiles/*.json`, which also hold the 2.0 generator's frozen settings), a context from a profile's song form and the players it gives each role (`index.ts`) |
 | `src/compose/batch.ts` | 3.0: idea batches: N ideas from child seeds, scored, a diversity filter (at most 50% shared 4-note figures), ranked with reasons |
 | `src/studio/recentMelodies.ts` | The lead lines of the user's last 10 songs, kept on the device, for the novelty score |
 | `src/compose/levels.ts` | 3.0: the four levels (Simple, Musical, Expert, Creative) |
