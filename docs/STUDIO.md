@@ -22,7 +22,7 @@ documented in [STUDIO_2_ROADMAP.md](STUDIO_2_ROADMAP.md); rows below that 2.0 ch
 |---|---|---|
 | UI shell | React 19 + Vite 8 + TS strict, one Zustand store (`src/state/store.ts`) persisted to localStorage, tabs rendered by `App.tsx` | New `studio` tab with its own Zustand store, so the DAW does not bloat the main store |
 | Song model | `Song` (`src/generate/types.ts`): 5 fixed tracks (`lead/counter/pad/bass/arp`) + percussion `hits` + tanpura `drone`, times in beats, pitches in semitones from Sa | Converted into a Studio project (`fromSong.ts`), so every generated part becomes an editable track |
-| Generator | `generateSong` (`src/generate/arrange.ts`): raga grammar, motifs, gamakas, harmony, bass, arps, percussion, section plans, hooks, drops, rap sections; deterministic seeds | Used unchanged by the Studio generator and by per-track regeneration |
+| Generator | `generateSong` (`src/generate/arrange.ts`): raga grammar, motifs, gamakas, harmony, bass, arps, percussion, section plans, hooks, drops, rap sections; deterministic seeds; 3.0 (7b): **Build with players** makes a whole project from one of 11 South Indian film styles, every track written by a player | Used unchanged by the Studio generator and by per-track regeneration |
 | Instruments | 21 Web Audio voices (`src/engine/voices.ts`) | Played through Studio channel strips. **All are synthesised; there are no sampled instruments** |
 | Percussion | 40+ synthesised strokes (`src/engine/drums.ts`), 18 kits (`src/generate/rhythm.ts`) | Drum tracks and the drum step grid |
 | Engine | `Player` (`src/engine/player.ts`): look-ahead scheduler over a sorted event list; `createGraph` builds 7 fixed channels + reverb + master compressor; same graph renders offline | Scheduler design kept; the graph is generalised into per-track channel strips (`src/studio/engine.ts`) |
@@ -80,7 +80,10 @@ tracks, recording to a timeline, effects beyond one reverb and a master compress
 | `src/compose/groove.ts` | 3.0: groove templates (straight, swing, laid back, pushed, tisra to sankeerna), seeded humanising, fill strokes, the tihai solver and planner |
 | `src/compose/composers/` | 3.0: the ten players (melody, hook, counter-melody, bass, keys, guitar, strings, drums, percussion, transitions), shared helpers and the registry |
 | `src/compose/eval/` | 3.0: the scorers (raga fit, hook strength, singability, chord-melody fit, groove fit, arrangement balance, novelty), each 0-1 with plain-English reasons, and the weighted total per player (`EVAL_VERSION`) |
-| `src/compose/styles/` | 3.0: style profiles as data: the `StyleProfile` type and hand-written validator (`schema.ts`), the 32 shipped profiles (`profiles/*.json`, which also hold the 2.0 generator's frozen settings), a context from a profile's song form and the players it gives each role (`index.ts`) |
+| `src/compose/styles/` | 3.0: style profiles as data: the `StyleProfile` type and hand-written validator (`schema.ts`), the 43 shipped profiles (32 from 2.0 plus the 11 South Indian film styles of Phase 7b) (`profiles/*.json`, which also hold the 2.0 generator's frozen settings), a context from a profile's song form and the players it gives each role (`index.ts`) |
+| `src/compose/arrange/` | 3.0: arrangement by section: which players play in a section and rests at its end (`quietSpans`, `arrangePart`) |
+| `src/studio/fromProfile.ts` | 3.0: a Studio project from a style profile: a track per player on the profile's presets, a drone track, markers, tempo map and the stored context, the players' parts written in |
+| `tools/listen-pack.ts` | Renders N songs per style profile to WAV (headless Edge, Studio engine) with a rating sheet, for listening tests; output is git-ignored |
 | `src/compose/batch.ts` | 3.0: idea batches: N ideas from child seeds, scored, a diversity filter (at most 50% shared 4-note figures), ranked with reasons |
 | `src/studio/recentMelodies.ts` | The lead lines of the user's last 10 songs, kept on the device, for the novelty score |
 | `src/compose/levels.ts` | 3.0: the four levels (Simple, Musical, Expert, Creative) |

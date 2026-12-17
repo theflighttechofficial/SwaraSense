@@ -1307,3 +1307,127 @@ Style profiles as data (FEATURES.md F7.1; PROMPTS.md 7a).
 - Player instruments are 2.0 instrument ids; mapping them to Studio presets happens when a project is built (as now).
 - The conversion's 3.0 choices (players, ranges, chord modes) are a first pass; 7b tunes them by ear for the South
   Indian styles. Changing a shipped profile's 3.0 fields changes its profile fingerprint, which the test catches.
+
+### Phase 7b: plan
+
+South Indian film style set (FEATURES.md F7.2; PROMPTS.md 7b; RESEARCH.md §4).
+
+- Composer v3 is frozen and on main, so everything new is a new style id (or an opt-in field): no existing
+  fingerprint may change.
+  - Percussion: `kuthu68` (6/8 on the tisra grid: thavil, parai, urumi) and `melam` (chenda and ilathalam in
+    panchari stages of 96/48/24/12/6 beats, then a muri), with a `pancharistages` helper.
+  - Melody: `kriti` (sangatis that add an ornament each repeat, kalpanaswaram ending in a tihai that lands on the next
+    sama, a final Sa held from the sama), `melisma` (held notes joined by runs) and `call` (in interludes, only the
+    call half of each block).
+  - Counter-melody `response` (answers the calls a raga step lower); hook `motif` (a 3-5 note theme, high, lifted).
+- Arrangement by section, opt-in: a context section may name the `players` that play in it and a `rest` (beats of
+  silence at its end); `src/compose/arrange/` silences the rest. A profile form section can also set `tempo` (a
+  multiple of the default tempo, ramped across the section). Profiles without them build exactly as before. No
+  project schema change: the fields live in the stored context (schema-2 slot).
+- 11 JSON profiles on Studio presets (`kit.*` for drum tracks); missing instruments are listed as TODOs, not invented.
+- A Studio builder (project from a profile), a Generate panel card, one audio render per profile in the headless Edge
+  check, and `tools/listen-pack.ts` for the listening test (WAVs not committed).
+
+### Phase 7b: South Indian film style set
+
+**Implemented and exercised**
+
+- 11 profiles in the group "South Indian film" (no `legacy` block, so the 2.0 generator does not list them; they are
+  built with the 3.0 players):
+
+  | Profile | Players and form |
+  |---|---|
+  | Folk-orchestral 80s (Tamil) | bansuri calls answered by a string section in the interludes, walking bass, nylon guitar, chamber strings, Tamil folk kit; flute-and-strings opening; tempo lifts into each charanam (x1.04, x1.08) |
+  | Layered fusion (90s-2000s) | melisma lead (vocal synth), violin line, analog pad, wordless "aah" choir (formant choir preset), studio kit and tabla; free form (Themes A, B, C) with a long atmospheric intro and a choir break |
+  | Mass hook anthem | chant hook on brass, nadaswaram answers, 808 pulse, crunch rhythm guitar, choir swells, cinematic kit and Tamil folk percussion; drum-led intro; a 2-beat rest for cheers at the end of each build, before each drop |
+  | Telugu mass dance | 4-note loop hook on shehnai, nadaswaram lead, brass answers, kuthu 808 bass, plucked stabs, dance kit (EDM kick) and folk percussion; no anupallavi; energy 0.75-1 throughout |
+  | Dappankuthu (6/8) | nadaswaram tune and talk-sung chant hook, sub bass, `kuthu68` percussion (thavil, parai, urumi) on the tisra grid of keherwa; drum-only intro |
+  | Kerala melam | `melam` percussion on the Kerala kit (chenda, ilathalam): a 192-beat panchari (stages 96/48/24/12/6 + muri), horn motif (kombu stand-in), shehnai tune (kuzhal stand-in), drone; a shorter "climax" form; the closing kalasam speeds up x1.15 |
+  | Malayalam melody | lyrical violin lead, flute answers, fingerpicked guitar, fretless bass, chamber strings, light mridangam; modal (sparse) chords |
+  | Malayalam rap / new-wave | trap kit and 808, mellow EP pad, sung loop hook (bell pluck); rap sections play only drums, bass, keys, percussion and transitions (room for the rapper); a folk break with Kerala-kit percussion |
+  | Devotional (bhajan / kriti-light) | bansuri leader answered by a wordless "aah" chorus (call and response), harmonium pad, tabla, tanpura drone; accelerando over the last pallavis (x1.25 then x1.5) |
+  | Carnatic concert (kriti form) | `kriti` melody on violin, mridangam, drone only: alapana (melody alone), pallavi, anupallavi, charanam, kalpanaswaram, tihai |
+  | Hero theme (orchestral) | `motif` hook on a brass section, strings, contrabass, choir "ooh" pad, cinematic kit (taiko) and Kerala-kit percussion (chenda colour); built in layers section by section, a 1-beat rest and a x1.06 build before the climax |
+
+- New composer styles (composer v3; the 104 v1, the v2 and every existing v3 fingerprint unchanged):
+  - perc `kuthu68`: each count is three pulses; thavil bass on every count and on the last pulse of odd counts, the
+    thavil stick on even counts, parai on the off-pulses (more with intensity and complexity), an urumi roar at the top
+    of each bar in big sections, folk fills before section changes.
+  - perc `melam`: `pancharistages(from, to)` gives the five stages and the muri scaled to any span (a 192-beat span gives
+    exactly 96/48/24/12/6 + 6). Each stage plays four cycles of six aksharas, so the strokes double in speed stage by
+    stage: chenda valamthala on aksharas 1 and 4, ilathalam on every akshara, chenda edamthala rolls. The muri is a
+    phrase played three times with equal gaps (the tihai solver). Strokes snap to the tala's pulse grid.
+  - melody `kriti`: an alapana in the slow lyrical writer; in pallavi, anupallavi and charanam the first full line is
+    repeated as sangatis, each adding one more ornament (a janta or a turn from the note above) on its longest notes; a
+    kalpanaswaram of fast swara runs whose last cycle is a tihai (`tihaiPlan`) down the avarohanam, landing on the
+    next section's sama; the closing tihai section holds Sa from its sama to the end.
+  - melody `melisma`: held chord or resting tones joined by 3-6 note runs; `call`: the film melody, keeping in
+    interludes only the first half of each 8-beat block; counter `response`: in interludes, each call's rhythm half a
+    block later, a raga step lower, ending on a resting note (the answer style elsewhere); hook `motif`: 3-5 long notes
+    in the upper half of the lead register, every two bars of the hook sections, lifted a raga step every other time
+    and home on Sa at the end of each section.
+- `src/compose/context.ts`: sections may carry `players` and `rest` (validated and parsed; absent on every existing
+  context). `src/compose/arrange/index.ts`: `quietSpans` and `arrangePart`, applied by every level and by idea batches;
+  a context without the fields returns the very same part.
+- `src/compose/styles/schema.ts` and `index.ts`: form sections accept `players`, `rest` and `tempo`;
+  `contextFromProfile` writes them into the context and turns tempo changes into tempo-map ramps.
+- `src/studio/fromProfile.ts`: `projectFromProfile` (and `buildProjectFromProfile`, the same thing one player at a time
+  for the UI): one track per player with its preset, mix starting points, a tanpura track when the profile has a drone,
+  markers, tempo map and the stored context; the melody is written first and the others hear it as the tune, exactly
+  as when a part is regenerated later. `leadTrackOf` now prefers a track with a melody player when no track has the
+  generator's lead role.
+- Generate panel: a "South Indian film styles" card (style, form, Build with players) using the raga, Sa and seed of
+  the settings above it. The builder loads on first use (a separate 1.7 kB chunk).
+- `tools/listen-pack.ts`: renders N songs per profile (default 10, first 60 s, `--seconds=0` for whole songs) in
+  headless Edge with the Studio engine, each with its own seed, raga and Sa, into `listen-pack/` (git-ignored) with a
+  `ratings.csv` sheet. Tried on 2 profiles x 2 takes (10 s cuts): about 1.5 s per take.
+
+**Tests**
+
+- `tests/southIndian.test.ts` (19 tests): the 11 profiles are valid, on Studio presets and uniquely named; property test
+  over 20 seeds x 11 profiles x every player (both forms, Musical and Expert): raga notes only, inside the range and the
+  song, one note at a time on monophonic players, known strokes, silent where the form says; drum-led intros, rests
+  before drops and tempo ramps; context and profile validation of the new fields; `arrangePart`; 6/8 strokes on the
+  tisra grid (exactly at Simple, within the groove jitter at Musical) with all four layers and the thavil on every
+  count; panchari stage lengths 96/48/24/12/6 (and halving at another span), stroke rate doubling per stage, muri on
+  the grid; kriti order pallavi -> anupallavi -> charanam ending on a sama holding Sa (20 seeds and 10 ragas); the
+  kalpanaswaram tihai (three equal phrases, equal gaps, Sa on the next sama); sangatis adding ornaments; calls and
+  answers in their halves; melisma shape; the hero motif; the Studio builder (tracks, presets, stored context, the
+  stored notes are what the players write) and a save and reload.
+- `tests/styles.test.ts`: 43 profiles; instruments are 2.0 voices for legacy profiles and Studio presets (drum kits for
+  drum players) for the new ones; 11 profile fingerprints added, the 32 existing unchanged.
+- `tests/composers.test.ts`: 14 fingerprints added for the new styles (the existing ones unchanged); the 200-seed
+  property tests now cover the new styles (the stroke list gained urumi, chenda and ilathalam).
+- `npx vitest run`: 392 passed, 1 skipped (zip test needs Python), 33 files. `npx tsc -b` clean; `npx oxlint` 0 errors,
+  no new warnings.
+- `npm run test:ui`: 86 of 86 (new: Build with players makes the 9 tracks of the mass hook anthem with their players
+  and context at schema 2; undo returns to the previous project). One run in three failed the existing sound-pack
+  check "removing the pack keeps samples the project uses" (the toast showed the install message, not the removal);
+  it passed on the re-runs and is not related to this phase.
+- `npm run test:audio`: 86 of 86 in five of six full runs (new: each of the 11 profiles renders 16 beats of its biggest
+  section on its own presets through the master chain: not silent, peak 0.83-0.93, no bad samples). One run reported
+  one failing check that was not captured; it did not recur in the three runs after it.
+- Performance (this laptop, logged, not gating):
+  - the 1.4 fixture render took 50.6, 53.9, 36.6, 44.2, 42.5 and 32.5 s across six runs, over the 30 s budget every
+    time. The 7a code, run in between on the same laptop, took 40.1 s (it measured 33.4 s when 7a was done, and 6d
+    28.7 s). This phase changes no audio code and the render runs before the new checks, so the laptop was slower
+    today rather than the code; but the budget is missed often enough now to need a closer look in Phase 11.
+  - building a whole song from a profile (all tracks, main thread, no worker): 2-40 ms median per profile, at most
+    59 ms (folk-orchestral, 7 players); the UI builds one player per task, so no task is longer than about 15 ms.
+  - bench (noisy run): 10 players at Musical 10.8 ms median, batch of 12 melody ideas 81.8 ms median.
+  - Main bundle 368.5 kB gzip (+6.6 kB on 7a: the 11 profiles and the new styles). No new runtime dependency.
+    Android not measured.
+
+**Not done / limitations**
+
+- The listening panel (3 listeners rating 10 renders per profile at >= 3.5/5) is a manual check and has not been run.
+  `tools/listen-pack.ts` makes the renders and the rating sheet.
+- Missing presets (TODO, not invented): kombu (the Kerala melam uses `brass.horn`), kuzhal (uses `ind.shehnai`),
+  thappattai (the Tamil folk kit has parai, thavil and urumi only), a gang-vocal chant voice (the mass hook anthem's
+  chant is on brass), a Malayalam folk sample slot, and Tanglish lyric slots for the mass hook anthem (needs lyric
+  tracks).
+- The profiles' instruments are presets, so they sound only in the Studio (the 2.0 Create screen does not list them).
+- The Dappankuthu "talk-sing" hook is the chant hook on nadaswaram; spoken parts need the voice features of later
+  phases.
+- `call`/`response` trade in fixed 8-beat blocks (4-beat for short talas); the blocks do not follow the phrases.
+- Section `players` decide who plays but not how many layers a player adds; a player that is on plays its full part.
