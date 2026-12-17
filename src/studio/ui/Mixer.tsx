@@ -1,8 +1,7 @@
 // Mixer: one channel strip per track (EQ, compressor, drive, sends, pan, fader, meter) plus the master strip.
 import { useState, type ReactNode } from 'react';
 import { MIX_STYLES, applyMixStyle, roleOf, type Measured, type MixStyle } from '../mixpresets';
-import { renderProject } from '../engine';
-import { bufferChannels, measureLoudness } from '../exporter';
+import { measureTracks } from '../quickmix';
 import { useStore } from '../../state/store';
 import type { Project, Track, TrackMix } from '../model';
 import { useStudio, updateTrack } from '../store';
@@ -124,16 +123,10 @@ function QuickMix({ project }: { project: Project }) {
   const [busy, setBusy] = useState<string | null>(null);
   const run = async (style: MixStyle) => {
     if (!project.tracks.length) return;
-    const measured: Measured = {};
+    let measured: Measured = {};
     try {
       // measure with every track unmuted and at its own fader, so a muted track still gets a sensible level
-      const probe: Project = { ...project, tracks: project.tracks.map((t) => ({ ...t, mix: { ...t.mix, mute: false, solo: false } })) };
-      for (let i = 0; i < probe.tracks.length; i++) {
-        const t = probe.tracks[i];
-        setBusy(`Measuring ${t.name} (${i + 1} of ${probe.tracks.length})`);
-        const buf = await renderProject(probe, { onlyTrack: t.id, sampleRate: 22050, tail: 1 });
-        measured[t.id] = measureLoudness(bufferChannels(buf), buf.sampleRate).lufs;
-      }
+      measured = await measureTracks(project, (name, i, n) => setBusy(`Measuring ${name} (${i + 1} of ${n})`));
       edit(`Quick mix: ${style.name}`, (p) => applyMixStyle(p, style, measured));
       const silent = project.tracks.filter((t) => measured[t.id] <= -60).map((t) => t.name);
       toast(`${style.name} mix applied by role${silent.length ? `. Silent, left as is: ${silent.join(', ')}` : ''}. Undo returns the previous mix.`, 'ok');

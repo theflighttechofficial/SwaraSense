@@ -1,7 +1,7 @@
 // Generate: build a multi-track arrangement from a style or a plain-language request, bring in songs from the
 // other sections, make new takes of single tracks, and check lyric syllables against the melody.
 import { useMemo, useState } from 'react';
-import { Sparkles, Wand2, RefreshCw, Import, Dices, Music } from 'lucide-react';
+import { Sparkles, Wand2, RefreshCw, Import, Dices, Music, Lightbulb, Clapperboard } from 'lucide-react';
 import { useStore } from '../../state/store';
 import { GEN_VERSION, generateSong, type GenParams } from '../../generate/arrange';
 import { PHRASINGS, phrasingFor, type PhrasingId } from '../../generate/phrasing';
@@ -16,6 +16,8 @@ import { interpret } from '../assistant';
 import { projectFromSong, regenerateTrack, paramsForProject } from '../fromSong';
 import { useStudio } from '../store';
 import { openSongInStudio } from '../open';
+import { IdeaBatchPanel } from '../../ui/IdeasPanel';
+import { ThemePanel } from './ThemePanel';
 
 const STRUCTURES: { v: Structure; l: string }[] = [
   { v: 'short', l: 'Short (about 1 min)' }, { v: 'full', l: 'Full song' }, { v: 'loop', l: 'Loop / reel' }, { v: 'classical', l: 'Classical form' }, { v: 'ambient', l: 'Ambient' },
@@ -38,6 +40,8 @@ export function GeneratePanel() {
   const base = useMemo(() => paramsForProject(project), [project]);
   const [form, setForm] = useState<GenParams>(() => ({ ...base, seed: project.source?.seed ?? randomSeed() }));
   const [lyrics, setLyrics] = useState('');
+  const [showIdeas, setShowIdeas] = useState(false);
+  const lyricLang = (() => { try { return localStorage.getItem('swarasense.lyricLanguage') ?? ''; } catch { return ''; } })();
   const ai = useMemo(() => (text.trim() ? interpret(text, { ragaId: form.ragaId, tonicPc: form.tonicPc, tonicOctave: form.tonicOctave, seed: form.seed }) : null), [text, form.ragaId, form.tonicPc, form.tonicOctave, form.seed]);
 
   const build = (params: GenParams, label: string) => {
@@ -159,6 +163,18 @@ export function GeneratePanel() {
       )}
 
       <section className="st-card">
+        <h3><Lightbulb size={16} /> Compare ideas</h3>
+        {showIdeas ? <IdeaBatchPanel key={project.id} project={project} count={12} onUse={(p) => { edit('Use ideas', (cur) => ({ ...cur, tracks: cur.tracks.map((t) => p.tracks.find((x) => x.id === t.id) ?? t) })); setShowIdeas(false); }} />
+          : <><p className="muted">Twelve tune and groove ideas from the players, ranked with their reasons. Take the tune from one and the groove from another.</p>
+            <div className="st-row-btns"><button className="btn small" onClick={() => setShowIdeas(true)}><Lightbulb size={15} /> Write 12 ideas</button></div></>}
+      </section>
+
+      <section className="st-card">
+        <h3><Clapperboard size={16} /> Theme engine</h3>
+        <ThemePanel />
+      </section>
+
+      <section className="st-card">
         <h3><RefreshCw size={16} /> New takes</h3>
         {roles.length ? (
           <>
@@ -178,7 +194,7 @@ export function GeneratePanel() {
       <section className="st-card">
         <h3>Lyrics fit</h3>
         <p className="muted">One lyric line per region of <b>{lyricTrack?.name ?? 'the lead track'}</b> (select a track to change). One syllable per note fits best; a few spare notes can be held.</p>
-        <textarea rows={4} value={lyrics} onChange={(e) => setLyrics(e.target.value)} placeholder={'Type lyrics, one line per region (Tamil or English)'} onKeyDown={(e) => e.stopPropagation()} />
+        <textarea rows={4} value={lyrics} onChange={(e) => setLyrics(e.target.value)} placeholder={`Type lyrics, one line per region (${lyricLang && lyricLang !== 'none' ? lyricLang[0].toUpperCase() + lyricLang.slice(1) : 'Tamil or English'})`} onKeyDown={(e) => e.stopPropagation()} />
         {lines.length > 0 && (
           <table className="st-fit">
             <thead><tr><th>Line</th><th>Region</th><th>Syllables</th><th>Notes</th><th>Fit</th></tr></thead>

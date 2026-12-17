@@ -450,6 +450,57 @@ try {
   await page.waitForTimeout(300);
   check('undo returns to the previous project', await page.locator('.st-head .st-tname').count() === 7, `${await page.locator('.st-head .st-tname').count()} tracks`);
 
+  // --- 3.0 (Phase 7c): the production wizard at its defaults reaches a mixed song in the Studio in 8 taps
+  await clearToasts();
+  let taps7c = 0;
+  const tap7c = async (sel) => { await page.click(sel); taps7c++; };
+  await tap7c('button[title="Make a song (N)"]');
+  await tap7c('.wizard .mood-card >> nth=0');
+  for (let i = 0; i < 4; i++) await tap7c('.wizard .intro-nav button:has-text("Next")');
+  await page.evaluate(() => { window.__tasks = []; new PerformanceObserver((l) => { for (const e of l.getEntries()) window.__tasks.push([e.startTime, e.duration]); }).observe({ type: 'longtask' }); });
+  await tap7c('.wizard .intro-nav button:has-text("Write ideas")');
+  await page.waitForSelector('.idea-batch', { timeout: 30000 });
+  const batchShown7c = await page.evaluate(() => performance.now());
+  await page.waitForSelector('.idea-batch[aria-busy="false"]', { timeout: 30000 });
+  await page.waitForTimeout(200);
+  const tasks7c = await page.evaluate(() => window.__tasks);
+  const longest7c = Math.round(Math.max(0, ...tasks7c.filter(([t]) => t >= batchShown7c - 5).map(([, d]) => d)));
+  const buildLongest7c = Math.round(Math.max(0, ...tasks7c.filter(([t]) => t < batchShown7c - 5).map(([, d]) => d)));
+  console.log(`  (wizard draft build: longest main-thread task ${buildLongest7c} ms)`);
+  const cards7c = await page.locator('.idea-card').count();
+  const tunes7c = await page.locator('.idea-card .idea-part:has-text("Tune")').count();
+  const why7c = await page.locator(".idea-card .idea-why li").count();
+  check('the batch view shows 12 ideas with their reasons, no main-thread task over 50 ms', cards7c === 12 && tunes7c === 12 && why7c >= 12 && longest7c <= 50, `${cards7c} cards, ${why7c} reasons, longest task ${longest7c} ms`);
+  await page.locator('.idea-card >> nth=2').locator('input[name="idea-tune"]').check();
+  await page.locator('.idea-card >> nth=1').locator('input[name="idea-groove"]').check();
+  const useLabel = await page.locator('.idea-batch button:has-text("Use and mix")').innerText();
+  check('ideas combine: tune from one card, groove from another', /tune C, groove B/.test(useLabel), useLabel);
+  // back to the defaults (the best tune and groove) for the 8-tap count
+  await page.locator('.idea-card >> nth=0').locator('input[name="idea-tune"]').check();
+  await page.locator('.idea-card >> nth=0').locator('input[name="idea-groove"]').check();
+  await tap7c('.idea-batch button:has-text("Use and mix")');
+  await page.waitForSelector('.wizard button:has-text("Stop")', { timeout: 15000 });
+  await page.waitForTimeout(1500);
+  const saved7c = await page.evaluate(() => { const p = JSON.parse(localStorage.getItem('swarasense-studio-project') || '{}'); const vols = (p.tracks ?? []).map((t) => t.mix.volume); return { tracks: p.tracks?.length ?? 0, players: (p.tracks ?? []).filter((t) => t.player).length, profile: p.compose?.context?.styleProfileId, pans: new Set((p.tracks ?? []).map((t) => t.mix.pan)).size, limiter: p.master?.limiter?.on, vols: vols.length }; });
+  check('the wizard at its defaults reaches a mixed song in the Studio in 8 taps', taps7c === 8 && saved7c.tracks >= 5 && saved7c.players >= 5 && saved7c.profile === 'massHookAnthem' && saved7c.pans >= 3 && saved7c.limiter === true, `${taps7c} taps; ${JSON.stringify(saved7c)}`);
+  await page.click('.wizard button:has-text("Stop")');
+  await page.click('.wizard .intro-nav button:has-text("Done")');
+  // the Studio's Generate tab: compare ideas and the theme engine on the wizard's song
+  await page.click('.st-tabs button:has-text("Generate")');
+  await page.click('button:has-text("Write 12 ideas")');
+  await page.waitForSelector('.st-gen .idea-batch[aria-busy="false"]', { timeout: 30000 });
+  check('Compare ideas in the Studio writes a batch for the project', await page.locator('.st-gen .idea-card').count() === 12);
+  await page.click('.st-gen .idea-batch button:has-text("Use")');
+  await page.waitForTimeout(300);
+  const scenes7c = await page.locator('.st-scenes tbody tr').count();
+  await page.selectOption('.st-scenes tbody tr >> nth=1 >> select >> nth=0', 'augment');
+  await page.selectOption('.st-scenes tbody tr >> nth=1 >> select >> nth=1', 'heroic');
+  const before7c = await page.locator('.st-head .st-tname').count();
+  await page.click('button:has-text("Write the theme on the scenes")');
+  await page.waitForTimeout(300);
+  const after7c = await page.locator('.st-head .st-tname').count();
+  check('the theme engine writes the theme on the scenes from the markers', scenes7c >= 5 && after7c === before7c + 2, `${scenes7c} scenes; ${before7c} -> ${after7c} tracks`);
+
   // --- 2.0.0-preview.4: auto-tune and vocal sounds on an imported vocal-like clip (a tone 40 cents sharp of A4)
   await clearToasts();
   await page.click('button[title="New project"]');

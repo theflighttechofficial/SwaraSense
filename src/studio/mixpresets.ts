@@ -4,6 +4,7 @@
 //     pan, EQ, compressor and reverb/echo sends per role. All of it lands on the normal mixer controls, so
 //     every value can be changed afterwards, and one undo puts the old mix back.
 //   - vocal presets set the same controls on one audio track.
+import { parsePlayer } from '../compose/part';
 import type { MasterMix, Project, Track, TrackMix } from './model';
 
 export type MixRole = 'lead' | 'vocal' | 'counter' | 'pad' | 'bass' | 'arp' | 'drums' | 'drone' | 'other';
@@ -14,6 +15,15 @@ export function roleOf(t: Track): MixRole {
   if (t.instrument === 'tanpura') return 'drone';
   const r = t.role;
   if (r === 'lead' || r === 'counter' || r === 'pad' || r === 'bass' || r === 'arp') return r;
+  // 3.0 tracks with no generator role: the role their player plays (a project built from a style profile)
+  if (!r) {
+    const c = parsePlayer(t.player)?.composer;
+    if (c === 'melody') return 'lead';
+    if (c === 'hook' || c === 'counter') return 'counter';
+    if (c === 'bass') return 'bass';
+    if (c === 'keys' || c === 'strings') return 'pad';
+    if (c === 'guitar') return 'arp';
+  }
   return 'other';
 }
 

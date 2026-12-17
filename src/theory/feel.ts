@@ -178,3 +178,30 @@ export const WIZARD_MOODS: WizardMood[] = [
   { id: 'epic', name: 'Epic', hint: 'Heroic, powerful, trailer', ragaMoods: ['heroic', 'majestic'], styles: ['cinematic', 'trap', 'edm'], picks: ['shanmukhapriya', 'nattai', 'kalyani', 'hemavati', 'valaji', 'darbari-kanada'] },
   { id: 'mysterious', name: 'Mysterious', hint: 'Night, suspense, dreamy', ragaMoods: ['serene', 'longing'], styles: ['cinematic', 'lofi', 'trap'], picks: ['hindolam', 'vakulabharanam', 'revati', 'chandrakauns', 'todi', 'pantuvarali'] },
 ];
+
+/**
+ * Film situations for the production wizard (FEATURES.md F7.4 step 1): each maps to a wizard mood (for the raga
+ * suggestions) and, per language, the style profiles that suit it, best first ('any' covers the other languages).
+ */
+export type WizardLanguage = 'tamil' | 'telugu' | 'malayalam' | 'kannada' | 'hindi' | 'instrumental';
+export const WIZARD_LANGUAGES: { id: WizardLanguage; name: string; hint: string }[] = [
+  { id: 'tamil', name: 'Tamil', hint: 'Kollywood film and indie' },
+  { id: 'telugu', name: 'Telugu', hint: 'Tollywood film and folk' },
+  { id: 'malayalam', name: 'Malayalam', hint: 'Mollywood film, indie and Kerala sounds' },
+  { id: 'kannada', name: 'Kannada', hint: 'Sandalwood film (general South Indian styles)' },
+  { id: 'hindi', name: 'Hindi', hint: 'Film and pop (general styles)' },
+  { id: 'instrumental', name: 'No words', hint: 'Instrumental, BGM or a theme' },
+];
+export interface WizardScene { id: string; name: string; hint: string; mood: string; profiles: Partial<Record<WizardLanguage | 'any', string[]>> }
+export const WIZARD_SCENES: WizardScene[] = [
+  { id: 'hero', name: 'Hero intro', hint: 'Mass entry, slow-motion walk, a crowd chanting', mood: 'epic', profiles: { tamil: ['massHookAnthem', 'c26Anthem', 'tMass', 'heroOrchestral'], telugu: ['teluguMassDance', 'teMass', 'heroOrchestral'], malayalam: ['heroOrchestral', 'keralaMelam', 'massHookAnthem'], any: ['heroOrchestral', 'massHookAnthem', 'cinematic'] } },
+  { id: 'romance', name: 'Romance', hint: 'Love song, a duet, first meeting', mood: 'romantic', profiles: { tamil: ['tMelody', 'folkOrchestral80s', 'c26Melody', 'romantic'], telugu: ['teMelody', 'romantic'], malayalam: ['malayalamMelody', 'layeredFusion'], any: ['romantic', 'layeredFusion', 'rnb'] } },
+  { id: 'sad', name: 'Sad', hint: 'Heartbreak, loss, missing someone', mood: 'sad', profiles: { tamil: ['c26Sad', 'tSoup', 'tMelody'], telugu: ['teMelody', 'c26Sad'], malayalam: ['malayalamMelody', 'c26Sad'], any: ['c26Sad', 'lofi', 'layeredFusion'] } },
+  { id: 'folk', name: 'Folk celebration', hint: 'Village festival, wedding, street dance', mood: 'dance', profiles: { tamil: ['dappankuthu', 'tKuthu', 'tGaana', 'tFolk'], telugu: ['teluguMassDance', 'teFolk'], malayalam: ['keralaMelam', 'malayalamRap'], any: ['dappankuthu', 'kuthu', 'teluguMassDance'] } },
+  { id: 'devotional', name: 'Devotional', hint: 'Temple, prayer, a festival morning', mood: 'devotional', profiles: { any: ['devotionalBhajan', 'carnaticKriti', 'devotional', 'classical'] } },
+  { id: 'bgm', name: 'BGM / theme', hint: 'Background score, a character theme, a chase', mood: 'mysterious', profiles: { any: ['heroOrchestral', 'c26Bgm', 'cinematic', 'layeredFusion'] } },
+  { id: 'happy', name: 'Happy', hint: 'Friends, a road trip, good news', mood: 'happy', profiles: { tamil: ['c26Bounce', 'tIndie', 'modernPop'], telugu: ['teFolk', 'modernPop'], malayalam: ['malayalamMelody', 'malayalamRap'], any: ['modernPop', 'indie', 'c26Bounce'] } },
+  { id: 'calm', name: 'Calm', hint: 'Night, rain, study, sleep', mood: 'calm', profiles: { any: ['layeredFusion', 'meditation', 'lofi'] } },
+];
+/** The profiles a scene suggests for a language, best first. */
+export const sceneProfiles = (scene: WizardScene, lang: WizardLanguage): string[] => scene.profiles[lang] ?? scene.profiles.any ?? [];
