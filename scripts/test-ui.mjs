@@ -434,6 +434,22 @@ try {
   const classic = (await page.locator('.st-dock-body').innerText()).replace(/\s+/g, ' ');
   check('1.4 tracks keep their classic voice', classic.includes('classic 1.4 voice'), classic.slice(0, 80));
 
+  // --- 3.0 (Phase 7b): build a project from a South Indian film style; every track is written by a player
+  await clearToasts();
+  await page.click('.st-tabs button:has-text("Generate")');
+  await page.waitForSelector('.st-profiles');
+  await page.selectOption('.st-profiles select >> nth=0', 'massHookAnthem');
+  const forms7b = await page.locator('.st-profiles select >> nth=1').locator('option').count();
+  await page.click('.st-profiles button:has-text("Build with players")');
+  await page.waitForFunction(() => [...document.querySelectorAll('.toast')].some((t) => /with the players/.test(t.textContent ?? '')), null, { timeout: 15000 });
+  const tracks7b = await page.locator('.st-head .st-tname').count();
+  await page.waitForTimeout(1500);
+  const saved7b = await page.evaluate(() => { const p = JSON.parse(localStorage.getItem('swarasense-studio-project') || '{}'); return { schema: p.schema, profile: p.compose?.context?.styleProfileId, players: (p.tracks ?? []).filter((t) => t.player).length, notes: (p.tracks ?? []).reduce((a, t) => a + t.regions.reduce((b, r) => b + (r.notes?.length ?? 0) + (r.hits?.length ?? 0), 0), 0), intro: p.compose?.context?.sections?.[0]?.players?.join(',') }; });
+  check('Build with players makes the style\'s tracks and stores its context at schema 2', forms7b === 2 && tracks7b === 9 && saved7b.schema === 2 && saved7b.profile === 'massHookAnthem' && saved7b.players === 9 && saved7b.notes > 500 && saved7b.intro === 'drums,perc,fills,bass', `${tracks7b} tracks; ${JSON.stringify(saved7b)}`);
+  await page.keyboard.press('Control+z');
+  await page.waitForTimeout(300);
+  check('undo returns to the previous project', await page.locator('.st-head .st-tname').count() === 7, `${await page.locator('.st-head .st-tname').count()} tracks`);
+
   // --- 2.0.0-preview.4: auto-tune and vocal sounds on an imported vocal-like clip (a tone 40 cents sharp of A4)
   await clearToasts();
   await page.click('button[title="New project"]');

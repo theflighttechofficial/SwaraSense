@@ -29,3 +29,6 @@ android/app/build/
 android/.gradle/
 android/build/
 *.apk
+
+# Phase 7b listening pack (tools/listen-pack.ts): local WAVs, never committed
+listen-pack/

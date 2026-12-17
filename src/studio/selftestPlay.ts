@@ -10,6 +10,8 @@ import type { ComposerId } from '../compose/part';
 import { runJobs } from '../compose/song';
 import { generateSong, paramsForStyle } from '../generate/arrange';
 import { projectFromSong } from './fromSong';
+import { projectFromProfile } from './fromProfile';
+import { PROFILES } from '../compose/styles';
 import { contextFor, playerOf } from './players';
 
 const SR = 44100;
@@ -290,6 +292,31 @@ export async function playChecks(): Promise<Check[]> {
     for (let i = 0; i < l.length; i++) { if (!Number.isFinite(l[i]) || !Number.isFinite(r[i])) bad++; else peak = Math.max(peak, Math.abs(l[i]), Math.abs(r[i])); }
     const level = rms(l, 0, l.length);
     add('Parts written by the 3.0 players render cleanly', bad === 0 && level > 1e-3 && peak <= 1, `${p.tracks.length} tracks (${jobs.map((j) => j.settings.composer).join(', ')}): rms ${dB(level).toFixed(1)} dBFS, peak ${f2(peak)}, ${bad} bad samples`);
+  }
+
+  // Phase 7b: each South Indian film profile, built as a Studio project, renders 16 beats from its biggest section
+  // on its own presets, through the normal master chain
+  for (const prof of PROFILES.filter((x) => x.group === 'South Indian film')) {
+    const src = projectFromProfile(prof, { seed: 11, raga: 'mohanam' });
+    const ctx = contextFor(src);
+    const big = [...ctx.sections].sort((a, c) => c.energy - a.energy || a.start - c.start)[0];
+    const from = big.start, len = Math.min(16, big.end - big.start);
+    const p: Project = { ...src, lengthBeats: len, markers: [], tempoMap: undefined, bpm: ctx.tempo.bpm };
+    p.tracks = src.tracks.map((t) => {
+      const notes: StudioNote[] = [];
+      const hits: { t: number; s: string; v: number }[] = [];
+      for (const r of t.regions) {
+        for (const n of r.notes ?? []) { const at0 = r.start + n.t - from; if (at0 >= 0 && at0 < len) notes.push({ ...n, t: at0, d: Math.min(n.d, len - at0) }); }
+        for (const h of r.hits ?? []) { const at0 = r.start + h.t - from; if (at0 >= 0 && at0 < len) hits.push({ ...h, t: at0 }); }
+      }
+      return { ...t, regions: [{ id: `r_${t.id}`, name: '', start: 0, length: len, ...(t.kind === 'drums' ? { hits } : { notes }) }] };
+    });
+    const b = await renderProject(p, { tail: 1 });
+    const l = b.getChannelData(0), r = b.getChannelData(1);
+    let peak = 0, bad = 0;
+    for (let i = 0; i < l.length; i++) { if (!Number.isFinite(l[i]) || !Number.isFinite(r[i])) bad++; else peak = Math.max(peak, Math.abs(l[i]), Math.abs(r[i])); }
+    const level = rms(l, 0, l.length);
+    add(`Style "${prof.name}" renders: not silent, no clipping, no bad samples`, bad === 0 && level > 1e-3 && peak <= 1, `${p.tracks.length} tracks, ${big.name} beats ${from}-${from + len}: rms ${dB(level).toFixed(1)} dBFS, peak ${f2(peak)}, ${bad} bad samples`);
   }
 
   return out;
