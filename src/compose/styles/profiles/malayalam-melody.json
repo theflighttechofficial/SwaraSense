@@ -1,0 +1,191 @@
+{
+  "schema": 1,
+  "id": "malayalamMelody",
+  "name": "Malayalam melody",
+  "group": "South Indian film",
+  "blurb": "Melody first: a lyric-led tune with gentle gamaka over acoustic guitar, flute and strings, sparse chords.",
+  "feel": "Gentle indie and film melody: a singing line that leads, fingerpicked guitar, flute answers, soft strings and light mridangam.",
+  "tempo": {
+    "min": 68,
+    "max": 92,
+    "default": 78
+  },
+  "meter": {
+    "talas": [
+      "keherwa"
+    ],
+    "nadai": [
+      4
+    ],
+    "swing": 0,
+    "groove": "laidback"
+  },
+  "forms": [
+    {
+      "id": "full",
+      "name": "Full song",
+      "sections": [
+        {
+          "kind": "intro",
+          "name": "Intro",
+          "lines": 2,
+          "energy": 0.25,
+          "players": [
+            "guitar",
+            "counter"
+          ]
+        },
+        {
+          "kind": "pallavi",
+          "name": "Pallavi",
+          "lines": 4,
+          "energy": 0.45
+        },
+        {
+          "kind": "interlude",
+          "name": "Interlude 1",
+          "lines": 2,
+          "energy": 0.5
+        },
+        {
+          "kind": "charanam",
+          "name": "Charanam 1",
+          "lines": 4,
+          "energy": 0.55
+        },
+        {
+          "kind": "pallavi",
+          "name": "Pallavi",
+          "lines": 4,
+          "energy": 0.5
+        },
+        {
+          "kind": "interlude",
+          "name": "Interlude 2",
+          "lines": 2,
+          "energy": 0.55
+        },
+        {
+          "kind": "charanam",
+          "name": "Charanam 2",
+          "lines": 4,
+          "energy": 0.6
+        },
+        {
+          "kind": "pallavi",
+          "name": "Pallavi",
+          "lines": 4,
+          "energy": 0.55
+        },
+        {
+          "kind": "outro",
+          "name": "Outro",
+          "lines": 1,
+          "energy": 0.25
+        }
+      ]
+    },
+    {
+      "id": "loop",
+      "name": "Loop",
+      "sections": [
+        {
+          "kind": "pallavi",
+          "name": "Pallavi",
+          "lines": 4,
+          "energy": 0.45
+        }
+      ]
+    }
+  ],
+  "players": {
+    "melody": {
+      "style": "lyrical",
+      "complexity": [
+        0.3,
+        0.6
+      ],
+      "intensity": [
+        0.35,
+        0.65
+      ],
+      "instrument": "ind.violin"
+    },
+    "counter": {
+      "style": "answer",
+      "complexity": [
+        0.2,
+        0.5
+      ],
+      "intensity": [
+        0.3,
+        0.6
+      ],
+      "instrument": "ww.flute"
+    },
+    "bass": {
+      "style": "root",
+      "complexity": [
+        0.2,
+        0.5
+      ],
+      "intensity": [
+        0.3,
+        0.6
+      ],
+      "instrument": "ebass.fretless"
+    },
+    "guitar": {
+      "style": "picking",
+      "complexity": [
+        0.3,
+        0.6
+      ],
+      "intensity": [
+        0.3,
+        0.6
+      ],
+      "instrument": "gtr.fingerpick"
+    },
+    "strings": {
+      "style": "swell",
+      "complexity": [
+        0.2,
+        0.4
+      ],
+      "intensity": [
+        0.25,
+        0.55
+      ],
+      "instrument": "str.chamber"
+    },
+    "perc": {
+      "style": "mridangam",
+      "complexity": [
+        0.2,
+        0.5
+      ],
+      "intensity": [
+        0.3,
+        0.6
+      ],
+      "instrument": "kit.carnatic"
+    }
+  },
+  "chords": {
+    "mode": "modal"
+  },
+  "gamaka": {
+    "style": "carnatic",
+    "depth": 0.35
+  },
+  "melody": {
+    "feel": "lyrical",
+    "hook": "aaa-resolve",
+    "register": "mid"
+  },
+  "mix": {
+    "reverb": 0.35,
+    "drone": false
+  }
+}

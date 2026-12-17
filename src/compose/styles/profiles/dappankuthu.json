@@ -1,0 +1,173 @@
+{
+  "schema": 1,
+  "id": "dappankuthu",
+  "name": "Dappankuthu (6/8)",
+  "group": "South Indian film",
+  "blurb": "Drum-led intro, parai, urumi and thavil in 6/8, a nadaswaram lead and a talk-sung gaana hook.",
+  "feel": "Street dance in six: dotted beats of three, layered parai, urumi and thavil, a nadaswaram tune and a shouted talk-sing hook.",
+  "tempo": {
+    "min": 88,
+    "max": 108,
+    "default": 98
+  },
+  "meter": {
+    "talas": [
+      "keherwa"
+    ],
+    "nadai": [
+      3
+    ],
+    "swing": 0,
+    "groove": "tisra"
+  },
+  "forms": [
+    {
+      "id": "full",
+      "name": "Full song",
+      "sections": [
+        {
+          "kind": "intro",
+          "name": "Drum intro",
+          "lines": 2,
+          "energy": 0.6,
+          "players": [
+            "perc",
+            "fills"
+          ]
+        },
+        {
+          "kind": "pallavi",
+          "name": "Pallavi",
+          "lines": 4,
+          "energy": 0.8
+        },
+        {
+          "kind": "interlude",
+          "name": "Interlude 1",
+          "lines": 2,
+          "energy": 0.9
+        },
+        {
+          "kind": "charanam",
+          "name": "Charanam",
+          "lines": 4,
+          "energy": 0.75
+        },
+        {
+          "kind": "pallavi",
+          "name": "Pallavi",
+          "lines": 4,
+          "energy": 0.85
+        },
+        {
+          "kind": "interlude",
+          "name": "Interlude 2",
+          "lines": 2,
+          "energy": 0.95
+        },
+        {
+          "kind": "pallavi",
+          "name": "Pallavi",
+          "lines": 4,
+          "energy": 0.9
+        },
+        {
+          "kind": "outro",
+          "name": "Outro",
+          "lines": 1,
+          "energy": 0.7
+        }
+      ]
+    },
+    {
+      "id": "loop",
+      "name": "Loop",
+      "sections": [
+        {
+          "kind": "pallavi",
+          "name": "Pallavi",
+          "lines": 4,
+          "energy": 0.8
+        }
+      ]
+    }
+  ],
+  "players": {
+    "melody": {
+      "style": "folk",
+      "complexity": [
+        0.4,
+        0.7
+      ],
+      "intensity": [
+        0.6,
+        0.9
+      ],
+      "instrument": "ind.nadaswaram"
+    },
+    "hook": {
+      "style": "chant",
+      "complexity": [
+        0.3,
+        0.6
+      ],
+      "intensity": [
+        0.7,
+        1
+      ],
+      "instrument": "ind.nadaswaram"
+    },
+    "bass": {
+      "style": "root",
+      "complexity": [
+        0.3,
+        0.6
+      ],
+      "intensity": [
+        0.6,
+        0.9
+      ],
+      "instrument": "bass.sub"
+    },
+    "perc": {
+      "style": "kuthu68",
+      "complexity": [
+        0.4,
+        0.7
+      ],
+      "intensity": [
+        0.65,
+        0.95
+      ],
+      "instrument": "kit.tamilfolk"
+    },
+    "fills": {
+      "style": "folk",
+      "complexity": [
+        0.4,
+        0.7
+      ],
+      "intensity": [
+        0.65,
+        0.95
+      ],
+      "instrument": "kit.tamilfolk"
+    }
+  },
+  "chords": {
+    "mode": "modal"
+  },
+  "gamaka": {
+    "style": "film",
+    "depth": 0.35
+  },
+  "melody": {
+    "feel": "gaana",
+    "hook": "chant",
+    "register": "mid"
+  },
+  "mix": {
+    "reverb": 0.2,
+    "drone": false
+  }
+}

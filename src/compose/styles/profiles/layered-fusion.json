@@ -1,0 +1,222 @@
+{
+  "schema": 1,
+  "id": "layeredFusion",
+  "name": "Layered fusion (90s-2000s)",
+  "group": "South Indian film",
+  "blurb": "Long atmospheric intro, synth pads and a wordless choir, a melisma lead over programmed drums and tabla.",
+  "feel": "Studio-layered film fusion: pads, wordless aa choir and a melisma lead, no fixed pallavi repeats, a long atmospheric opening.",
+  "tempo": {
+    "min": 88,
+    "max": 112,
+    "default": 100
+  },
+  "meter": {
+    "talas": [
+      "keherwa"
+    ],
+    "nadai": [
+      4
+    ],
+    "swing": 0,
+    "groove": "straight"
+  },
+  "forms": [
+    {
+      "id": "free",
+      "name": "Free form",
+      "sections": [
+        {
+          "kind": "intro",
+          "name": "Atmosphere",
+          "lines": 4,
+          "energy": 0.25,
+          "players": [
+            "keys",
+            "strings",
+            "bass"
+          ]
+        },
+        {
+          "kind": "composed",
+          "name": "Theme A",
+          "lines": 4,
+          "energy": 0.55
+        },
+        {
+          "kind": "interlude",
+          "name": "Choir break",
+          "lines": 2,
+          "energy": 0.5,
+          "players": [
+            "keys",
+            "strings",
+            "perc",
+            "bass",
+            "counter"
+          ]
+        },
+        {
+          "kind": "composed",
+          "name": "Theme B",
+          "lines": 4,
+          "energy": 0.7
+        },
+        {
+          "kind": "composed",
+          "name": "Theme C",
+          "lines": 4,
+          "energy": 0.8
+        },
+        {
+          "kind": "interlude",
+          "name": "Interlude",
+          "lines": 4,
+          "energy": 0.75
+        },
+        {
+          "kind": "composed",
+          "name": "Theme A'",
+          "lines": 4,
+          "energy": 0.7
+        },
+        {
+          "kind": "outro",
+          "name": "Fade",
+          "lines": 2,
+          "energy": 0.3,
+          "players": [
+            "keys",
+            "strings",
+            "melody"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "loop",
+      "name": "Loop",
+      "sections": [
+        {
+          "kind": "composed",
+          "name": "Theme",
+          "lines": 4,
+          "energy": 0.6
+        }
+      ]
+    }
+  ],
+  "players": {
+    "melody": {
+      "style": "melisma",
+      "complexity": [
+        0.4,
+        0.7
+      ],
+      "intensity": [
+        0.5,
+        0.8
+      ],
+      "instrument": "lead.vocal"
+    },
+    "counter": {
+      "style": "line",
+      "complexity": [
+        0.3,
+        0.6
+      ],
+      "intensity": [
+        0.35,
+        0.65
+      ],
+      "instrument": "ind.violin"
+    },
+    "bass": {
+      "style": "syncopated",
+      "complexity": [
+        0.4,
+        0.7
+      ],
+      "intensity": [
+        0.5,
+        0.8
+      ],
+      "instrument": "bass.analog"
+    },
+    "keys": {
+      "style": "pad",
+      "complexity": [
+        0.2,
+        0.5
+      ],
+      "intensity": [
+        0.4,
+        0.7
+      ],
+      "instrument": "pad.analog"
+    },
+    "strings": {
+      "style": "swell",
+      "complexity": [
+        0.2,
+        0.5
+      ],
+      "intensity": [
+        0.4,
+        0.7
+      ],
+      "instrument": "choir.aah"
+    },
+    "drums": {
+      "style": "pop",
+      "complexity": [
+        0.3,
+        0.6
+      ],
+      "intensity": [
+        0.45,
+        0.75
+      ],
+      "instrument": "kit.studio"
+    },
+    "perc": {
+      "style": "tabla",
+      "complexity": [
+        0.3,
+        0.6
+      ],
+      "intensity": [
+        0.4,
+        0.7
+      ],
+      "instrument": "kit.hindustani"
+    },
+    "fills": {
+      "style": "kit",
+      "complexity": [
+        0.3,
+        0.6
+      ],
+      "intensity": [
+        0.45,
+        0.75
+      ],
+      "instrument": "kit.studio"
+    }
+  },
+  "chords": {
+    "mode": "pop"
+  },
+  "gamaka": {
+    "style": "film",
+    "depth": 0.4
+  },
+  "melody": {
+    "feel": "smooth",
+    "hook": "loop4",
+    "register": "mid"
+  },
+  "mix": {
+    "reverb": 0.45,
+    "drone": false
+  }
+}

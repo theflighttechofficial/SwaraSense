@@ -1,0 +1,120 @@
+{
+  "schema": 1,
+  "id": "keralaMelam",
+  "name": "Kerala melam",
+  "group": "South Indian film",
+  "blurb": "Chenda and ilathalam in panchari stages that halve in length, horn calls and a double-reed tune, ending in a muri. For intros and climaxes.",
+  "feel": "Temple-festival drumming: chenda and cymbals in stages that double in speed, horn calls over a reed tune, a sharp closing flourish.",
+  "tempo": {
+    "min": 72,
+    "max": 96,
+    "default": 84
+  },
+  "meter": {
+    "talas": [
+      "adi"
+    ],
+    "nadai": [
+      4
+    ],
+    "swing": 0,
+    "groove": "straight"
+  },
+  "forms": [
+    {
+      "id": "full",
+      "name": "Full melam",
+      "sections": [
+        {
+          "kind": "intro",
+          "name": "Horn call",
+          "lines": 1,
+          "energy": 0.4,
+          "players": [
+            "hook",
+            "perc"
+          ]
+        },
+        {
+          "kind": "composed",
+          "name": "Panchari",
+          "lines": 24,
+          "energy": 0.85
+        },
+        {
+          "kind": "outro",
+          "name": "Kalasam",
+          "lines": 1,
+          "energy": 1.0,
+          "tempo": 1.15
+        }
+      ]
+    },
+    {
+      "id": "short",
+      "name": "Climax",
+      "sections": [
+        {
+          "kind": "composed",
+          "name": "Panchari",
+          "lines": 12,
+          "energy": 0.9
+        }
+      ]
+    }
+  ],
+  "players": {
+    "melody": {
+      "style": "folk",
+      "complexity": [
+        0.3,
+        0.6
+      ],
+      "intensity": [
+        0.55,
+        0.85
+      ],
+      "instrument": "ind.shehnai"
+    },
+    "hook": {
+      "style": "motif",
+      "complexity": [
+        0.0,
+        0.3
+      ],
+      "intensity": [
+        0.6,
+        0.9
+      ],
+      "instrument": "brass.horn"
+    },
+    "perc": {
+      "style": "melam",
+      "complexity": [
+        0.4,
+        0.7
+      ],
+      "intensity": [
+        0.65,
+        0.95
+      ],
+      "instrument": "kit.kerala"
+    }
+  },
+  "chords": {
+    "mode": "drone"
+  },
+  "gamaka": {
+    "style": "carnatic",
+    "depth": 0.4
+  },
+  "melody": {
+    "feel": "folk",
+    "hook": "chant",
+    "register": "high"
+  },
+  "mix": {
+    "reverb": 0.35,
+    "drone": true
+  }
+}

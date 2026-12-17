@@ -1,0 +1,206 @@
+{
+  "schema": 1,
+  "id": "folkOrchestral80s",
+  "name": "Folk-orchestral 80s (Tamil)",
+  "group": "South Indian film",
+  "blurb": "Flute opening, strings in counterpoint over a moving bass, folk drums under it, flute and strings trading calls in the interludes.",
+  "feel": "Village-to-orchestra film song: a raga tune over a walking bass, string counterpoint, parai under the strings and a tempo lift into the charanam.",
+  "tempo": {
+    "min": 84,
+    "max": 108,
+    "default": 96
+  },
+  "meter": {
+    "talas": [
+      "keherwa"
+    ],
+    "nadai": [
+      4
+    ],
+    "swing": 0,
+    "groove": "push"
+  },
+  "forms": [
+    {
+      "id": "full",
+      "name": "Full song",
+      "sections": [
+        {
+          "kind": "intro",
+          "name": "Flute opening",
+          "lines": 2,
+          "energy": 0.3,
+          "players": [
+            "melody",
+            "strings",
+            "bass"
+          ]
+        },
+        {
+          "kind": "pallavi",
+          "name": "Pallavi",
+          "lines": 4,
+          "energy": 0.6
+        },
+        {
+          "kind": "interlude",
+          "name": "Interlude 1",
+          "lines": 4,
+          "energy": 0.75
+        },
+        {
+          "kind": "charanam",
+          "name": "Charanam 1",
+          "lines": 4,
+          "energy": 0.7,
+          "tempo": 1.04
+        },
+        {
+          "kind": "pallavi",
+          "name": "Pallavi",
+          "lines": 2,
+          "energy": 0.65
+        },
+        {
+          "kind": "interlude",
+          "name": "Interlude 2",
+          "lines": 4,
+          "energy": 0.8
+        },
+        {
+          "kind": "charanam",
+          "name": "Charanam 2",
+          "lines": 4,
+          "energy": 0.75,
+          "tempo": 1.08
+        },
+        {
+          "kind": "pallavi",
+          "name": "Pallavi",
+          "lines": 4,
+          "energy": 0.7
+        },
+        {
+          "kind": "outro",
+          "name": "Outro",
+          "lines": 1,
+          "energy": 0.35
+        }
+      ]
+    },
+    {
+      "id": "loop",
+      "name": "Loop",
+      "sections": [
+        {
+          "kind": "pallavi",
+          "name": "Pallavi",
+          "lines": 4,
+          "energy": 0.6
+        }
+      ]
+    }
+  ],
+  "players": {
+    "melody": {
+      "style": "call",
+      "complexity": [
+        0.4,
+        0.7
+      ],
+      "intensity": [
+        0.5,
+        0.8
+      ],
+      "instrument": "ind.bansuri"
+    },
+    "counter": {
+      "style": "response",
+      "complexity": [
+        0.3,
+        0.6
+      ],
+      "intensity": [
+        0.45,
+        0.75
+      ],
+      "instrument": "str.section"
+    },
+    "bass": {
+      "style": "walking",
+      "complexity": [
+        0.4,
+        0.7
+      ],
+      "intensity": [
+        0.5,
+        0.8
+      ],
+      "instrument": "ebass.finger"
+    },
+    "guitar": {
+      "style": "picking",
+      "complexity": [
+        0.3,
+        0.6
+      ],
+      "intensity": [
+        0.35,
+        0.65
+      ],
+      "instrument": "gtr.nylon"
+    },
+    "strings": {
+      "style": "section",
+      "complexity": [
+        0.3,
+        0.6
+      ],
+      "intensity": [
+        0.4,
+        0.7
+      ],
+      "instrument": "str.chamber"
+    },
+    "perc": {
+      "style": "folk",
+      "complexity": [
+        0.3,
+        0.6
+      ],
+      "intensity": [
+        0.5,
+        0.8
+      ],
+      "instrument": "kit.tamilfolk"
+    },
+    "fills": {
+      "style": "folk",
+      "complexity": [
+        0.3,
+        0.6
+      ],
+      "intensity": [
+        0.5,
+        0.8
+      ],
+      "instrument": "kit.tamilfolk"
+    }
+  },
+  "chords": {
+    "mode": "film"
+  },
+  "gamaka": {
+    "style": "film",
+    "depth": 0.45
+  },
+  "melody": {
+    "feel": "folk",
+    "hook": "call-response",
+    "register": "mid"
+  },
+  "mix": {
+    "reverb": 0.3,
+    "drone": false
+  }
+}

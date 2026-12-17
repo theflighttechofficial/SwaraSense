@@ -1,12 +1,13 @@
 // Generate: build a multi-track arrangement from a style or a plain-language request, bring in songs from the
 // other sections, make new takes of single tracks, and check lyric syllables against the melody.
 import { useMemo, useState } from 'react';
-import { Sparkles, Wand2, RefreshCw, Import, Dices } from 'lucide-react';
+import { Sparkles, Wand2, RefreshCw, Import, Dices, Music } from 'lucide-react';
 import { useStore } from '../../state/store';
 import { GEN_VERSION, generateSong, type GenParams } from '../../generate/arrange';
 import { PHRASINGS, phrasingFor, type PhrasingId } from '../../generate/phrasing';
 import { STYLE_GROUPS, stylesIn, STYLES, type StyleId, type Structure } from '../../generate/styles';
 import { randomSeed } from '../../generate/rng';
+import { PROFILES } from '../../compose/styles/profiles';
 import { RAGAS, getRaga } from '../../theory/ragas';
 import { NOTE_NAMES } from '../../theory/swaras';
 import { countSyllables, fitFor } from '../../theory/syllables';
@@ -48,6 +49,21 @@ export function GeneratePanel() {
   };
 
   const fromSong = () => { if (song) openSongInStudio(song); };
+
+  // 3.0 style profiles (Phase 7b on): the players write every track; the composers load on first use
+  const profiles = PROFILES.filter((p) => !p.legacy);
+  const [profileId, setProfileId] = useState(profiles[0]?.id ?? '');
+  const [formIndex, setFormIndex] = useState(0);
+  const profile = profiles.find((p) => p.id === profileId) ?? profiles[0];
+  const buildProfile = async () => {
+    if (!profile) return;
+    const { buildProjectFromProfile } = await import('../fromProfile');
+    const sa = 12 * (form.tonicOctave + 1) + form.tonicPc;
+    const p = await buildProjectFromProfile(profile, { raga: form.ragaId, sa, seed: form.seed, form: formIndex, name: `${profile.name} in ${getRaga(form.ragaId).name}` });
+    studioEngine.stop();
+    load(p, `Build ${profile.name}`);
+    toast(`Made ${p.tracks.length} tracks with the players, ${Math.round((p.lengthBeats * 60) / p.bpm)} s. Undo returns to the previous project.`, 'ok');
+  };
 
   const newTake = (id: string) => {
     const q = regenerateTrack(project, id, randomSeed());
@@ -118,6 +134,29 @@ export function GeneratePanel() {
           {song && <button className="btn small" onClick={fromSong} title="Turn the song from Create, Tamil 2020s or Compose into editable Studio tracks"><Import size={15} /> Bring in “{song.title}”</button>}
         </div>
       </section>
+
+      {profile && (
+        <section className="st-card st-profiles">
+          <h3><Music size={16} /> South Indian film styles</h3>
+          <p className="muted">Every track is written by a player (Melody, Hook, Bass, Indian percussion…) with the style's instruments and song form. Raga, Sa and seed come from the settings above. Open a track's Player to change its style or write a new idea.</p>
+          <div className="st-form">
+            <label>Style
+              <select value={profile.id} onChange={(e) => { setProfileId(e.target.value); setFormIndex(0); }}>
+                {profiles.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+              </select>
+            </label>
+            <label>Form
+              <select value={formIndex} onChange={(e) => setFormIndex(Number(e.target.value))}>
+                {profile.forms.map((f, i) => <option key={f.id} value={i}>{f.name}</option>)}
+              </select>
+            </label>
+          </div>
+          <p className="muted">{profile.blurb}</p>
+          <div className="st-row-btns">
+            <button className="btn primary small" onClick={() => void buildProfile()}><Wand2 size={15} /> Build with players</button>
+          </div>
+        </section>
+      )}
 
       <section className="st-card">
         <h3><RefreshCw size={16} /> New takes</h3>

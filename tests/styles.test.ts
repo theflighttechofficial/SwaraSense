@@ -9,6 +9,7 @@ import { composePart } from '../src/compose/levels';
 import { COMPOSER_IDS, type TrackPart } from '../src/compose/part';
 import { contextFromProfile, playersFor, PROFILE_BY_ID, PROFILES, validateProfile, type StyleProfile } from '../src/compose/styles';
 import { INSTRUMENTS } from '../src/engine/voices';
+import { getPreset } from '../src/studio/instruments/presets';
 import { STYLE_PHRASING } from '../src/generate/phrasing';
 import { KITS } from '../src/generate/rhythm';
 import { STYLE_LIST, STYLES } from '../src/generate/styles';
@@ -20,7 +21,7 @@ const hashPart = (p: TrackPart) => hashNotes([...p.notes.map((n) => ({ ...n, g: 
 
 describe('style profiles', () => {
   it('every shipped profile validates, has a unique id and is listed', () => {
-    expect(PROFILES.length).toBe(32);
+    expect(PROFILES.length).toBe(43);
     for (const p of PROFILES) expect(validateProfile(p), p.id).toEqual([]);
     expect(new Set(PROFILES.map((p) => p.id)).size).toBe(PROFILES.length);
     const files = readdirSync(DIR).filter((f) => f.endsWith('.json')).sort();
@@ -28,6 +29,8 @@ describe('style profiles', () => {
     for (const f of files) expect(validateProfile(JSON.parse(readFileSync(`${DIR}/${f}`, 'utf8'))), f).toEqual([]);
   });
 
+  // Profiles from the 2.0 generator name its voices and kits; the 3.0 profiles (Phase 7b on) name Studio presets
+  // (kit.* for drum tracks), which the Studio builder loads.
   it('players use real instruments and kits, and styles their composers know', () => {
     const kits = new Set(KITS.map((k) => k.id));
     for (const p of PROFILES) {
@@ -35,10 +38,14 @@ describe('style profiles', () => {
         const s = p.players[id];
         if (!s) continue;
         const hits = COMPOSERS[id].kind === 'hits';
-        expect(hits ? kits.has(s.instrument as never) : s.instrument in INSTRUMENTS, `${p.id} ${id} ${s.instrument}`).toBe(true);
+        const preset = getPreset(s.instrument);
+        const ok = p.legacy
+          ? hits ? kits.has(s.instrument as never) : s.instrument in INSTRUMENTS
+          : !!preset && (preset.category === 'Drums') === hits;
+        expect(ok, `${p.id} ${id} ${s.instrument}`).toBe(true);
       }
-      expect(p.players.melody, p.id).toBeDefined();
-      for (const r of Object.values(p.legacy!.instruments)) expect(r in INSTRUMENTS, `${p.id} ${r}`).toBe(true);
+      expect(p.players.melody ?? p.players.perc, p.id).toBeDefined();
+      for (const r of Object.values(p.legacy?.instruments ?? {})) expect(r in INSTRUMENTS, `${p.id} ${r}`).toBe(true);
     }
   });
 
@@ -132,14 +139,24 @@ describe('style profiles', () => {
         "c26Melody": "1928fbccfb2dd3",
         "c26RapHook": "0f97d2014f86e8",
         "c26Sad": "10ddcd83a247ea",
+        "carnaticKriti": "13f70e963fb3fe",
         "cinematic": "18c2e73e49cf1b",
         "classical": "1ca2f276be4d8d",
+        "dappankuthu": "1b91998c5ea917",
         "devotional": "055614c282d794",
+        "devotionalBhajan": "0bdf9fbbb2514a",
         "edm": "0a099d078a3655",
         "film80s": "1c90e79acc970e",
+        "folkOrchestral80s": "1091f4c3d83386",
+        "heroOrchestral": "0eebeb307ec4c6",
         "indie": "1e66fcdcfe28cc",
+        "keralaMelam": "073751b16a3d7a",
         "kuthu": "0be361af15c4f3",
+        "layeredFusion": "1fc18aa7d8556c",
         "lofi": "15196cf9aeb82c",
+        "malayalamMelody": "08c89584215c9c",
+        "malayalamRap": "0f32dc1df2f415",
+        "massHookAnthem": "19bff11fdecf37",
         "meditation": "1efc28b698d303",
         "modernPop": "111a3672d94eda",
         "rnb": "0c2480af363604",
@@ -157,6 +174,7 @@ describe('style profiles', () => {
         "teFolk": "1c4d9826a15422",
         "teMass": "060c09716b3825",
         "teMelody": "0c146d634d5427",
+        "teluguMassDance": "08454d5bb0dff3",
         "trap": "03ccd91f275a58",
       }
     `);

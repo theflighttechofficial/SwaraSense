@@ -1,0 +1,217 @@
+{
+  "schema": 1,
+  "id": "malayalamRap",
+  "name": "Malayalam rap / new-wave",
+  "group": "South Indian film",
+  "blurb": "Trap beat and 808 under rap sections, a sung hook between them, chenda colour from the folk kit.",
+  "feel": "New-wave rap: trap drums and 808, rap verses left open for the voice, a sung loop hook, chenda strokes for local colour.",
+  "tempo": {
+    "min": 86,
+    "max": 100,
+    "default": 92
+  },
+  "meter": {
+    "talas": [
+      "keherwa"
+    ],
+    "nadai": [
+      4
+    ],
+    "swing": 0,
+    "groove": "straight"
+  },
+  "forms": [
+    {
+      "id": "full",
+      "name": "Full song",
+      "sections": [
+        {
+          "kind": "intro",
+          "name": "Intro",
+          "lines": 2,
+          "energy": 0.4,
+          "players": [
+            "keys",
+            "perc",
+            "bass"
+          ]
+        },
+        {
+          "kind": "pallavi",
+          "name": "Hook",
+          "lines": 4,
+          "energy": 0.7
+        },
+        {
+          "kind": "rap",
+          "name": "Rap 1",
+          "lines": 4,
+          "energy": 0.75,
+          "players": [
+            "drums",
+            "bass",
+            "keys",
+            "perc",
+            "fills"
+          ]
+        },
+        {
+          "kind": "pallavi",
+          "name": "Hook",
+          "lines": 4,
+          "energy": 0.75
+        },
+        {
+          "kind": "rap",
+          "name": "Rap 2",
+          "lines": 4,
+          "energy": 0.8,
+          "players": [
+            "drums",
+            "bass",
+            "keys",
+            "perc",
+            "fills"
+          ]
+        },
+        {
+          "kind": "interlude",
+          "name": "Folk break",
+          "lines": 2,
+          "energy": 0.6,
+          "players": [
+            "perc",
+            "melody",
+            "keys"
+          ]
+        },
+        {
+          "kind": "pallavi",
+          "name": "Hook",
+          "lines": 4,
+          "energy": 0.85
+        },
+        {
+          "kind": "outro",
+          "name": "Outro",
+          "lines": 1,
+          "energy": 0.4
+        }
+      ]
+    },
+    {
+      "id": "loop",
+      "name": "Loop",
+      "sections": [
+        {
+          "kind": "rap",
+          "name": "Rap",
+          "lines": 4,
+          "energy": 0.75
+        }
+      ]
+    }
+  ],
+  "players": {
+    "melody": {
+      "style": "lyrical",
+      "complexity": [
+        0.3,
+        0.6
+      ],
+      "intensity": [
+        0.45,
+        0.75
+      ],
+      "instrument": "ind.bansuri"
+    },
+    "hook": {
+      "style": "loop4",
+      "complexity": [
+        0.3,
+        0.6
+      ],
+      "intensity": [
+        0.6,
+        0.9
+      ],
+      "instrument": "pluck.bell"
+    },
+    "bass": {
+      "style": "pulse",
+      "complexity": [
+        0.3,
+        0.6
+      ],
+      "intensity": [
+        0.6,
+        0.9
+      ],
+      "instrument": "bass.808"
+    },
+    "keys": {
+      "style": "pad",
+      "complexity": [
+        0.2,
+        0.5
+      ],
+      "intensity": [
+        0.4,
+        0.7
+      ],
+      "instrument": "ep.mellow"
+    },
+    "drums": {
+      "style": "trap",
+      "complexity": [
+        0.4,
+        0.7
+      ],
+      "intensity": [
+        0.6,
+        0.9
+      ],
+      "instrument": "kit.trap"
+    },
+    "perc": {
+      "style": "folk",
+      "complexity": [
+        0.3,
+        0.6
+      ],
+      "intensity": [
+        0.45,
+        0.75
+      ],
+      "instrument": "kit.kerala"
+    },
+    "fills": {
+      "style": "electronic",
+      "complexity": [
+        0.3,
+        0.6
+      ],
+      "intensity": [
+        0.55,
+        0.85
+      ],
+      "instrument": "kit.trap"
+    }
+  },
+  "chords": {
+    "mode": "pop"
+  },
+  "gamaka": {
+    "style": "film",
+    "depth": 0.3
+  },
+  "melody": {
+    "feel": "boombap",
+    "hook": "loop4",
+    "register": "low"
+  },
+  "mix": {
+    "reverb": 0.25,
+    "drone": false
+  }
+}

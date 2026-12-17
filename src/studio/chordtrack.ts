@@ -2,6 +2,7 @@
 // written here so the Studio never edits the context by hand. Chord roots are semitones from Sa.
 import { contextFromProject, parseContext, type ChordEvent, type MusicalContext } from '../compose/context';
 import { blockVoicing, progressionIdeas, rankChords, suggestProgressions, type HarmonyMode } from '../compose/chords';
+import { parsePlayer } from '../compose/part';
 import type { NoteEv } from '../generate/types';
 import type { Project, StudioNote, Track } from './model';
 
@@ -24,7 +25,8 @@ export function withChords(p: Project, chords: readonly ChordEvent[]): Project {
 export function leadTrackOf(p: Project): Track | undefined {
   const inst = p.tracks.filter((t) => t.kind === 'instrument' && t.role !== 'drone' && t.role !== 'pad' && t.role !== 'bass');
   const count = (t: Track) => t.regions.reduce((a, r) => a + (r.notes?.length ?? 0), 0);
-  return inst.find((t) => t.role === 'lead') ?? [...inst].sort((a, b) => count(b) - count(a))[0];
+  // the generator's lead, else the track a melody player writes (projects from a style profile), else the busiest
+  return inst.find((t) => t.role === 'lead') ?? inst.find((t) => parsePlayer(t.player)?.composer === 'melody') ?? [...inst].sort((a, b) => count(b) - count(a))[0];
 }
 
 /** The melody the harmoniser fits (the lead track's notes), semitones from Sa in song time. */

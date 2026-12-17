@@ -1,0 +1,218 @@
+{
+  "schema": 1,
+  "id": "heroOrchestral",
+  "name": "Hero theme (orchestral)",
+  "group": "South Indian film",
+  "blurb": "A three-to-five-note theme high on brass and strings, taiko hits, chenda colour, built up layer by layer.",
+  "feel": "Orchestral hero theme: a short motif stated high and moved up, taiko and chenda hits, each section adding a layer of the orchestra.",
+  "tempo": {
+    "min": 84,
+    "max": 100,
+    "default": 92
+  },
+  "meter": {
+    "talas": [
+      "keherwa"
+    ],
+    "nadai": [
+      4
+    ],
+    "swing": 0,
+    "groove": "straight"
+  },
+  "forms": [
+    {
+      "id": "full",
+      "name": "Build",
+      "sections": [
+        {
+          "kind": "intro",
+          "name": "Pulse",
+          "lines": 1,
+          "energy": 0.3,
+          "players": [
+            "strings",
+            "perc"
+          ]
+        },
+        {
+          "kind": "pallavi",
+          "name": "Theme",
+          "lines": 2,
+          "energy": 0.5,
+          "players": [
+            "hook",
+            "strings",
+            "bass",
+            "perc"
+          ]
+        },
+        {
+          "kind": "pallavi",
+          "name": "Theme + brass",
+          "lines": 2,
+          "energy": 0.7,
+          "players": [
+            "hook",
+            "strings",
+            "bass",
+            "perc",
+            "drums",
+            "keys"
+          ]
+        },
+        {
+          "kind": "interlude",
+          "name": "Build",
+          "lines": 2,
+          "energy": 0.8,
+          "rest": 1,
+          "tempo": 1.06
+        },
+        {
+          "kind": "drop",
+          "name": "Climax",
+          "lines": 4,
+          "energy": 1.0
+        },
+        {
+          "kind": "outro",
+          "name": "Tag",
+          "lines": 1,
+          "energy": 0.5,
+          "players": [
+            "hook",
+            "strings",
+            "keys"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "loop",
+      "name": "Loop",
+      "sections": [
+        {
+          "kind": "drop",
+          "name": "Climax",
+          "lines": 4,
+          "energy": 1.0
+        }
+      ]
+    }
+  ],
+  "players": {
+    "melody": {
+      "style": "film",
+      "complexity": [
+        0.3,
+        0.6
+      ],
+      "intensity": [
+        0.5,
+        0.8
+      ],
+      "instrument": "str.section"
+    },
+    "hook": {
+      "style": "motif",
+      "complexity": [
+        0.3,
+        0.6
+      ],
+      "intensity": [
+        0.65,
+        0.95
+      ],
+      "instrument": "brass.section"
+    },
+    "bass": {
+      "style": "root",
+      "complexity": [
+        0.2,
+        0.5
+      ],
+      "intensity": [
+        0.55,
+        0.85
+      ],
+      "instrument": "str.contrabass"
+    },
+    "keys": {
+      "style": "pad",
+      "complexity": [
+        0.2,
+        0.4
+      ],
+      "intensity": [
+        0.45,
+        0.75
+      ],
+      "instrument": "choir.ooh"
+    },
+    "strings": {
+      "style": "section",
+      "complexity": [
+        0.4,
+        0.7
+      ],
+      "intensity": [
+        0.55,
+        0.85
+      ],
+      "instrument": "str.section"
+    },
+    "drums": {
+      "style": "epic",
+      "complexity": [
+        0.4,
+        0.7
+      ],
+      "intensity": [
+        0.65,
+        0.95
+      ],
+      "instrument": "kit.cinematic"
+    },
+    "perc": {
+      "style": "folk",
+      "complexity": [
+        0.3,
+        0.6
+      ],
+      "intensity": [
+        0.55,
+        0.85
+      ],
+      "instrument": "kit.kerala"
+    },
+    "fills": {
+      "style": "epic",
+      "complexity": [
+        0.4,
+        0.7
+      ],
+      "intensity": [
+        0.65,
+        0.95
+      ],
+      "instrument": "kit.cinematic"
+    }
+  },
+  "chords": {
+    "mode": "cinematic"
+  },
+  "gamaka": {
+    "style": "film",
+    "depth": 0.25
+  },
+  "melody": {
+    "feel": "heroic",
+    "hook": "aaa-resolve",
+    "register": "high"
+  },
+  "mix": {
+    "reverb": 0.45,
+    "drone": false
+  }
+}

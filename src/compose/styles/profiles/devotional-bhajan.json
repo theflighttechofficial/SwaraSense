@@ -1,0 +1,164 @@
+{
+  "schema": 1,
+  "id": "devotionalBhajan",
+  "name": "Devotional (bhajan / kriti-light)",
+  "group": "South Indian film",
+  "blurb": "Leader and chorus in call and response over harmonium and tanpura drone, tabla, speeding up at the end.",
+  "feel": "Group devotional song: a leader line answered by a wordless chorus, harmonium, tanpura and tabla, an accelerando to the close.",
+  "tempo": {
+    "min": 72,
+    "max": 96,
+    "default": 80
+  },
+  "meter": {
+    "talas": [
+      "keherwa",
+      "adi"
+    ],
+    "nadai": [
+      4
+    ],
+    "swing": 0,
+    "groove": "straight"
+  },
+  "forms": [
+    {
+      "id": "full",
+      "name": "Full bhajan",
+      "sections": [
+        {
+          "kind": "intro",
+          "name": "Opening",
+          "lines": 1,
+          "energy": 0.25,
+          "players": [
+            "keys",
+            "melody"
+          ]
+        },
+        {
+          "kind": "pallavi",
+          "name": "Pallavi",
+          "lines": 4,
+          "energy": 0.45
+        },
+        {
+          "kind": "charanam",
+          "name": "Charanam 1",
+          "lines": 4,
+          "energy": 0.55
+        },
+        {
+          "kind": "pallavi",
+          "name": "Pallavi",
+          "lines": 2,
+          "energy": 0.55
+        },
+        {
+          "kind": "charanam",
+          "name": "Charanam 2",
+          "lines": 4,
+          "energy": 0.65
+        },
+        {
+          "kind": "pallavi",
+          "name": "Pallavi (faster)",
+          "lines": 4,
+          "energy": 0.8,
+          "tempo": 1.25
+        },
+        {
+          "kind": "pallavi",
+          "name": "Pallavi (fastest)",
+          "lines": 2,
+          "energy": 0.95,
+          "tempo": 1.5
+        },
+        {
+          "kind": "outro",
+          "name": "Close",
+          "lines": 1,
+          "energy": 0.4
+        }
+      ]
+    },
+    {
+      "id": "loop",
+      "name": "Loop",
+      "sections": [
+        {
+          "kind": "pallavi",
+          "name": "Pallavi",
+          "lines": 4,
+          "energy": 0.5
+        }
+      ]
+    }
+  ],
+  "players": {
+    "melody": {
+      "style": "lyrical",
+      "complexity": [
+        0.3,
+        0.6
+      ],
+      "intensity": [
+        0.4,
+        0.7
+      ],
+      "instrument": "ind.bansuri"
+    },
+    "hook": {
+      "style": "call-response",
+      "complexity": [
+        0.2,
+        0.5
+      ],
+      "intensity": [
+        0.45,
+        0.75
+      ],
+      "instrument": "choir.aah"
+    },
+    "keys": {
+      "style": "pad",
+      "complexity": [
+        0.2,
+        0.4
+      ],
+      "intensity": [
+        0.35,
+        0.65
+      ],
+      "instrument": "ind.harmonium"
+    },
+    "perc": {
+      "style": "tabla",
+      "complexity": [
+        0.3,
+        0.6
+      ],
+      "intensity": [
+        0.45,
+        0.75
+      ],
+      "instrument": "kit.hindustani"
+    }
+  },
+  "chords": {
+    "mode": "drone"
+  },
+  "gamaka": {
+    "style": "carnatic",
+    "depth": 0.5
+  },
+  "melody": {
+    "feel": "chant",
+    "hook": "call-response",
+    "register": "mid"
+  },
+  "mix": {
+    "reverb": 0.35,
+    "drone": true
+  }
+}

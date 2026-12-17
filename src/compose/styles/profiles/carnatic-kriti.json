@@ -1,0 +1,136 @@
+{
+  "schema": 1,
+  "id": "carnaticKriti",
+  "name": "Carnatic concert (kriti form)",
+  "group": "South Indian film",
+  "blurb": "Pallavi, anupallavi and charanam with sangatis that add an ornament each time, a kalpanaswaram ending in a tihai, mridangam and drone.",
+  "feel": "Concert kriti: a slow alapana, then pallavi, anupallavi and charanam with growing sangatis, fast swara runs and a tihai onto the sama.",
+  "tempo": {
+    "min": 60,
+    "max": 88,
+    "default": 72
+  },
+  "meter": {
+    "talas": [
+      "adi"
+    ],
+    "nadai": [
+      4
+    ],
+    "swing": 0,
+    "groove": "straight"
+  },
+  "forms": [
+    {
+      "id": "kriti",
+      "name": "Kriti",
+      "sections": [
+        {
+          "kind": "alapana",
+          "name": "Alapana",
+          "lines": 2,
+          "energy": 0.3,
+          "players": [
+            "melody"
+          ]
+        },
+        {
+          "kind": "pallavi",
+          "name": "Pallavi",
+          "lines": 3,
+          "energy": 0.55
+        },
+        {
+          "kind": "anupallavi",
+          "name": "Anupallavi",
+          "lines": 3,
+          "energy": 0.6
+        },
+        {
+          "kind": "charanam",
+          "name": "Charanam",
+          "lines": 4,
+          "energy": 0.7
+        },
+        {
+          "kind": "kalpanaswaram",
+          "name": "Kalpanaswaram",
+          "lines": 2,
+          "energy": 0.85
+        },
+        {
+          "kind": "tihai",
+          "name": "Tihai",
+          "lines": 1,
+          "energy": 0.6
+        }
+      ]
+    },
+    {
+      "id": "short",
+      "name": "Pallavi only",
+      "sections": [
+        {
+          "kind": "pallavi",
+          "name": "Pallavi",
+          "lines": 3,
+          "energy": 0.55
+        },
+        {
+          "kind": "kalpanaswaram",
+          "name": "Kalpanaswaram",
+          "lines": 2,
+          "energy": 0.8
+        },
+        {
+          "kind": "tihai",
+          "name": "Tihai",
+          "lines": 1,
+          "energy": 0.6
+        }
+      ]
+    }
+  ],
+  "players": {
+    "melody": {
+      "style": "kriti",
+      "complexity": [
+        0.5,
+        0.8
+      ],
+      "intensity": [
+        0.5,
+        0.8
+      ],
+      "instrument": "ind.violin"
+    },
+    "perc": {
+      "style": "mridangam",
+      "complexity": [
+        0.4,
+        0.7
+      ],
+      "intensity": [
+        0.45,
+        0.75
+      ],
+      "instrument": "kit.carnatic"
+    }
+  },
+  "chords": {
+    "mode": "drone"
+  },
+  "gamaka": {
+    "style": "carnatic",
+    "depth": 0.7
+  },
+  "melody": {
+    "feel": "kriti",
+    "hook": "aaa-resolve",
+    "register": "mid"
+  },
+  "mix": {
+    "reverb": 0.3,
+    "drone": true
+  }
+}

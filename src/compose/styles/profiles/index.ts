@@ -34,6 +34,18 @@ import c26Bounce from './c26-bounce.json';
 import c26Bgm from './c26-bgm.json';
 import c26Sad from './c26-sad.json';
 import c26RapHook from './c26-rap-hook.json';
+// Phase 7b: the South Indian film set (FEATURES.md F7.2). No legacy block, so the 2.0 generator does not list them.
+import folkOrchestral80s from './folk-orchestral80s.json';
+import layeredFusion from './layered-fusion.json';
+import massHookAnthem from './mass-hook-anthem.json';
+import teluguMassDance from './telugu-mass-dance.json';
+import dappankuthu from './dappankuthu.json';
+import keralaMelam from './kerala-melam.json';
+import malayalamMelody from './malayalam-melody.json';
+import malayalamRap from './malayalam-rap.json';
+import devotionalBhajan from './devotional-bhajan.json';
+import carnaticKriti from './carnatic-kriti.json';
+import heroOrchestral from './hero-orchestral.json';
 
 /** Every shipped profile (validated by tests/styles.test.ts). */
 export const PROFILES: readonly StyleProfile[] = [
@@ -41,4 +53,6 @@ export const PROFILES: readonly StyleProfile[] = [
   modernPop, edm, trap, indie, cinematic, rnb, tKuthu, tGaana,
   tMelody, tMass, tRap, tIndie, tSoup, tFolk, tRetro, teMass,
   teFolk, teMelody, c26Anthem, c26Melody, c26Bounce, c26Bgm, c26Sad, c26RapHook,
+  folkOrchestral80s, layeredFusion, massHookAnthem, teluguMassDance, dappankuthu, keralaMelam, malayalamMelody,
+  malayalamRap, devotionalBhajan, carnaticKriti, heroOrchestral,
 ] as StyleProfile[];

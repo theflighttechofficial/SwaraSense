@@ -1,0 +1,211 @@
+{
+  "schema": 1,
+  "id": "teluguMassDance",
+  "name": "Telugu mass dance",
+  "group": "South Indian film",
+  "blurb": "A four-note loop hook on a shehnai-like lead, folk drums over an EDM kick, high energy from start to end, no anupallavi.",
+  "feel": "Full-energy dance number: a looping four-note hook, folk percussion layered on a dance kick, nadaswaram and shehnai colours.",
+  "tempo": {
+    "min": 145,
+    "max": 165,
+    "default": 155
+  },
+  "meter": {
+    "talas": [
+      "keherwa"
+    ],
+    "nadai": [
+      4
+    ],
+    "swing": 0,
+    "groove": "push"
+  },
+  "forms": [
+    {
+      "id": "full",
+      "name": "Full song",
+      "sections": [
+        {
+          "kind": "intro",
+          "name": "Intro",
+          "lines": 2,
+          "energy": 0.75
+        },
+        {
+          "kind": "pallavi",
+          "name": "Pallavi",
+          "lines": 4,
+          "energy": 0.85
+        },
+        {
+          "kind": "interlude",
+          "name": "Interlude 1",
+          "lines": 4,
+          "energy": 0.95
+        },
+        {
+          "kind": "charanam",
+          "name": "Charanam 1",
+          "lines": 4,
+          "energy": 0.85
+        },
+        {
+          "kind": "pallavi",
+          "name": "Pallavi",
+          "lines": 4,
+          "energy": 0.9
+        },
+        {
+          "kind": "interlude",
+          "name": "Interlude 2",
+          "lines": 4,
+          "energy": 1.0
+        },
+        {
+          "kind": "charanam",
+          "name": "Charanam 2",
+          "lines": 4,
+          "energy": 0.9
+        },
+        {
+          "kind": "pallavi",
+          "name": "Pallavi",
+          "lines": 4,
+          "energy": 0.95
+        },
+        {
+          "kind": "outro",
+          "name": "Outro",
+          "lines": 1,
+          "energy": 0.8
+        }
+      ]
+    },
+    {
+      "id": "loop",
+      "name": "Loop",
+      "sections": [
+        {
+          "kind": "pallavi",
+          "name": "Pallavi",
+          "lines": 4,
+          "energy": 0.9
+        }
+      ]
+    }
+  ],
+  "players": {
+    "melody": {
+      "style": "film",
+      "complexity": [
+        0.4,
+        0.7
+      ],
+      "intensity": [
+        0.65,
+        0.95
+      ],
+      "instrument": "ind.nadaswaram"
+    },
+    "hook": {
+      "style": "loop4",
+      "complexity": [
+        0.3,
+        0.6
+      ],
+      "intensity": [
+        0.75,
+        1
+      ],
+      "instrument": "ind.shehnai"
+    },
+    "counter": {
+      "style": "answer",
+      "complexity": [
+        0.3,
+        0.6
+      ],
+      "intensity": [
+        0.6,
+        0.9
+      ],
+      "instrument": "brass.section"
+    },
+    "bass": {
+      "style": "kuthu",
+      "complexity": [
+        0.4,
+        0.7
+      ],
+      "intensity": [
+        0.7,
+        1
+      ],
+      "instrument": "bass.808"
+    },
+    "keys": {
+      "style": "player",
+      "complexity": [
+        0.4,
+        0.7
+      ],
+      "intensity": [
+        0.6,
+        0.9
+      ],
+      "instrument": "pluck.stab"
+    },
+    "drums": {
+      "style": "house",
+      "complexity": [
+        0.4,
+        0.7
+      ],
+      "intensity": [
+        0.7,
+        1
+      ],
+      "instrument": "kit.dance"
+    },
+    "perc": {
+      "style": "folk",
+      "complexity": [
+        0.5,
+        0.8
+      ],
+      "intensity": [
+        0.7,
+        1
+      ],
+      "instrument": "kit.tamilfolk"
+    },
+    "fills": {
+      "style": "folk",
+      "complexity": [
+        0.5,
+        0.8
+      ],
+      "intensity": [
+        0.7,
+        1
+      ],
+      "instrument": "kit.tamilfolk"
+    }
+  },
+  "chords": {
+    "mode": "pop"
+  },
+  "gamaka": {
+    "style": "film",
+    "depth": 0.35
+  },
+  "melody": {
+    "feel": "dance",
+    "hook": "loop4",
+    "register": "high"
+  },
+  "mix": {
+    "reverb": 0.25,
+    "drone": false
+  }
+}

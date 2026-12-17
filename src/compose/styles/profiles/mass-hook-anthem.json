@@ -1,0 +1,231 @@
+{
+  "schema": 1,
+  "id": "massHookAnthem",
+  "name": "Mass hook anthem",
+  "group": "South Indian film",
+  "blurb": "A one- or two-word chant hook, brass and nadaswaram over 808, rock guitar and big drums, a pause for cheers before each drop.",
+  "feel": "2020s mass number: drum-led intro, a shoutable chant hook, rock guitar and 808 sub, a short silence before each drop for the crowd.",
+  "tempo": {
+    "min": 140,
+    "max": 160,
+    "default": 150
+  },
+  "meter": {
+    "talas": [
+      "keherwa"
+    ],
+    "nadai": [
+      4
+    ],
+    "swing": 0,
+    "groove": "push"
+  },
+  "forms": [
+    {
+      "id": "full",
+      "name": "Full song",
+      "sections": [
+        {
+          "kind": "intro",
+          "name": "Drum intro",
+          "lines": 2,
+          "energy": 0.5,
+          "players": [
+            "drums",
+            "perc",
+            "fills",
+            "bass"
+          ]
+        },
+        {
+          "kind": "pallavi",
+          "name": "Pallavi",
+          "lines": 4,
+          "energy": 0.7
+        },
+        {
+          "kind": "interlude",
+          "name": "Build",
+          "lines": 2,
+          "energy": 0.8,
+          "rest": 2
+        },
+        {
+          "kind": "drop",
+          "name": "Drop",
+          "lines": 4,
+          "energy": 1.0
+        },
+        {
+          "kind": "charanam",
+          "name": "Charanam",
+          "lines": 4,
+          "energy": 0.7
+        },
+        {
+          "kind": "interlude",
+          "name": "Build 2",
+          "lines": 2,
+          "energy": 0.85,
+          "rest": 2
+        },
+        {
+          "kind": "drop",
+          "name": "Drop 2",
+          "lines": 4,
+          "energy": 1.0
+        },
+        {
+          "kind": "pallavi",
+          "name": "Pallavi",
+          "lines": 4,
+          "energy": 0.85
+        },
+        {
+          "kind": "outro",
+          "name": "Outro",
+          "lines": 1,
+          "energy": 0.5
+        }
+      ]
+    },
+    {
+      "id": "loop",
+      "name": "Loop",
+      "sections": [
+        {
+          "kind": "drop",
+          "name": "Drop",
+          "lines": 4,
+          "energy": 1.0
+        }
+      ]
+    }
+  ],
+  "players": {
+    "melody": {
+      "style": "film",
+      "complexity": [
+        0.3,
+        0.6
+      ],
+      "intensity": [
+        0.6,
+        0.9
+      ],
+      "instrument": "brass.section"
+    },
+    "hook": {
+      "style": "chant",
+      "complexity": [
+        0.2,
+        0.5
+      ],
+      "intensity": [
+        0.75,
+        1
+      ],
+      "instrument": "brass.section"
+    },
+    "counter": {
+      "style": "answer",
+      "complexity": [
+        0.3,
+        0.6
+      ],
+      "intensity": [
+        0.55,
+        0.85
+      ],
+      "instrument": "ind.nadaswaram"
+    },
+    "bass": {
+      "style": "pulse",
+      "complexity": [
+        0.4,
+        0.7
+      ],
+      "intensity": [
+        0.65,
+        0.95
+      ],
+      "instrument": "bass.808"
+    },
+    "guitar": {
+      "style": "strum",
+      "complexity": [
+        0.4,
+        0.7
+      ],
+      "intensity": [
+        0.6,
+        0.9
+      ],
+      "instrument": "gtr.crunch"
+    },
+    "strings": {
+      "style": "swell",
+      "complexity": [
+        0.2,
+        0.5
+      ],
+      "intensity": [
+        0.5,
+        0.8
+      ],
+      "instrument": "choir.aah"
+    },
+    "drums": {
+      "style": "epic",
+      "complexity": [
+        0.4,
+        0.7
+      ],
+      "intensity": [
+        0.65,
+        0.95
+      ],
+      "instrument": "kit.cinematic"
+    },
+    "perc": {
+      "style": "folk",
+      "complexity": [
+        0.4,
+        0.7
+      ],
+      "intensity": [
+        0.6,
+        0.9
+      ],
+      "instrument": "kit.tamilfolk"
+    },
+    "fills": {
+      "style": "epic",
+      "complexity": [
+        0.4,
+        0.7
+      ],
+      "intensity": [
+        0.65,
+        0.95
+      ],
+      "instrument": "kit.cinematic"
+    }
+  },
+  "chords": {
+    "mode": "cinematic"
+  },
+  "gamaka": {
+    "style": "film",
+    "depth": 0.3
+  },
+  "melody": {
+    "feel": "stadium",
+    "hook": "chant",
+    "register": "high"
+  },
+  "mix": {
+    "reverb": 0.3,
+    "drone": false
+  }
+}
