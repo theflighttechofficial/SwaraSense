@@ -49,7 +49,7 @@ Whether you want to reverse-engineer the raga behind a favourite Ilaiyaraaja, A.
 | **Live** | `7` | Sing, hum, or play into the microphone with a real-time **YIN pitch detector**, cent-deviation tuner needle, Sa-locked **tanpura drone**, live Kolam swara highlight, 10-second pitch trail, and rolling 1-second raga guessing. |
 | **Practice** | `8` | **Tala metronome** (*Mridangam*, *Tabla*, *Wood block*, *Click* with 4 *nadai* speeds and tap tempo), **Ear trainer** (*Name the swara* & *Name the raga* quizzes with streak tracking), and a **Practice timer** with daily goals and a 7-day progress chart. |
 | **Settings** | `9` | Light/Dark/System themes, animation toggle, compact sidebar, 7 swara scripts, `C D E` / `Kattai` pitch labels, `A4` reference calibration (`427–453 Hz`), WAV sample rate (`44.1 / 22.05 kHz`), MIDI pitch-bend gamakas, analysis depth, and full JSON device backup/restore. |
-| **Song Wizard** | `N` | A 4-step guided flow (*Feeling → Raga → Sound → Length/Speed/Voice Range*) that arranges a complete song on first launch with zero theory background required. |
+| **Song Wizard** | `N` | **3.0**: an 8-step production flow (*Situation → Language → Raga → Style → Form and speed → Voice and lyric language → 12 ideas to compare → Mix*) that ends with a mixed song playing in the Studio; on the default choices that is 8 taps. The 2.0 quick song stays one tap away. |
 
 ---
 
@@ -95,12 +95,25 @@ Built specifically around contemporary South Indian film and independent product
 
 ### 3. Create Studio, Song Wizard & Dark Mode
 
-For first-time users, pressing **Make a song** (`N`) launches a **4-step guided wizard**—pick a mood (*Happy*, *Romantic*, *Sad*, *Devotional*, *Calm*, *Energetic*, *Epic*, *Mysterious*), audition suggested ragas, select a band style, and choose length, speed, and voice range to produce a complete arranged song immediately.
+For first-time users, pressing **Make a song** (`N`) launches the guided wizard. In 3.0 it has eight steps:
+
+1. **Situation**: the film scene (hero intro, romance, sad, folk celebration, devotional, background score, happy, calm).
+2. **Language**: Tamil, Telugu, Malayalam, Kannada, Hindi or instrumental. This picks the suggested styles and the lyric language.
+3. **Raga**: suggested for the scene, with colour meters for mood and brightness.
+4. **Style**: the South Indian film styles that suit the scene come first, and every other style is one tap away.
+5. **Form and speed**.
+6. **Voice range, song name and lyric language**.
+7. **Ideas**: 12 tunes and 12 grooves to compare. Each card has its score and three plain reasons. Play, star and take the tune from one idea and the groove from another.
+8. **Mix**: the song opens in the Studio and plays with a mix style picked for its style. Switch mix styles or measure and balance.
+
+The 2.0 quick song (*Feeling → Raga → Sound → Length*) is still offered from step 5 on.
 
 Inside **Create**, every parameter updates the multi-track arrangement live while preserving reproducibility through the numeric **Version `#` seed**:
 - **6 Style Groups (32 Styles Total)**: *Cinema 2026* (6: Chant anthem, Minimal melody, Bounce dance number, Hero BGM theme, Sad song, Rap + sung hook), *Tamil 2020s* (9), *Telugu* (3), *Modern (2010s – today)* (7), *Retro film* (4), and *Traditional & calm* (3).
 - **Style profiles (3.0)**: Every style is a JSON file in `src/compose/styles/profiles/`. A profile holds the tempo range, talas and groove, song forms with an energy curve, which players play and how (style, complexity and intensity ranges, instrument), chord mode, gamaka, melody feel, hook type, scorer weights, and the 2.0 generator's own settings. A new style needs a profile but no new code. The 32 styles kept their exact 2.0 output.
 - **South Indian film styles (3.0)**: 11 styles built by the players on the Studio's own instruments: *Folk-orchestral 80s (Tamil)*, *Layered fusion (90s-2000s)*, *Mass hook anthem*, *Telugu mass dance*, *Dappankuthu (6/8)*, *Kerala melam*, *Malayalam melody*, *Malayalam rap / new-wave*, *Devotional (bhajan / kriti-light)*, *Carnatic concert (kriti form)* and *Hero theme (orchestral)*. They bring 6/8 kuthu drumming (thavil, parai, urumi), Kerala melam in panchari stages that halve in length and end in a muri, the kriti form with sangatis and a kalpanaswaram that ends in a tihai on the sama, flute-and-strings call and response, melisma leads, a hero theme motif, wordless choir layers, drum-led intros, rests for crowd cheers before drops, and tempo builds. In the Studio, open **Generate** and use **Build with players**; every track can then be rewritten from its Player tab.
+- **Idea batches (3.0)**: in the Studio's **Generate** tab, **Compare ideas** writes 12 tunes and 12 grooves for the open project. Ideas are ranked by the scorers with plain reasons. No two tunes share more than half of their 4-note figures. Audition and star them, then use the tune from one and the groove from another. The other parts can follow the new tune.
+- **Theme engine (3.0)**: take a 3-8 note theme from a track (or the loop range). Make variations of it: slower, faster, upside down within the raga, in a related raga (graha bhedam or a similar raga), or re-scored for a heroic, sad, tense or triumphant scene. Place the variations on the scenes your markers define; each mood gets its own track.
 - **Melody Feels**: Each style shapes the tune its own way: a trap flow sits low with triplets and repeated notes, a hero theme sits high with long notes and big leaps, a chant repeats narrow lines, a pop hook comes in just after the beat. The **Melody feel** menu lets you put any of the 23 feels on any sound. Settings saved before preview.4 keep the original melody writer (labelled in the menu), so old version numbers give the same song.
 - **What makes a 2026 film song?**: An in-app brief (hook-first, folk drums on a modern low end, chant hooks, minimal melodies, rap inside film songs, retro callbacks, polished vocals, loudness), each point saying where it lives in SwaraSense, plus one-click recipes (sound + raga). General traits from listening up to mid-2026, not a chart analysis.
 - **Compare 3 ideas, mix the best parts**: Three versions with the same settings line up part by part; listen to each part, pick A, B or C for each, and use the mix. It is saved as three version numbers plus your picks, so it rebuilds exactly.

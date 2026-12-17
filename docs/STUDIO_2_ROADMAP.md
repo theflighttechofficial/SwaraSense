@@ -1431,3 +1431,114 @@ South Indian film style set (FEATURES.md F7.2; PROMPTS.md 7b; RESEARCH.md §4).
   phases.
 - `call`/`response` trade in fixed 8-beat blocks (4-beat for short talas); the blocks do not follow the phrases.
 - Section `players` decide who plays but not how many layers a player adds; a player that is on plays its full part.
+
+### Phase 7c: plan
+
+Wizard, idea batches and theme engine (FEATURES.md F7.4, F7.5, F7.6; PROMPTS.md 7c). Left uncommitted at the
+developer's request.
+
+- `src/compose/themes.ts` (pure): a theme of 3-8 raga notes and its variations. Each variation keeps the theme's up
+  and down pattern; inversion mirrors it. Scenes come from the project markers.
+- Idea batches for a project: a tune slot and a groove slot, run in the compose worker. They are shown by a new
+  `IdeaBatchPanel` next to the 2.0 compare-3 panel (not a second copy of it), in the wizard and in Generate.
+- The Song Wizard grows to the eight F7.4 steps. It reuses the raga colour meters, the 7b profile builder and Quick
+  mix (moved out of the Mixer into `src/studio/quickmix.ts`). The default choices reach a mixed song in 8 taps.
+- No composer, generator or schema change: ideas are stored as player seeds at the Musical level, and theme tracks are
+  ordinary instrument tracks.
+
+### Phase 7c: Wizard, idea batches and theme engine
+
+**Implemented and exercised**
+
+- **Song Wizard (F7.4)**, `src/ui/SongWizard.tsx`, 8 steps:
+  1. Situation: 8 film scenes (hero intro, romance, sad, folk celebration, devotional, background score, happy, calm).
+     Tapping one moves on.
+  2. Language: Tamil, Telugu, Malayalam, Kannada, Hindi, instrumental. It picks the suggested styles
+     (`WIZARD_SCENES` in `src/theory/feel.ts`) and the lyric language.
+  3. Raga: suggestions for the scene's mood, with the colour meters. The first suggestion is preselected.
+  4. Style: the suggested profiles first (preselected); every profile is listed by group under "All styles".
+  5. Form and speed (the profile's forms and tempo range).
+  6. Voice (male or female Sa), song name and lyric language (kept on the device, used by the lyric boxes).
+  7. Ideas: the song is built from the profile one player per task, then 12 ideas are written (below).
+  8. Mix: the chosen ideas are used, the mix style that suits the profile is applied (`mixStyleFor`), and the song
+     opens in the Studio and plays. Here you can switch the mix style, "Measure and balance" (Quick mix with measured
+     loudness) or finish. The master chain (limiter on) is what plays, so this is the master preview.
+  - On the defaults: Make a song, a scene, Next x4, Write ideas, Use and mix = 8 taps. The 2.0 quick song is
+    offered from step 5 on.
+- **Idea batches (F7.5)**: `src/studio/ideas.ts`, `IdeaBatchPanel` in `src/ui/IdeasPanel.tsx`.
+  - Two slots: the tune (the melody player, else the hook) and the groove (drums, else percussion). Locked players are
+    left alone.
+  - The tune is one `ideaBatch` job. The groove is four jobs at different complexities, because drum patterns repeat
+    across seeds. All jobs run in the compose worker (`runBatches`), with a main-thread fallback.
+  - Diversity: no two tunes share more than 50% of their 4-note figures, as F7.5 asks. Grooves share most 4-hit
+    figures by nature (0.65-0.96 between any two), so the 50% rule would keep one. A groove idea is kept when at least
+    10% of its strokes differ from every groove kept before it (`GROOVE_MIN_DISTANCE`, the `partDistance` of the levels
+    module). `BatchJob.maxOverlap` passes the batch threshold through. Existing `ideaBatch` callers keep the 0.5
+    default, and their output is unchanged.
+  - Cards A-L show the tune and groove scores, the three top reasons, play buttons (a 16-beat excerpt at 100 BPM), a
+    star, and "Use" choices for the tune and the groove separately. The button names the choice ("Use (tune C, groove
+    B)"). "Starred only", "Other parts follow the tune" (rewrites the other unlocked players against the new tune) and
+    "More ideas" (new seeds) sit below.
+  - A used idea is stored as its player's seed (and complexity) at the Musical level, so regenerating the track with
+    its stored settings gives the same notes.
+  - In the Studio: Generate, "Compare ideas", "Write 12 ideas".
+- **Theme engine (F7.6)**: `src/compose/themes.ts` and `src/studio/ui/ThemePanel.tsx` (Generate, "Theme engine").
+  - A theme is 3-8 notes of the raga, taken from the selected track (or the lead track), from the loop start when the
+    loop is on.
+  - Variations:
+    - augmentation (x2 durations) and diminution (x0.5);
+    - inversion: mirrored around the first note's raga degree, so it stays in the raga;
+    - another raga: the theme's degree steps scaled to the new raga's note count, never to a repeated note. Related
+      ragas are graha bhedam rotations found in the raga list (Mohanam gives Madhyamavati, Hindolam and others) and
+      similar ragas;
+    - mood: heroic, sad, tense and triumphant, each with its own register, speed, dynamics, legato and a lead and bed
+      preset.
+  - Scenes come from the markers (an "Opening" scene is added at bar 1 when needed). Each scene gets a variation and a
+    mood. "Write the theme on the scenes" adds one track per mood sound, in one undo step.
+- `roleOf` (Quick mix roles) now also reads a track's stored player when the track has no role: melody is lead,
+  hook and counter are counter, keys and strings are pads, guitar is arp. The tracks built by the 7b profiles had no
+  role, so Quick mix used to treat them all as "other".
+
+**Tests**
+
+- `tests/themes.test.ts` (11 tests):
+  - degrees round-trip;
+  - 300 random themes in random ragas: augmentation, diminution, another raga and every mood keep the contour;
+    inversion mirrors it; inverting twice gives the theme back; every note stays in its raga; combined variations;
+  - mood settings, related ragas, theme validation and scenes from markers;
+  - idea batches on the mass hook anthem (a batch of 6): 6 tunes and at least 4 grooves, the diversity rules above, worker batches
+    equal to `ideaBatch`, "tune from A, groove from B" is reproducible from the stored seeds, with and without "follow";
+  - `roleOf` from players, the wizard's scene data (every listed profile exists) and `mixStyleFor`.
+- Across the 11 South Indian profiles (seed 3), the batch keeps 12 tunes each and 5-12 grooves (Kerala melam has the
+  fewest: its panchari is mostly fixed).
+- `npx vitest run`: 403 passed, 1 skipped (zip test needs Python), 34 files. Every existing fingerprint is unchanged.
+  `npx tsc -b` clean; `npx oxlint` 0 errors, the same 35 warnings.
+- `npm run test:ui`: all checks pass. New checks:
+  - the wizard on its defaults reaches a mixed song in the Studio in 8 taps (9 tracks with players, the mass hook
+    anthem's context, pans spread, limiter on);
+  - the batch view shows 12 ideas with reasons and no main-thread task over 50 ms while it renders;
+  - "tune from C, groove from B" is offered;
+  - Compare ideas in the Studio writes 12 ideas;
+  - the theme engine writes the theme on the scenes from the markers (an augmented, heroic scene adds 2 tracks).
+  The first run measured one 52 ms task during the batch view (the check failed). Every run after that measured no
+  task over 50 ms. The wizard's draft build, one player per task, measured no task over 50 ms.
+- `npm run test:audio`: 86 of 86. No new audio check: theme tracks are ordinary instrument tracks on presets that the
+  existing checks already render.
+- Performance (this laptop, logged, not gating):
+  - a batch of 12 tunes and 12 grooves: 66-412 ms (mass hook anthem 248-412 ms, Carnatic kriti 128-179 ms), within
+    the 2 s budget;
+  - building a profile's song on the main thread: 7-122 ms in total, one player per task in the UI;
+  - the 1.4 fixture render: 58.3 s (32.5-53.9 s in 7b). The budget is 30 s. This phase changes no audio code. The
+    figure goes to Phase 11 with the 7b note.
+  - Main bundle 382.5 kB gzip (+14.0 kB on 7b: the wizard, the idea cards and the theme panel). No new runtime
+    dependency. Android not measured.
+
+**Not done / limitations**
+
+- The lyric language only sets the lyric boxes' hint and their default; the words are not used by the composers
+  (Phase 13).
+- The wizard applies a mix style without measuring. "Measure and balance" in the last step measures (it renders every
+  track, a few seconds).
+- The groove diversity rule is a different measure from the 50% 4-gram rule, as explained above.
+- The listening panel of 7b is still not run.
+- Kannada and Hindi share the general style suggestions: there are no Kannada or Hindi profiles yet.

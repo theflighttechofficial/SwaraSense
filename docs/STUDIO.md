@@ -84,7 +84,13 @@ tracks, recording to a timeline, effects beyond one reverb and a master compress
 | `src/compose/arrange/` | 3.0: arrangement by section: which players play in a section and rests at its end (`quietSpans`, `arrangePart`) |
 | `src/studio/fromProfile.ts` | 3.0: a Studio project from a style profile: a track per player on the profile's presets, a drone track, markers, tempo map and the stored context, the players' parts written in |
 | `tools/listen-pack.ts` | Renders N songs per style profile to WAV (headless Edge, Studio engine) with a rating sheet, for listening tests; output is git-ignored |
-| `src/compose/batch.ts` | 3.0: idea batches: N ideas from child seeds, scored, a diversity filter (at most 50% shared 4-note figures), ranked with reasons |
+| `src/compose/batch.ts` | 3.0: idea batches: N ideas from child seeds, scored, a diversity filter (at most 50% shared 4-note figures), ranked with reasons; `runBatches` runs several batches (in the compose worker) |
+| `src/compose/themes.ts` | 3.0 (7c): the theme engine: a 3-8 note theme in a raga, augmentation, diminution, inversion within the raga, the theme in a related raga (graha bhedam rotations and similar ragas), re-scoring by mood (heroic, sad, tense, triumphant), and scenes from markers with one variation each |
+| `src/studio/ideas.ts` | 3.0 (7c): idea batches for a project: the tune slot (melody or hook player) and the groove slot (drums or percussion), the worker jobs, merging and ranking, using "tune from A, groove from B" (the other parts can follow) and audition excerpts |
+| `src/studio/quickmix.ts` | 3.0 (7c): Quick mix outside the Mixer: measure each track, apply a mix style, and the mix style that suits a style profile |
+| `src/ui/IdeasPanel.tsx` | The compare-3 ideas of 2.0 and, in 3.0, `IdeaBatchPanel`: 12 idea cards with scores, reasons, audition, stars, combine (used by the wizard and by Generate) |
+| `src/studio/ui/ThemePanel.tsx` | 3.0 (7c): the theme engine in the Generate tab: pick a theme from a track, audition variations, set a variation and mood per scene, write the theme on the scenes |
+| `src/ui/SongWizard.tsx` | 3.0 (7c): the 8-step production wizard (situation, language, raga, style, form, voice, ideas, mix) |
 | `src/studio/recentMelodies.ts` | The lead lines of the user's last 10 songs, kept on the device, for the novelty score |
 | `src/compose/levels.ts` | 3.0: the four levels (Simple, Musical, Expert, Creative) |
 | `src/compose/regen.ts` | 3.0: rewriting one bar range of a part while keeping the rest |
