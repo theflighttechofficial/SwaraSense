@@ -141,12 +141,12 @@ export function GeneratePanel() {
 
       {profile && (
         <section className="st-card st-profiles">
-          <h3><Music size={16} /> South Indian film styles</h3>
-          <p className="muted">Every track is written by a player (Melody, Hook, Bass, Indian percussion…) with the style's instruments and song form. Raga, Sa and seed come from the settings above. Open a track's Player to change its style or write a new idea.</p>
+          <h3><Music size={16} /> Styles built by players</h3>
+          <p className="muted">Every track is written by a player (Melody, Hook, Bass, Indian percussion…) with the style's instruments and song form. South Indian, Kannada and Hindi film, amapiano, K-pop and Hindustani. Raga, Sa and seed come from the settings above. Open a track's Player to change its style or write a new idea.</p>
           <div className="st-form">
             <label>Style
               <select value={profile.id} onChange={(e) => { setProfileId(e.target.value); setFormIndex(0); }}>
-                {profiles.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+                {[...new Set(profiles.map((p) => p.group))].map((g) => <optgroup key={g} label={g}>{profiles.filter((p) => p.group === g).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</optgroup>)}
               </select>
             </label>
             <label>Form

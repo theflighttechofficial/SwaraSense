@@ -77,10 +77,10 @@ try {
   await page.click('.st-tabs button:has-text("Sounds")');
   await page.waitForSelector('.st-sb-row');
   const rowsTrack = await page.locator('.st-sb-row').count();
-  check('browser lists the 146 instrument presets for an instrument track', rowsTrack === 146, rowsTrack);
+  check('browser lists the 147 instrument presets for an instrument track', rowsTrack === 147, rowsTrack);
   await page.selectOption('.st-sb-bar select >> nth=0', 'any');
   const rowsAll = await page.locator('.st-sb-row').count();
-  check('browser lists all 162 factory presets', rowsAll === 162, rowsAll);
+  check('browser lists all 163 factory presets', rowsAll === 163, rowsAll);
   await page.selectOption('.st-sb-bar select >> nth=0', 'drums');
   const rowsDrums = await page.locator('.st-sb-row').count();
   check('browser lists the 16 drum kits', rowsDrums === 16, rowsDrums);
@@ -95,7 +95,7 @@ try {
   await page.click('.st-chips button:has-text("Devotional")');
   await page.click('.st-chips button:has-text("Carnatic")');
   const both = await page.locator('.st-sb-row').count();
-  check('genre chips narrow the list', both > 0 && both < 162, both);
+  check('genre chips narrow the list', both > 0 && both < 163, both);
   await page.click('button:has-text("Clear filters")');
   await page.selectOption('.st-sb-bar select >> nth=1', 'Guitar');
   const subs = await page.locator('.st-sb-bar select >> nth=2 >> option').allInnerTexts();

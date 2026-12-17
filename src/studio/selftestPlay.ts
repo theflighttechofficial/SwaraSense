@@ -294,9 +294,9 @@ export async function playChecks(): Promise<Check[]> {
     add('Parts written by the 3.0 players render cleanly', bad === 0 && level > 1e-3 && peak <= 1, `${p.tracks.length} tracks (${jobs.map((j) => j.settings.composer).join(', ')}): rms ${dB(level).toFixed(1)} dBFS, peak ${f2(peak)}, ${bad} bad samples`);
   }
 
-  // Phase 7b: each South Indian film profile, built as a Studio project, renders 16 beats from its biggest section
-  // on its own presets, through the normal master chain
-  for (const prof of PROFILES.filter((x) => x.group === 'South Indian film')) {
+  // Phase 7b/7d: each player-built profile (South Indian, Kannada and Hindi film, the world packs), built as a Studio
+  // project, renders 16 beats from its biggest section on its own presets, through the normal master chain
+  for (const prof of PROFILES.filter((x) => !x.legacy)) {
     const src = projectFromProfile(prof, { seed: 11, raga: 'mohanam' });
     const ctx = contextFor(src);
     const big = [...ctx.sections].sort((a, c) => c.energy - a.energy || a.start - c.start)[0];
