@@ -64,3 +64,10 @@ export function ideaBatch(ctx: MusicalContext, s: PlayerSettings, o: BatchOption
   }
   return picked.map(({ idea }, k) => ({ seed: idea.seed, part: idea.part, total: idea.eval.total, eval: idea.eval, rank: k + 1 }));
 }
+
+/** One player's batch in a request: its settings and how many ideas. */
+export interface BatchJob { settings: PlayerSettings; count: number; maxOverlap?: number }
+
+/** Idea batches for several players, in order (each player's ideas from its own seed). */
+export const runBatches = (ctx: MusicalContext, batches: readonly BatchJob[], recent?: readonly (readonly number[])[]): Idea[][] =>
+  batches.map((b) => ideaBatch(ctx, b.settings, { count: b.count, recent, ...(b.maxOverlap !== undefined ? { maxOverlap: b.maxOverlap } : {}) }));

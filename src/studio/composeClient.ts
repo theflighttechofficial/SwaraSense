@@ -1,13 +1,14 @@
 // Runs composition jobs in a Web Worker (src/compose/worker.ts), so writing parts never blocks the UI thread.
 // Falls back to the main thread (loading the composers on demand) when workers are not available or fail to start.
+import type { Idea } from '../compose/batch';
 import type { MusicalContext } from '../compose/context';
 import type { ComposeJob, ComposeResult } from '../compose/song';
-import type { WorkerRequest, WorkerResponse } from '../compose/worker';
+import type { BatchJob, WorkerRequest, WorkerResponse } from '../compose/worker';
 
 let worker: Worker | null = null;
 let broken = false;
 let nextId = 1;
-const waiting = new Map<number, { resolve: (r: ComposeResult[]) => void; reject: (e: Error) => void }>();
+const waiting = new Map<number, { resolve: (r: ComposeResult[] | Idea[][]) => void; reject: (e: Error) => void }>();
 
 /** How the last composition ran: time from request to result (ms) and where. Shown in the Player panel. */
 export const lastCompose = { ms: 0, where: 'main' as 'worker' | 'main' };
@@ -29,7 +30,7 @@ function getWorker(): Worker | null {
       if (!w) return;
       waiting.delete(e.data.id);
       if ('error' in e.data) w.reject(new Error(e.data.error));
-      else w.resolve(e.data.results);
+      else w.resolve('ideas' in e.data ? e.data.ideas : e.data.results);
     };
     worker.onerror = (e) => { e.preventDefault(); broken = true; worker?.terminate(); worker = null; failAll('worker failed'); };
   } catch {
@@ -47,7 +48,7 @@ export async function composeJobs(ctx: MusicalContext, jobs: ComposeJob[], recen
     try {
       const res = await new Promise<ComposeResult[]>((resolve, reject) => {
         const id = nextId++;
-        waiting.set(id, { resolve, reject });
+        waiting.set(id, { resolve: (r) => resolve(r as ComposeResult[]), reject });
         w.postMessage({ id, ctx, jobs, recent } satisfies WorkerRequest);
       });
       lastCompose.ms = performance.now() - t0;
@@ -59,6 +60,31 @@ export async function composeJobs(ctx: MusicalContext, jobs: ComposeJob[], recen
   }
   const { runJobs } = await import('../compose/song');
   const res = runJobs(ctx, jobs, { recent });
+  lastCompose.ms = performance.now() - t0;
+  lastCompose.where = 'main';
+  return res;
+}
+
+/** Idea batches for several players (Phase 7c), in the worker when there is one. Resolves in the order of `batches`. */
+export async function composeBatches(ctx: MusicalContext, batches: BatchJob[], recent?: number[][]): Promise<Idea[][]> {
+  const t0 = performance.now();
+  const w = getWorker();
+  if (w) {
+    try {
+      const res = await new Promise<Idea[][]>((resolve, reject) => {
+        const id = nextId++;
+        waiting.set(id, { resolve: (r) => resolve(r as Idea[][]), reject });
+        w.postMessage({ id, ctx, batches, recent } satisfies WorkerRequest);
+      });
+      lastCompose.ms = performance.now() - t0;
+      lastCompose.where = 'worker';
+      return res;
+    } catch (err) {
+      if (!(err instanceof WorkerFailed)) throw err;
+    }
+  }
+  const { runBatches } = await import('../compose/batch');
+  const res = runBatches(ctx, batches, recent);
   lastCompose.ms = performance.now() - t0;
   lastCompose.where = 'main';
   return res;
