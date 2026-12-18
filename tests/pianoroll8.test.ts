@@ -97,3 +97,61 @@ describe('controller lanes', () => {
     expect(bytes).toContain('6,12');
   });
 });
+
+describe('piano roll tools', async () => {
+  const { foldRows, glue, notePlays, setProbability, stampChord, velocityCurve } = await import('../src/studio/edit');
+  const { StepRecorder } = await import('../src/studio/midiIn');
+  const { getRaga } = await import('../src/theory/ragas');
+
+  it('note probability is seeded per note: the same project always plays the same notes, at about the set rate', () => {
+    const notes = Array.from({ length: 400 }, (_, i) => ({ t: i * 0.25, d: 0.25, p: 60 + (i % 12), v: 0.8, pr: 0.5 }));
+    const a = notes.map((n, i) => notePlays('r1', n, i));
+    const b = notes.map((n, i) => notePlays('r1', n, i));
+    expect(a).toEqual(b);
+    const rate = a.filter(Boolean).length / a.length;
+    expect(rate).toBeGreaterThan(0.42);
+    expect(rate).toBeLessThan(0.58);
+    // another region draws again
+    expect(notes.map((n, i) => notePlays('r2', n, i))).not.toEqual(a);
+    expect(notePlays('r', { t: 0, d: 1, p: 60, v: 1 }, 0)).toBe(true);
+    expect(notePlays('r', { t: 0, d: 1, p: 60, v: 1, pr: 0 }, 0)).toBe(false);
+    // the scheduler drops the same notes on every compile
+    const p = blankProject('pr');
+    const t = newTrack('instrument', 'Keys', 0);
+    t.regions = [{ id: 'rx', name: '', start: 0, length: 100, notes: setProbability(notes.slice(0, 200), 0.5) }];
+    p.tracks = [t];
+    const c1 = compileEvents(p).map((e) => e.t), c2 = compileEvents(p).map((e) => e.t);
+    expect(c1).toEqual(c2);
+    expect(c1.length).toBeGreaterThan(70);
+    expect(c1.length).toBeLessThan(130);
+    expect(setProbability(notes.slice(0, 1), 1)[0].pr).toBeUndefined();
+  });
+
+  it('velocity curves, glue, chord stamp and the raga fold', () => {
+    const line = [0, 1, 2, 3, 4].map((t) => ({ t, d: 1, p: 60, v: 0.5 }));
+    expect(velocityCurve(line, 'rise').map((n) => n.v)).toEqual([0.35, 0.5, 0.65, 0.8, 0.95].map((x) => expect.closeTo(x, 6)));
+    expect(velocityCurve(line, 'fall')[0].v).toBeCloseTo(0.95);
+    const arch = velocityCurve(line, 'arch').map((n) => n.v);
+    expect(arch[2]).toBeCloseTo(0.95);
+    expect(arch[0]).toBeCloseTo(0.35);
+    expect(glue([{ t: 0, d: 1, p: 60, v: 1 }, { t: 1, d: 1, p: 60, v: 1 }, { t: 1, d: 1, p: 62, v: 1 }, { t: 3, d: 1, p: 60, v: 1 }]))
+      .toEqual([{ t: 0, d: 2, p: 60, v: 1 }, { t: 1, d: 1, p: 62, v: 1 }, { t: 3, d: 1, p: 60, v: 1 }]);
+    const chord = stampChord(2, 1, 60, 'mohanam', 60, 3);
+    expect(chord.map((n) => n.t)).toEqual([2, 2, 2]);
+    expect(chord[0].p).toBe(60);
+    for (const n of chord) expect(getRaga('mohanam').notes).toContain(((n.p - 60) % 12 + 12) % 12);
+    const rows = foldRows('mohanam', 60, 48, 72);
+    expect(rows).toEqual([72, 69, 67, 64, 62, 60, 57, 55, 52, 50, 48]);
+  });
+
+  it('step recording writes one grid step per key and groups keys pressed together into a chord', () => {
+    const rec = new StepRecorder(0, 0.5);
+    const a = rec.press(60, 0.8, 0), b = rec.press(64, 0.8, 20), c = rec.press(67, 0.8, 40);
+    const d = rec.press(62, 0.8, 500);
+    expect([a.t, b.t, c.t]).toEqual([0, 0, 0]);
+    expect(d.t).toBe(0.5);
+    rec.rest();
+    expect(rec.press(65, 0.5, 2000).t).toBe(1.5);
+    expect(a.d).toBe(0.5);
+  });
+});

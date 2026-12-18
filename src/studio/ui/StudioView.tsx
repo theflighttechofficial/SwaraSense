@@ -26,7 +26,9 @@ import { initLibrary, importSampleFiles, useLibrary } from '../library/library';
 import { projectSamples } from '../engine';
 import './studio.css';
 
-const SNAPS: Snap[] = ['off', 'bar', 'beat', '1/2', '1/4', '1/8', '1/16', '1/3', '1/6'];
+const SNAPS: Snap[] = ['off', 'bar', 'beat', '1/2', '1/4', '1/8', '1/16', '1/3', '1/6', '1/5', '1/10', '1/7', '1/14'];
+/** Tuplet grids, with the Carnatic nadai names: tisra 3, khanda 5, misra 7 notes to a beat (and their doubles). */
+const SNAP_LABELS: Partial<Record<Snap, string>> = { '1/3': '1/3 (tisra)', '1/6': '1/6 (tisra x2)', '1/5': '1/5 (khanda)', '1/10': '1/10 (khanda x2)', '1/7': '1/7 (misra)', '1/14': '1/14 (misra x2)' };
 const PANELS: { id: Panel; label: string }[] = [
   { id: 'editor', label: 'Editor' }, { id: 'sounds', label: 'Sounds' }, { id: 'instrument', label: 'Instrument' }, { id: 'mixer', label: 'Mixer' },
   { id: 'player', label: 'Player' }, { id: 'generate', label: 'Generate' }, { id: 'master', label: 'Master & export' },
@@ -256,7 +258,7 @@ export function StudioView() {
         </div>
         <div className="st-group st-right">
           <label className="st-field" title="Grid / snap">Snap
-            <select value={snap} onChange={(e) => setView({ snap: e.target.value as Snap })}>{SNAPS.map((s) => <option key={s} value={s}>{s}</option>)}</select>
+            <select value={snap} onChange={(e) => setView({ snap: e.target.value as Snap })}>{SNAPS.map((s) => <option key={s} value={s}>{SNAP_LABELS[s] ?? s}</option>)}</select>
           </label>
           <button className="st-btn" title="Zoom out (-)" onClick={() => setView({ zoom: Math.max(4, zoom / 1.25) })}><ZoomOut size={17} /></button>
           <button className="st-btn" title="Zoom in (+)" onClick={() => setView({ zoom: Math.min(160, zoom * 1.25) })}><ZoomIn size={17} /></button>

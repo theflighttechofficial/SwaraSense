@@ -521,3 +521,9 @@
 /* Phase 7c: theme engine */
 .st-theme-vars { display: flex; flex-wrap: wrap; gap: 6px; }
 .st-scenes select { max-width: 220px; }
+
+/* 3.0 (Phase 8): second piano-roll toolbar, controller lanes, step record */
+.st-pr-tools2 { border-top: 1px solid var(--s-line); }
+.st-lane-pick { font-size: 11px; max-width: 100%; }
+.st-cc .st-vel-label { display: flex; flex-direction: column; gap: 2px; }
+.st-mini.rec { background: #c62828; color: #fff; }

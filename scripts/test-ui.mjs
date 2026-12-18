@@ -214,6 +214,72 @@ try {
   check('articulation marks show on the selected notes', marks.length === 12 && marks.every((m) => m === 'PM'), marks.join(' '));
   await clearToasts();
   await shot(page, 'docs/images/studio-articulations.png');
+
+  // --- 3.0 (Phase 8): pro piano roll tools on the same region
+  const studioSaved = () => page.evaluate(() => JSON.parse(localStorage.getItem('swarasense-studio-project') || '{}'));
+  // the region open in the piano roll: on the first track, starting near the left edge, with as many notes as it shows
+  const regionOf8 = async () => {
+    await page.waitForTimeout(800); // autosave is debounced
+    const shown = await page.locator('.st-pr .st-note').count();
+    const pj = await studioSaved();
+    return (pj.tracks?.[0]?.regions ?? []).find((r) => r.start < 2 && (r.notes ?? []).length === shown) ?? null;
+  };
+  const keysAll = await page.locator('.st-pr .st-keys .st-key').count();
+  await page.click('.st-pr-tools2 button:has-text("Fold to raga")');
+  const keysFold = await page.locator('.st-pr .st-keys .st-key').count();
+  check('fold to raga shows only the raga rows', keysFold > 20 && keysFold < keysAll, `${keysAll} -> ${keysFold} rows`);
+  await page.selectOption('.st-pr-tools2 select[aria-label="Chord stamp"]', '3');
+  const before8 = await page.locator('.st-pr .st-note').count();
+  const nb = await page.locator('.st-pr .st-note').first().boundingBox();
+  const gb8 = await page.locator('.st-pr-grid').boundingBox();
+  const spot8 = { position: { x: 5 * 64 + 6, y: nb.y - gb8.y + 4 } };
+  await page.locator('.st-pr-grid').click(spot8); // clears the selection
+  await page.waitForTimeout(100);
+  await page.locator('.st-pr-grid').click(spot8); // stamps a chord after the typed notes
+  await page.waitForTimeout(100);
+  const after8 = await page.locator('.st-pr .st-note').count();
+  check('the chord stamp writes a three-note raga chord with one click', after8 === before8 + 3, `${before8} -> ${after8}`);
+  await page.selectOption('.st-pr-tools2 select[aria-label="Chord stamp"]', '0');
+  await page.click('.st-pr-tools2 button:has-text("Fold to raga")');
+  await page.locator('.st-pr').focus();
+  await page.keyboard.press('Control+a');
+  await page.selectOption('.st-pr-tools2 select[aria-label="Note probability"]', '50');
+  let r8 = await regionOf8();
+  check('note probability is set on the selected notes', r8 && r8.notes.every((n) => n.pr === 0.5), r8 && r8.notes.map((n) => n.pr).join(','));
+  await page.selectOption('.st-pr-tools2 select[aria-label="Note probability"]', '100');
+  await page.selectOption('select[aria-label="Controller lane"]', 'pb');
+  const lane8 = await page.locator('.st-cc [data-lane="pb"]').boundingBox();
+  await page.mouse.move(lane8.x + 20, lane8.y + 50);
+  await page.mouse.down();
+  for (let x = 40; x <= 220; x += 30) await page.mouse.move(lane8.x + x, lane8.y + 10);
+  await page.mouse.up();
+  r8 = await regionOf8();
+  check('drawing in the pitch-bend lane writes controller points', (r8?.cc?.pb?.length ?? 0) >= 3 && r8.cc.pb.some((x) => x.v > 0.5) && r8.cc.pb.some((x) => x.v < 0), JSON.stringify(r8?.cc?.pb?.slice(0, 4)));
+  await page.selectOption('select[aria-label="Controller lane"]', 'vel');
+  // step recording from a (simulated) MIDI keyboard: two keys together make a chord, the next key the next step
+  await page.evaluate(() => {
+    const input = new EventTarget();
+    window.__midiIn8 = input;
+    navigator.requestMIDIAccess = async () => ({ inputs: new Map([['kbd', input]]) });
+  });
+  await page.click('.st-pr-tools2 button:has-text("Fold to raga")'); // re-render so the button appears
+  await page.click('.st-pr-tools2 button:has-text("Fold to raga")');
+  const recBtn = page.locator('.st-pr-tools2 button:has-text("Step record")');
+  check('step record appears where Web MIDI exists', await recBtn.count() === 1);
+  await recBtn.click();
+  await page.waitForTimeout(200);
+  const key8 = (p) => page.evaluate((k) => { const e = new Event('midimessage'); Object.defineProperty(e, 'data', { value: new Uint8Array([0x90, k, 100]) }); window.__midiIn8.dispatchEvent(e); }, p);
+  const n0 = await page.locator('.st-pr .st-note').count();
+  await page.evaluate(() => { for (const k of [60, 64]) { const e = new Event('midimessage'); Object.defineProperty(e, 'data', { value: new Uint8Array([0x90, k, 100]) }); window.__midiIn8.dispatchEvent(e); } });
+  await page.waitForTimeout(250);
+  await key8(67);
+  await page.waitForTimeout(300);
+  await recBtn.click();
+  r8 = await regionOf8();
+  const rec8 = (r8?.notes ?? []).slice(-3);
+  check('step recording writes keys as notes, keys pressed together as a chord', await page.locator('.st-pr .st-note').count() === n0 + 3 && rec8[0].t === rec8[1].t && rec8[2].t > rec8[0].t, JSON.stringify(rec8.map((n) => [n.t, n.p])));
+  await page.selectOption('label.st-field[title="Grid / snap"] select', '1/5');
+  check('the grid offers khanda and misra nadai', (await page.locator('label.st-field[title="Grid / snap"] select option').allInnerTexts()).some((x) => x.includes('misra')));
   await page.selectOption('label.st-field[title="Grid / snap"] select', '1/4');
 
   // --- step modulation on a synth: the editor says when the sequencer is not routed anywhere

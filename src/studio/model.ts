@@ -30,6 +30,11 @@ export interface StudioNote {
   g?: Gamaka;
   /** articulation: mute, stacc, accent, slide, harm, pizz, trem, ghost */
   a?: string;
+  /**
+   * 3.0 (Phase 8): chance 0..1 that the note plays (1 when absent). The draw is seeded by the note itself, so a
+   * render or a replay always makes the same choice. Older builds ignore the field and always play the note.
+   */
+  pr?: number;
 }
 
 export interface StudioHit { t: number; s: string; v: number }

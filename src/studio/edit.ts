@@ -86,3 +86,72 @@ export function legato(notes: StudioNote[]): StudioNote[] {
   }
   return out;
 }
+
+// ------------------------------------------------------------------------------------------------ 3.0 (Phase 8)
+
+export type VelocityShape = 'rise' | 'fall' | 'arch' | 'dip';
+
+/**
+ * A velocity curve across the notes in time order: rise (crescendo), fall (diminuendo), arch (up then down) or dip,
+ * between `lo` and `hi`. Notes that start together get the same velocity.
+ */
+export function velocityCurve(notes: StudioNote[], shape: VelocityShape, lo = 0.35, hi = 0.95): StudioNote[] {
+  if (!notes.length) return notes;
+  const t0 = Math.min(...notes.map((n) => n.t)), t1 = Math.max(...notes.map((n) => n.t));
+  const span = Math.max(1e-9, t1 - t0);
+  return notes.map((n) => {
+    const x = t1 > t0 ? (n.t - t0) / span : 0.5;
+    const k = shape === 'rise' ? x : shape === 'fall' ? 1 - x : shape === 'arch' ? 1 - Math.abs(2 * x - 1) : Math.abs(2 * x - 1);
+    return { ...n, v: Math.max(0.02, Math.min(1, lo + (hi - lo) * k)) };
+  });
+}
+
+/** Glue: join notes of the same pitch that touch (or nearly touch, within `gap` beats) into one longer note. */
+export function glue(notes: StudioNote[], gap = 1 / 32): StudioNote[] {
+  const order = [...notes].sort((a, b) => a.p - b.p || a.t - b.t);
+  const out: StudioNote[] = [];
+  for (const n of order) {
+    const last = out[out.length - 1];
+    if (last && last.p === n.p && n.t <= last.t + last.d + gap + 1e-9) last.d = Math.max(last.d, n.t + n.d - last.t);
+    else out.push({ ...n });
+  }
+  return out.sort((a, b) => a.t - b.t || a.p - b.p);
+}
+
+/** Set (or clear, with 1) the chance that each note plays. */
+export function setProbability(notes: StudioNote[], pr: number): StudioNote[] {
+  return notes.map((n) => {
+    const m = { ...n };
+    if (pr >= 1) delete m.pr; else m.pr = Math.max(0, Math.round(pr * 100) / 100);
+    return m;
+  });
+}
+
+/** A raga chord stamped at one spot: the clicked note and the raga notes a third and fifth (and seventh) above it. */
+export function stampChord(t: number, d: number, root: number, ragaId: string, tonicMidi: number, size = 3, v = 0.8): StudioNote[] {
+  return chordNotes(root, ragaId, tonicMidi, size).map((p, i) => ({ t, d, p, v: i ? v * 0.85 : v }));
+}
+
+/** Rows of a piano roll folded to the raga: only the raga's notes between `low` and `high`, highest first. */
+export function foldRows(ragaId: string, tonicMidi: number, low: number, high: number): number[] {
+  const out: number[] = [];
+  for (let p = high; p >= low; p--) if (inRaga(p, ragaId, tonicMidi)) out.push(p);
+  return out;
+}
+
+/** 32-bit FNV-1a of a string, as 0..1: the note's own seed for its probability draw. */
+function unit(key: string): number {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < key.length; i++) { h ^= key.charCodeAt(i); h = Math.imul(h, 0x01000193); }
+  return (h >>> 0) / 4294967296;
+}
+
+/**
+ * Whether a note with a probability plays. The draw is seeded by the region and the note's place (`regionId`, its
+ * start, pitch and index), so the same project always plays the same notes; a copied region draws again.
+ */
+export function notePlays(regionId: string, n: StudioNote, index: number): boolean {
+  if (n.pr === undefined || n.pr >= 1) return true;
+  if (n.pr <= 0) return false;
+  return unit(`${regionId}|${n.t.toFixed(6)}|${n.p}|${index}`) < n.pr;
+}
