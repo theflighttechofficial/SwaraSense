@@ -42,7 +42,7 @@ tracks, recording to a timeline, effects beyond one reverb and a master compress
    reverb and delay sends. The master chain is EQ, glue compressor, limiter, gain and meter. **One graph builder serves
    live playback and offline rendering**, so exports sound like playback.
 3. **No AudioWorklet.** All DSP uses native Web Audio nodes, which already run on the audio thread. A worklet is only
-   needed for custom DSP (true-peak limiter, time-stretch), which is not implemented.
+   needed for custom DSP (true-peak limiter). 3.0 time-stretch runs offline: it is baked into a new clip, not streamed.
 4. **No new dependencies.** Everything is Web Audio, IndexedDB and TypeScript.
 5. **Undo/redo** keeps immutable project snapshots (up to 120 steps) in `src/studio/store.ts`. Continuous gestures
    (dragging a region, moving a fader) merge into one undo step through a merge key.
@@ -73,6 +73,15 @@ tracks, recording to a timeline, effects beyond one reverb and a master compress
 | `src/studio/midiIn.ts` | 3.0: Web MIDI note input and the step recorder (keys within 60 ms make a chord) |
 | `src/studio/drummachine.ts` | 3.0: drum patterns: Euclidean rhythms, the hits a pattern plays over a region (polymetric lanes realigned at the sama, rate, swing, chance, flams, rolls), new patterns and fills |
 | `src/studio/score.ts` | 3.0: a region as swara notation with tala lines, and edited notation back into notes |
+| `src/studio/audio/warp.ts` | 3.0: an audio region's clip tempo, warp markers and pitch settings; source-to-output time maps through the tempo map; the bake recipe key |
+| `src/studio/audio/stretch.ts` | 3.0: renders a stretch or pitch shift with Signalsmith Stretch (loaded on demand) in an OfflineAudioContext |
+| `src/studio/audio/process.ts` | 3.0: which regions need a bake, and the bake itself (tune, then Flex notes, then stretch) from the kept original |
+| `src/studio/audio/flex.ts`, `flexapply.ts` | 3.0: Flex-Pitch notes from the pitch track, drift fixing, flatten, and re-pitching with TD-PSOLA |
+| `src/studio/audio/onsets.ts` | 3.0: spectral-flux transients, quantising markers to a grid or nadai, slices for the sampler |
+| `src/studio/audio/fades.ts` | 3.0: fade shapes and their gain curves |
+| `src/studio/recording.ts` | 3.0: punch and loop take plans, swipe comping, comp rendering, latency per input device |
+| `src/studio/capture.ts` | 3.0: the MIDI capture buffer (the last phrase played, as notes) |
+| `src/studio/ui/baker.ts`, `AudioEdit.tsx`, `flexEdit.ts` | 3.0: the background baker, and the audio editor's time and pitch, Flex, transients and takes panels |
 | `src/theory/gamakas.ts` | 3.0: the named gamaka library (shapes for drawn curve gamakas) |
 | `src/studio/store.ts` | Studio state, undo/redo, autosave, region helpers (split, duplicate, snap) |
 | `src/studio/open.ts` | Open a song from another screen in the Studio |
@@ -130,7 +139,7 @@ tracks, recording to a timeline, effects beyond one reverb and a master compress
 | South Indian library | 26 styles, including 9 Tamil 2020s and 3 Telugu (mass, janapadam, melody); 18 kits; parai, thavil, mridangam, tabla, kanjira, ghatam and temple strokes | Audio loop library |
 | Generator | Style generator (style, raga, Sa, BPM, length, seed, catchy hook, drone); bring in the current song from Create, Tamil 2020s or Compose; **New take** re-writes one generated track and leaves all others untouched; 2.0 (preview.4): "Melody feel" choice (match the style, any of 23 feels, or the original 1.x melody writer so older takes reproduce) | Generating into a time range of an existing project |
 | Assistant and lyrics | Rule-based parser for style (Tamil and Telugu), raga name or mood, tempo, key, tala, drums, instruments, drone, length, hook, density, gamaka; shows what it understood; lyric fit table (syllables against notes per region, Tamil script and Latin) | Free-form conversation |
-| Recording and audio | Record from the default microphone onto the armed audio track (an audio track is created if none exists), count-in, timer-jitter correction, manual latency offset, input monitoring; import WAV/MP3/OGG/M4A/FLAC (whatever the platform decoder supports); clip gain, fade in/out, start offset, normalize; split and trim; 2.0 (preview.4): auto-tune on audio regions (natural, pop or hard presets; retune speed, amount, humanize; notes from the song raga or all 12), non-destructive, with Remove to go back to the original recording; one-click vocal sound presets (pop, ballad, rap, phone, double) | Input device picker, takes and comping, time-stretch, pitch-shift, destructive editing |
+| Recording and audio | Record from the default microphone onto the armed audio track (an audio track is created if none exists), count-in, timer-jitter correction, manual latency offset, input monitoring; import WAV/MP3/OGG/M4A/FLAC (whatever the platform decoder supports); clip gain, fade in/out, start offset, normalize; split and trim; 2.0 (preview.4): auto-tune on audio regions (natural, pop or hard presets; retune speed, amount, humanize; notes from the song raga or all 12), non-destructive, with Remove to go back to the original recording; one-click vocal sound presets (pop, ballad, rap, phone, double); 3.0: several armed tracks with their own input device and channel, punch and loop takes with swipe comping, MIDI capture, latency per device, time-stretch and tempo follow, pitch shift, Flex-Pitch, transients, quantise and slicing, fade shapes | Flex timing, live (streamed) stretching, destructive editing |
 | Mixer and effects | Per track: low shelf, mid peak and high shelf EQ, compressor (threshold, ratio), drive, reverb and delay sends, pan, fader, mute, solo, peak meter. Master: EQ, glue compressor, limiter ceiling, reverb room size (applies live), echo time and feedback, fader, meter; 2.0 (preview.4): Quick mix measures each track's loudness and sets faders, pans, EQ, compression and sends from one of 5 mix styles (balanced, vocal up front, club, cinematic, lo-fi), as one undo step | Mixer insert chains, buses and groups, sidechain (each 2.0 instrument has its own effect chain; see Instruments) |
 | Automation | Volume and pan lanes per track: click to add, drag to move, double-click to delete, clear; played back live, across loops and in exports | Effect and instrument parameter automation |
 | Mastering and export | 5 mastering presets; loudness targets (-9, -14, -16, -23 LUFS or off) with an estimated true-peak ceiling; report of integrated loudness, sample peak, estimated true peak and range; WAV 24-bit or 16-bit with TPDF dither, 44.1 or 48 kHz; stems as a .zip of WAVs (no master processing); MIDI type 1 (tempo, meter, markers, one track per instrument, drums on channel 10, gamakas as pitch bend; notes as written); project files with or without audio; MIDI import; 2.0: exports start at full level (0.5 s silent pre-roll, trimmed) | MP3 export, true-peak limiting, MIDI of the performed strums, picking patterns and arpeggios |
@@ -174,7 +183,8 @@ not related to the code under test.
 Done since 1.4 (see the 2.0 roadmap): tempo and meter maps, sampled instruments from your own samples, editable
 instrument parameters, and an effect chain on every 2.0 instrument.
 
-- Time-stretch and pitch-shift of audio regions (would need an AudioWorklet phase vocoder).
+- Time-stretch and pitch shift are baked into a new clip, so a change takes a moment before it is heard. Flex edits
+  pitch only, not timing, and sampler loops do not follow the tempo.
 - True-peak limiting: the limiter is a fast compressor, so peaks can pass the ceiling by a fraction of a dB. True peak
   is estimated (4× cubic interpolation) and the export gain respects it, but the limiter does not enforce it.
 - MP3 export (WAV only; no encoder is bundled).
@@ -182,8 +192,8 @@ instrument parameters, and an effect chain on every 2.0 instrument.
 - Automation of effect and instrument parameters (volume and pan only; regions also carry pitch bend, mod wheel,
   expression, sustain and aftertouch lanes).
 - No MPE and no konnakol entry yet (Phase 8 deferred F8.5 and F8.6).
-- Recording uses the system default input. Input latency is corrected by a manual offset (Master & export panel);
-  the device's reported output latency is shown as a guide.
+- Input latency is corrected by a manual offset for each input device (Master & export panel); the device's reported
+  output latency is shown as a guide, and there is no loopback measurement.
 - Audio clips live in this device's browser storage (IndexedDB). A plain project file reopened on another device has
   no audio; use **Save project + audio** to carry it.
 - Long projects use a lot of memory when exporting stems (each stem is rendered in full before it is encoded).

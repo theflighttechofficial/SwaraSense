@@ -1744,3 +1744,68 @@ Audio editing and recording (FEATURES.md F9.1-F9.4; PROMPTS.md Phase 9), one com
    clip, MIDI "capture what I just played", and per-device latency with a warning above 80 ms round trip.
 
 No schema bump: new fields are optional, and an older build plays the baked clip that is stored in `audio.clipId`.
+
+### Phase 9: audio editing and recording
+
+Done on 2026-12-18, in four commits on main (81e6a02, 74c4eaf, ad2d2b3, 5829175). No project schema bump. One new
+runtime dependency, approved on 2026-12-18: `signalsmith-stretch` 1.3.2 (MIT, 44.5 kB gzip in its own chunk, loaded
+only when a region is stretched or shifted; see the licence table).
+
+**What was built**
+
+1. Time and pitch (`src/studio/audio/warp.ts`, `stretch.ts`, `process.ts`). An audio region can follow the song
+   tempo: the clip's own tempo plus warp markers (`{s, b}`: source second at a beat from the region start) are
+   mapped through the tempo map, ramps included, into stretch segments. Pitch shift is -24 to +24 semitones, with
+   formants kept for voices. Every change is baked from the kept original (`audio.src.clipId`) into a new clip in an
+   OfflineAudioContext, so live playback and the offline render play the same samples, the project stores the
+   result, and an older build plays the baked clip. A background baker (`src/studio/ui/baker.ts`) re-bakes stale
+   regions when the tempo or a setting changes, without an undo step; export waits for it. Trims and splits move the
+   markers so the audio stays in place.
+2. Flex-Pitch (`src/studio/audio/flex.ts`, `flexapply.ts`, the Flex panel in the audio editor). Notes come from the
+   YIN pitch track, cut at silences and where the voice settles on a new pitch, so a gamaka stays inside its note.
+   Each note shows its swara and cents off. Dragging a note re-pitches it to the nearest raga note (Alt for any
+   pitch) and the gamaka keeps its shape; "Flatten gamaka" pulls it toward the centre; "Fix drift" moves every note
+   to the raga. Re-pitching uses the TD-PSOLA shifter from auto-tune, with formants kept.
+3. Transients and slicing (`src/studio/audio/onsets.ts`, `fades.ts`). Spectral-flux onsets (FFT 1024, hop 256)
+   refined to the attack's half-rise, with a sensitivity that sets the level floor. Found transients become warp
+   markers, and "Quantise audio" moves them to the grid, the beat or a nadai (tisra, khanda, misra) at a chosen
+   strength. "Slice to sampler track" makes a sampler track with one pad a slice and a region that plays them in
+   order. Fades take a shape (linear, equal power, exponential, logarithmic, S-curve); the linear path is unchanged.
+4. Recording (`src/studio/recording.ts`, `capture.ts`). Several tracks can be armed at once, each with its own input
+   device and channel (one capture per device). Record modes: plain, punch (records inside the loop range only) and
+   takes (each loop pass becomes a take of one region). The Takes panel shows every take; swiping across one comps
+   it in with short equal-power crossfades, baked into the region clip. "Capture MIDI" turns the last phrase played
+   on a MIDI keyboard while not recording into a region. The latency offset is kept per input device, and a round
+   trip over 80 ms shows a warning.
+
+**Tests**
+
+- New Vitest files, 16 tests: `audio9` (warp maps against a tempo change and a ramp, trims, recipe keys; Flex-Pitch
+  notes, a -40 cent voice corrected to within 10 cents with its gamaka kept, flatten; onsets within 5 ms and the
+  sensitivity floor, quantise strength, slices, fade shapes) and `recording9` (punch and loop take plans, a recorder
+  that starts a few ms late, swipe comping, the comp equal to the chosen segments, MIDI capture phrases, latency per
+  device).
+- `npx vitest run`: 457 passed, 1 skipped (zip test needs Python), 42 files. Every composer and generator
+  fingerprint is unchanged. `npx tsc -b` clean; `npx oxlint` 0 errors, the same 35 warnings.
+- `npm run test:audio`: 109 of 109 (the Opus import check passed this run). New audio group: a 120 BPM loop follows
+  a 100 BPM project (16 of 16 clicks, worst onset error 2.1 ms), +12 and -12 semitone shifts (441.1 Hz and 110.8 Hz
+  from 220 Hz, no jump above -41.5 dB), a region baked to follow the tempo then rendered (8 of 8 clicks, worst
+  1.5 ms) and an equal-power fade (-3.30 dB half way).
+- `npm run test:ui`: 110 of 111. New: follow tempo and pitch shift with the original clip back on reset, Flex-Pitch
+  fix drift, transients plus quantise plus slicing to a sampler track, loop recording into three takes from a fake
+  microphone, and swipe comping. The one failure is the batch view's long-task check (63-87 ms over the 50 ms
+  limit), which also fails on the Phase 8 commit on this machine, so it is not caused by this phase.
+- Performance: the 1.4 fixture rendered in 58.9 s, over the 30 s budget in this run (earlier runs on this machine
+  ranged from 26.5 s to 106.5 s; the fixture has no processed audio, so baking adds nothing to it). Main bundle
+  411.1 kB gzip (+12.5 kB on Phase 8); the stretcher is a separate 44.5 kB chunk. Android not measured.
+
+**Not done / limitations**
+
+- Stretching is baked, not streamed: a change takes a moment to bake before it is heard, and there is no live
+  AudioWorklet stretcher.
+- Flex timing (moving a note in time) is not done; only pitch. Sampler loops do not follow the tempo.
+- Latency is a manual offset per device; there is no loopback measurement.
+- Recording checks use Edge's fake microphone in headless mode, not a real interface.
+- Every track carries about 18 ms of compressor look-ahead (strip, master and limiter); this predates the phase, and
+  the new audio checks measure against an unstretched render of the same graph.
+- The batch view's long-task check is flaky on this machine (see above).
