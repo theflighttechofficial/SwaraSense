@@ -535,3 +535,18 @@
 .st-gam-grid { stroke: currentColor; stroke-opacity: 0.12; stroke-dasharray: 3 3; }
 .st-gam-line { fill: none; stroke: var(--s-accent, #e08a2b); stroke-width: 2; }
 .st-gam-pt { fill: var(--s-accent, #e08a2b); cursor: grab; }
+.st-dm { display: flex; flex-direction: column; min-height: 0; overflow: auto; }
+.st-dm-empty { padding: 12px; gap: 8px; }
+.st-dm-name { width: 140px; }
+.st-dm-lanes { display: flex; flex-direction: column; gap: 4px; padding: 8px 10px; }
+.st-dm-lane { display: flex; align-items: center; gap: 8px; }
+.st-dm-lane.muted { opacity: 0.45; }
+.st-dm-head { display: flex; align-items: center; gap: 4px; width: 440px; flex: none; font-size: 11.5px; }
+.st-dm-head select { max-width: 120px; }
+.st-dm-head input[type='number'] { width: 44px; }
+.st-dm-steps { position: relative; display: flex; gap: 2px; flex: none; }
+.st-dm-step { height: 24px; border: 1px solid var(--s-line); border-radius: 4px; background: transparent; font-size: 9px; padding: 0; color: inherit; cursor: pointer; }
+.st-dm-step.beat { border-color: var(--s-ink2); }
+.st-dm-step.on { background: var(--c); color: #fff; }
+.st-dm-step.echo { cursor: default; border-style: dashed; }
+.st-seg { display: inline-flex; gap: 2px; flex: none; }

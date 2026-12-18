@@ -7,6 +7,7 @@ import { arpNotes } from './instruments/arp';
 import { meterOf, tempoOf } from './tempo';
 import { sustainNotes } from './cc';
 import { notePlays } from './edit';
+import { patternHits } from './drummachine';
 
 export type StudioEv =
   | { t: number; kind: 'note'; track: string; n: StudioNote; d: number }
@@ -38,6 +39,9 @@ function trackEvents(tr: Track, out: StudioEv[], bpmAt: (beat: number) => number
       if (h.t < 0 || t >= end - 1e-6) continue;
       out.push({ t, kind: 'hit', track: tr.id, h });
     }
+    // a drum-machine region plays its pattern over its whole length (3.0, Phase 8)
+    const pat = r.pattern ? tr.patterns?.find((x) => x.id === r.pattern) : undefined;
+    if (pat) for (const h of patternHits(pat, r.length, r.id)) out.push({ t: r.start + h.t, kind: 'hit', track: tr.id, h });
     if (r.audio) out.push({ t: r.start, kind: 'audio', track: tr.id, region: r.id, d: r.length });
   }
 }

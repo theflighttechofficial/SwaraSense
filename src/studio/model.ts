@@ -70,11 +70,21 @@ export interface DrumStep {
   p?: number;
   /** flam: grace hit this many beats early */
   f?: number;
-  /** roll: number of repeats inside the step */
+  /** roll / ratchet: number of hits inside the step */
   r?: number;
 }
 
-export interface DrumLane { pad: string; steps: (DrumStep | null)[] }
+export interface DrumLane {
+  pad: string;
+  steps: (DrumStep | null)[];
+  /** 3.0 (Phase 8): lane length in steps (polymetric lanes; all lanes start again at each sama), default steps.length */
+  len?: number;
+  /** steps per beat of this lane, default the pattern's `div` */
+  div?: number;
+  /** swing of this lane, default the pattern's */
+  swing?: number;
+  mute?: boolean;
+}
 
 export interface DrumPattern {
   id: string;
@@ -434,6 +444,10 @@ function patterns(x: unknown): DrumPattern[] | undefined {
     swing: Math.max(0, Math.min(0.75, num(pt.swing, 0))),
     lanes: Array.isArray(pt.lanes) ? pt.lanes.filter(isObj).map((l) => ({
       pad: String(l.pad ?? 'kick'),
+      ...(Number.isFinite(l.len) ? { len: Math.max(1, Math.min(128, Math.round(l.len as number))) } : {}),
+      ...(Number.isFinite(l.div) ? { div: Math.max(1, Math.min(8, Math.round(l.div as number))) } : {}),
+      ...(Number.isFinite(l.swing) ? { swing: Math.max(0, Math.min(0.75, l.swing as number)) } : {}),
+      ...(l.mute === true ? { mute: true } : {}),
       steps: Array.isArray(l.steps) ? l.steps.map((s) => (isObj(s) && Number.isFinite(s.v) ? {
         v: s.v as number, ...(Number.isFinite(s.p) ? { p: s.p as number } : {}), ...(Number.isFinite(s.f) ? { f: s.f as number } : {}), ...(Number.isFinite(s.r) ? { r: s.r as number } : {}),
       } : null)) : [],

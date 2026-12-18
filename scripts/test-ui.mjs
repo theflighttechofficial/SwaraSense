@@ -292,6 +292,27 @@ try {
   const g8 = (r8?.notes ?? []).find((n) => n.g?.kind === 'curve')?.g;
   check('the gamaka editor writes a library gamaka and a drawn point on the note', pts8a === 3 && pts8b === 4 && g8?.name === 'jaru-up' && g8.curve.length === 4 && g8.curve.some((q) => q.c > 50), `${pts8a} -> ${pts8b} points; ${JSON.stringify(g8)}`);
   check('the library gamaka explains itself', (await page.locator('.st-gam-help').innerText()).length > 20);
+  // the drum machine: a new drum track, a pattern on its region, steps, a 3-step Euclidean lane, chain and fill
+  await page.click('button[title="Add a drum / percussion track"]');
+  await page.locator('.st-lane[data-lane]').last().dblclick({ position: { x: 60, y: 20 } });
+  await page.click('.st-drums button:has-text("Drum machine")');
+  await page.click('.st-dm button:has-text("New pattern")');
+  await page.waitForSelector('.st-dm-lane');
+  const lanes8 = await page.locator('.st-dm-lane').count();
+  await page.locator('.st-dm-lane >> nth=1').locator('.st-dm-step >> nth=4').click();
+  await page.locator('.st-dm-lane >> nth=1').locator('.st-dm-step >> nth=4').click({ modifiers: ['Alt'] });
+  await page.locator('.st-dm-lane >> nth=2').locator('input[aria-label="Lane length"]').fill('3');
+  await page.locator('.st-dm-lane >> nth=2').locator('input[aria-label="Euclidean hits"]').fill('1');
+  await page.locator('.st-dm-lane >> nth=2').locator('button:has-text("Euclid")').click();
+  const echo8 = await page.locator('.st-dm-lane >> nth=2').locator('.st-dm-step.echo').count();
+  await page.click('.st-dm button:has-text("Chain")');
+  await page.click('.st-dm button:has-text("Fill")');
+  await page.waitForTimeout(800);
+  const dm8 = (await studioSaved()).tracks.at(-1);
+  const pat8 = dm8.patterns?.[0];
+  const ok8 = lanes8 === 3 && pat8?.lanes[1].steps[4]?.r === 2 && pat8.lanes[2].len === 3 && pat8.lanes[2].steps.filter(Boolean).length === 1 && echo8 > 0;
+  check('the drum machine writes a pattern: steps, a roll, a polymetric Euclidean lane', ok8, JSON.stringify({ lanes8, echo8, lane1: pat8?.lanes[1].steps.slice(0, 6), lane2: pat8?.lanes[2] }));
+  check('patterns chain on the timeline and a fill follows', dm8.regions.length === 3 && dm8.regions.every((r) => r.pattern) && dm8.patterns.length === 2 && dm8.regions[1].start === dm8.regions[0].start + dm8.regions[0].length, JSON.stringify(dm8.regions.map((r) => [r.start, r.length, r.pattern])));
   await page.selectOption('label.st-field[title="Grid / snap"] select', '1/5');
   check('the grid offers khanda and misra nadai', (await page.locator('label.st-field[title="Grid / snap"] select option').allInnerTexts()).some((x) => x.includes('misra')));
   await page.selectOption('label.st-field[title="Grid / snap"] select', '1/4');

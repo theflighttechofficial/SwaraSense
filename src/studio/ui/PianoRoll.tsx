@@ -23,6 +23,7 @@ import { GLOSSARY_BY_KEY } from '../../theory/glossary';
 import { splineAt, tempoDepth } from '../../generate/gamaka';
 import type { Gamaka, GamakaPoint } from '../../generate/types';
 import { tempoOf } from '../tempo';
+import { DrumMachine } from './DrumMachine';
 import { usePosition } from './hooks';
 import { TUNE_PRESETS, autotuneChannels, type TuneSettings } from '../tune';
 import { VOCAL_PRESETS } from '../mixpresets';
@@ -657,6 +658,7 @@ function DrumGrid({ track, region, project }: { track: Track; region: Region; pr
   const hits = region.hits ?? [];
   const [palette, setPalette] = useState('Drum kit');
   const [vel, setVel] = useState(0.85);
+  const [machine, setMachine] = useState(!!region.pattern);
   const step = snap === 'off' ? 0.25 : snapStep(project, snap);
   const cell = Math.max(16, Math.min(40, 26 * (0.25 / step)));
   const zoomX = cell / step;
@@ -695,9 +697,17 @@ function DrumGrid({ track, region, project }: { track: Track; region: Region; pr
   };
   const local = pos - region.start;
   const bpb = project.timeSig.num * (4 / project.timeSig.den);
+  const modes = (
+    <span className="st-seg" role="group" aria-label="Drum editor">
+      <button className={`st-mini ${!machine ? 'on' : ''}`} aria-pressed={!machine} onClick={() => setMachine(false)}>Hits</button>
+      <button className={`st-mini ${machine ? 'on' : ''}`} aria-pressed={machine} onClick={() => setMachine(true)}>Drum machine</button>
+    </span>
+  );
+  if (machine) return <div className="st-drums"><div className="st-pr-tools">{modes}</div><DrumMachine track={track} region={region} project={project} pads={base} label={label} /></div>;
   return (
     <div className="st-drums">
       <div className="st-pr-tools">
+        {modes}
         {kit || sampled
           ? <span className="st-inline" title="Rows are this kit's pads; choose another kit in the track header">{kit ? kit.name : track.patch!.name}</span>
           : <label className="st-inline">Sounds <select value={palette} onChange={(e) => setPalette(e.target.value)}>{Object.keys(PALETTES).map((k) => <option key={k}>{k}</option>)}</select></label>}
