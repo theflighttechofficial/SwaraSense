@@ -65,7 +65,7 @@ src/
     arrange/         section planner, arranger, energy curve, orchestration
     eval/            deterministic scorers (raga fit, hook strength, singability, chord-melody fit…)
     batch.ts         generate N ideas, score, rank
-    ml/              optional model adapters (Phase 14), behind a feature flag
+    ml/              optional model adapters (Phase 12 model packs), behind a feature flag
   studio/
     audio/           worklets, stretch, slicing, comping (Phase 9)
     mix/             buses, sends, sidechain, automation (Phase 10)

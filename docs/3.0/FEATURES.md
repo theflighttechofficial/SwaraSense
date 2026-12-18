@@ -438,22 +438,9 @@ These are style rules taken from RESEARCH.md §4. They carry no composer names a
 
 ---
 
-## Phase 14 (new): Optional on-device symbolic ML (research track, desktop first)
+## Phase 14: removed
 
-### F14.1 Infill and continue with a small symbolic model (value 3, effort 5)
-- **What:** "Fill bars 17–24" or "continue this melody", proposed by a small model and then **filtered through the raga grammar and the scorers**.
-- **Method:**
-  - Candidates:
-    - MIDI-RWKV (about 35M parameters, made for edge devices, with infilling controls; licence **[unverified]**).
-    - Anticipatory Music Transformer Small (128M, Apache-2.0, Lakh MIDI caveat).
-  - Delivered as a `.swaramodel`.
-  - CPU WASM decoding with a seeded sampler.
-  - **Reproducibility:** WebGPU float results can differ across devices. Mark ML output as "not bit-reproducible across devices", store the resulting notes in the project (invariant 4), and keep the seed for best effort.
-- **Gate:** Only proceed if a blind listening test shows ML+filter beats the rule-based Expert level on the scorers and for listeners. Otherwise drop the track.
-
-### F14.2 Learned gamaka layer (value 3, effort 4)
-- **What:** A GamakaNet-style model that turns plain notes into gamaka curves per raga.
-- **Data:** Only data that SwaraSense can license, or the user's own recordings. Saraga is CC BY-NC (evaluation only).
+Removed on 2026-12-18 at the developer's request: no on-device symbolic ML track. Phase numbers are kept so references stay valid.
 
 ---
 

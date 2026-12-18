@@ -398,23 +398,9 @@ Done when the checks pass and the roadmap log has "Phase 13".
 
 ---
 
-## Phase 14: Optional symbolic ML (research gate)
+## Phase 14: removed
 
-```text
-Read CLAUDE.md, FEATURES.md (F14.1-F14.2) and RESEARCH.md §6.
-
-This phase is a research spike behind a feature flag. Don't merge it into the main UI unless the gate below passes.
-
-Before code: ask me to confirm the model choice and its licence (MIDI-RWKV's licence is unverified; Anticipatory Music Transformer is Apache-2.0 but trained on Lakh MIDI).
-
-Method:
-- Convert the model to ONNX and package it as a .swaramodel.
-- Decode on CPU WASM with a seeded sampler.
-- Every proposal passes through the raga filter and the scorers; reject or repair notes outside the raga.
-- Store the generated notes in the project; mark them "ML, not bit-reproducible across devices".
-
-Gate: a blind test (me plus 2 listeners, 20 pairs) shows ML+filter preferred over the Expert level in ≥ 60% of pairs, and the scorer totals are not lower. Log the result. If it fails, keep the spike on a branch and stop.
-```
+Removed on 2026-12-18 at the developer's request: no on-device symbolic ML track. Phase numbers are kept so references stay valid.
 
 ---
 
