@@ -126,3 +126,69 @@ describe('Flex-Pitch', () => {
     expect(setEdit(e, { t0: 0.5, t1: 1.5, shift: 0 })).toEqual([]);
   });
 });
+
+import { detectOnsets, quantizeMarkers, sliceZones } from '../src/studio/audio/onsets';
+import { fadeCurve, fadeGain } from '../src/studio/audio/fades';
+
+/** Decaying noise-and-tone hits at `times`, `soft` ones at a quarter level. */
+function hits(sec: number, sr: number, times: number[], soft: number[] = []): Float32Array {
+  const x = new Float32Array(Math.round(sec * sr));
+  let seed = 7;
+  const rnd = () => { seed = (seed * 1103515245 + 12345) >>> 0; return seed / 2 ** 32 - 0.5; };
+  for (const [t, g] of [...times.map((t) => [t, 0.8]), ...soft.map((t) => [t, 0.2])] as [number, number][]) {
+    const i0 = Math.round(t * sr);
+    for (let k = 0; k < 0.25 * sr && i0 + k < x.length; k++) x[i0 + k] += g * Math.exp(-k / (0.04 * sr)) * (rnd() + 0.6 * Math.sin((2 * Math.PI * 180 * k) / sr));
+  }
+  return x;
+}
+
+describe('transients, quantising and slicing', () => {
+  const sr = 44100;
+  const times = [0.1, 0.62, 1.13, 1.37, 2.05];
+
+  it('finds attacks within 5 ms; sensitivity decides about soft ones', () => {
+    const x = hits(2.6, sr, times, [1.7]);
+    // the soft hit is 12 dB down
+    const loud = detectOnsets(x, sr, 0.05);
+    expect(loud).toHaveLength(5);
+    loud.forEach((t, i) => expect(Math.abs(t - times[i]) * 1000).toBeLessThan(5));
+    const all = detectOnsets(x, sr, 0.9);
+    expect(all).toHaveLength(6);
+    expect(Math.abs(all[4] - 1.7) * 1000).toBeLessThan(5);
+  });
+
+  it('quantising moves each onset onto the grid (strength scales the move)', () => {
+    const f: AudioFlex = { bpm: 120, warp: [{ s: 0, b: 0 }] };
+    const on = [0.1, 0.62, 1.13];
+    const grid = (b: number) => Math.round(b * 2) / 2;
+    const full = quantizeMarkers(f, on, grid, 1);
+    // 0.1 s, 0.62 s and 1.13 s are beats 0.2, 1.24 and 2.26 at 120 BPM: onto 0, 1 and 2.5 (the start marker gives way)
+    expect(full).toEqual([{ s: 0.1, b: 0 }, { s: 0.62, b: 1 }, { s: 1.13, b: 2.5 }]);
+    const half = quantizeMarkers(f, [0.62], grid, 0.5);
+    const m = half.find((q) => q.s === 0.62)!;
+    expect(m.b).toBeCloseTo((1.24 + 1) / 2, 9);
+    // khanda nadai: five to a beat
+    const k = quantizeMarkers(f, [0.62], (b) => Math.round(b * 5) / 5, 1).find((q) => q.s === 0.62)!;
+    expect(k.b).toBeCloseTo(1.2, 9);
+  });
+
+  it('slices make one zone per piece, at recorded pitch, in order', () => {
+    const z = sliceZones('smp', 'Loop', [0.62, 0.1, 1.13], 2, 36);
+    expect(z.map((q) => [q.lo, q.start, q.end])).toEqual([[36, 0, 0.1], [37, 0.1, 0.62], [38, 0.62, 1.13], [39, 1.13, 2]]);
+    expect(z.every((q) => q.track === false && q.root === q.lo && q.hi === q.lo)).toBe(true);
+    // an attack right at the start does not leave a tiny slice before it
+    expect(sliceZones('smp', 'Loop', [0.02, 0.5], 1).map((q) => [q.start, q.end])).toEqual([[0, 0.5], [0.5, 1]]);
+  });
+
+  it('fade shapes: equal power is -3 dB half way; curves run from the start point', () => {
+    expect(20 * Math.log10(fadeGain('equal', 0.5))).toBeCloseTo(-3.01, 1);
+    expect(fadeGain('linear', 0.25)).toBe(0.25);
+    expect(fadeGain('s', 0.5)).toBeCloseTo(0.5, 9);
+    expect(fadeGain('exp', 0.5)).toBeLessThan(0.2);
+    const c = fadeCurve('equal', false, 0.5, 5);
+    expect(c[0]).toBeCloseTo(0.5, 9);
+    expect(c[4]).toBeCloseTo(0, 9);
+    const part = fadeCurve('s', true, 1, 3, 0.5, 1);
+    expect(part[0]).toBeCloseTo(0.5, 9);
+  });
+});

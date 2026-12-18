@@ -7,6 +7,12 @@ import { detectPitch, type PitchTrack } from '../tune';
 import { loadBuffer } from '../clips';
 import { unlockAudio } from '../../engine/context';
 import { getRaga, labelFor } from '../../theory/ragas';
+import { detectOnsets, quantizeMarkers, sliceZones } from '../audio/onsets';
+import { getClipBlob } from '../clips';
+import { importSampleFiles } from '../library/library';
+import { beatsFor, newTrack, type StudioNote } from '../model';
+import { useStudio, snapBeat, updateTrack, type Snap } from '../store';
+import { useStore } from '../../state/store';
 import type { Project, Region, Track } from '../model';
 import { tempoOf } from '../tempo';
 import { useBaking } from './baker';
@@ -190,4 +196,103 @@ function nearestIn(m: number, tonic: number, pcs: number[]): number {
     if (Math.abs(c - m) < d) { d = Math.abs(c - m); best = c; }
   }
   return best;
+}
+
+const GRIDS: { id: Snap | 'grid'; name: string }[] = [
+  { id: 'grid', name: 'the editor grid' }, { id: 'beat', name: 'beats' }, { id: '1/2', name: '1/2 beat' }, { id: '1/4', name: '1/4 beat (chatusra)' },
+  { id: '1/3', name: '1/3 beat (tisra)' }, { id: '1/5', name: '1/5 beat (khanda)' }, { id: '1/7', name: '1/7 beat (misra)' },
+];
+
+async function monoOf(id: string): Promise<{ x: Float32Array; sr: number; dur: number } | null> {
+  const ctx = await unlockAudio();
+  const buf = await loadBuffer(id, ctx);
+  if (!buf) return null;
+  const x = new Float32Array(buf.length);
+  for (let c = 0; c < buf.numberOfChannels; c++) { const d = buf.getChannelData(c); for (let i = 0; i < buf.length; i++) x[i] += d[i] / buf.numberOfChannels; }
+  return { x, sr: buf.sampleRate, dur: buf.duration };
+}
+
+/** Transients: find the attacks, quantise the audio to a grid or a nadai with warp markers, or slice it to a sampler. */
+export function Transients({ track, region, project }: { track: Track; region: Region; project: Project }) {
+  const a = region.audio!;
+  const srcId = a.src?.clipId ?? a.clipId;
+  const { edit, snap } = useStudio();
+  const toast = useStore((s) => s.toast);
+  const setFlex = useFlexEdit(track, region);
+  const [sens, setSens] = useState(0.5);
+  const [found, setFound] = useState<{ id: string; sens: number; on: number[]; dur: number } | null>(null);
+  const [grid, setGrid] = useState<Snap | 'grid'>('grid');
+  const [strength, setStrength] = useState(1);
+  const [busy, setBusy] = useState(false);
+  const data = found && found.id === srcId && found.sens === sens ? found : null;
+
+  const find = async () => {
+    setBusy(true);
+    try {
+      const m = await monoOf(srcId);
+      if (m) setFound({ id: srcId, sens, on: detectOnsets(m.x, m.sr, sens), dur: m.dur });
+    } finally { setBusy(false); }
+  };
+
+  const quantise = () => {
+    if (!data) return;
+    const g: Snap = grid === 'grid' ? (snap === 'off' ? '1/4' : snap) : grid;
+    setFlex('Quantise audio', (f, x) => {
+      // a clip that does not follow the tempo yet starts to, at the tempo it plays at now
+      const base = follows(f) ? f : { ...f, bpm: Math.round(tempoOf(project).bpmAt(region.start) * 100) / 100, warp: [{ s: x.offset, b: 0 }] };
+      return { flex: { ...base, warp: quantizeMarkers(base, data.on, (b) => snapBeat(project, region.start + b, g) - region.start, strength) } };
+    });
+  };
+
+  const slice = async () => {
+    setBusy(true);
+    try {
+      // the clip as it plays now (with its processing), cut at its own transients
+      const blob = await getClipBlob(a.clipId);
+      const m = await monoOf(a.clipId);
+      if (!blob || !m) { toast('The clip is missing, so it cannot be sliced', 'error'); return; }
+      const { added, failed } = await importSampleFiles([{ name: `${region.name || track.name} slices.wav`, type: 'audio/wav', bytes: new Uint8Array(await blob.arrayBuffer()) }]);
+      const meta = added[0];
+      if (!meta) { toast(`Slicing failed: ${failed.join('; ')}`, 'error'); return; }
+      const zones = sliceZones(meta.id, region.name || track.name, detectOnsets(m.x, m.sr, sens), m.dur, 36);
+      const notes: StudioNote[] = zones.flatMap((z) => {
+        const at = (z.start ?? 0) - a.offset;
+        if (at < -1e-6) return [];
+        const t = beatsFor(project, region.start, at);
+        if (t >= region.length) return [];
+        return [{ t, d: Math.max(1 / 16, beatsFor(project, region.start + t, (z.end ?? m.dur) - (z.start ?? 0))), p: z.lo, v: 0.8 }];
+      });
+      const t = newTrack('instrument', `${track.name} slices`, project.tracks.length);
+      t.patch = { id: 'sampler.slices', engine: 'sampler', name: `${track.name} slices`, params: {}, zones };
+      t.regions = [{ id: `${region.id}-sl`, name: 'slices', start: region.start, length: region.length, notes }];
+      edit('Slice to sampler', (p) => {
+        const q = updateTrack(p, track.id, (x) => ({ ...x, mix: { ...x.mix, mute: true } }));
+        return { ...q, tracks: [...q.tracks, t] };
+      });
+      toast(`${zones.length} slices on a new sampler track (keys from C2); the audio track is muted`, 'ok');
+    } catch (e) {
+      toast(`Slicing failed: ${e instanceof Error ? e.message : String(e)}`, 'error');
+    } finally { setBusy(false); }
+  };
+
+  return (
+    <div className="st-tp st-trans">
+      <div className="st-tune-head"><b>Transients</b><span className="muted">the attacks of drums, strokes and plucks: quantise them to the grid or a nadai, or cut the clip into sampler pads</span></div>
+      <div className="st-tune-row">
+        <label className="st-inline" title="Higher finds softer attacks">Sensitivity <input type="range" aria-label="Transient sensitivity" min={0} max={1} step={0.05} value={sens} onChange={(e) => setSens(Number(e.target.value))} /></label>
+        <button className="btn small" disabled={busy} onClick={() => void find()}>{busy ? 'Working…' : 'Find transients'}</button>
+        {data && <span className="muted" data-transients={data.on.length}>{data.on.length} found</span>}
+      </div>
+      {data && <svg className="st-trans-svg" viewBox={`0 0 600 24`} preserveAspectRatio="none">
+        {data.on.map((t, i) => <line key={i} x1={(t / data.dur) * 600} x2={(t / data.dur) * 600} y1={0} y2={24} />)}
+      </svg>}
+      {data && <div className="st-tune-row">
+        <label className="st-inline">Quantise to <select aria-label="Quantise grid" value={grid} onChange={(e) => setGrid(e.target.value as Snap | 'grid')}>{GRIDS.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}</select></label>
+        <label className="st-inline" title="How far each attack moves toward the grid">strength <input type="range" min={0} max={1} step={0.05} value={strength} onChange={(e) => setStrength(Number(e.target.value))} /> {Math.round(strength * 100)}%</label>
+        <button className="st-mini" onClick={quantise}>Quantise audio</button>
+        <button className="st-mini" disabled={busy} title="Cut the clip at its transients into the pads of a new sampler track, with a region that plays them in the original order" onClick={() => void slice()}>Slice to sampler track</button>
+        {a.flex?.warp && a.flex.warp.length > 1 && <span className="muted">{a.flex.warp.length} warp markers</span>}
+      </div>}
+    </div>
+  );
 }

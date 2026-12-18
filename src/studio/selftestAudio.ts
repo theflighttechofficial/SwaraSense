@@ -109,5 +109,23 @@ export async function audioEditChecks(): Promise<Check[]> {
     add('An audio region follows the project tempo (baked, then rendered)', a.clipId !== id && !!a.baked && got.length === 8 && worst < 10,
       `clip baked to ${a.duration.toFixed(2)} s, offset ${a.offset.toFixed(4)}; onsets ${got.map((g) => g.toFixed(3)).join(' ')}; ${got.length} of 8 clicks, worst ${worst.toFixed(1)} ms from the beat (the unstretched clip starts at ${r0.toFixed(3)} s; beats 0.60 s apart)`);
   }
+
+  // 4. an equal-power fade-in is 3 dB down half way, live and offline alike (one scheduler)
+  {
+    const id = `selftest-fade-${Date.now()}`;
+    await putClip(id, encodeWavPcm([sine(3, 330)], SR, { bits: 24 }));
+    const p: Project = blankProject('fade selftest');
+    p.bpm = 120;
+    p.master.comp.on = false;
+    p.master.limiter.on = false;
+    const t = newTrack('audio', 'Tone', 0);
+    t.mix.reverb = 0; t.mix.delay = 0; t.mix.comp.on = false;
+    t.regions = [{ id: 'r', name: 'tone', start: 0, length: 6, audio: { clipId: id, offset: 0, duration: 3, gain: 1, fadeIn: 1, fadeOut: 0, fadeShape: 'equal' } }];
+    p.tracks = [t];
+    const x = (await renderProject(p, { tail: 0.2 })).getChannelData(0);
+    const lv = (a: number, b: number) => { let q = 0; for (let i = Math.round(a * SR); i < Math.round(b * SR); i++) q += x[i] * x[i]; return Math.sqrt(q / ((b - a) * SR)); };
+    const mid = 20 * Math.log10(lv(0.48, 0.52) / lv(1.8, 2.2));
+    add('An equal-power fade is 3 dB down half way', Math.abs(mid + 3) < 0.6, `${mid.toFixed(2)} dB at the middle of a 1 s fade (a linear fade gives -6 dB)`);
+  }
   return out;
 }

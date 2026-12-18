@@ -24,7 +24,9 @@ import { splineAt, tempoDepth } from '../../generate/gamaka';
 import type { Gamaka, GamakaPoint } from '../../generate/types';
 import { tempoOf } from '../tempo';
 import { DrumMachine } from './DrumMachine';
-import { FlexPitch, TimePitch } from './AudioEdit';
+import { FlexPitch, TimePitch, Transients } from './AudioEdit';
+import { FADE_SHAPES } from '../audio/fades';
+import type { FadeShape } from '../model';
 import { applyScore, scoreOf } from '../score';
 import { TALAS } from '../../generate/rhythm';
 import { usePosition } from './hooks';
@@ -799,11 +801,15 @@ function AudioEditor({ track, region, project }: { track: Track; region: Region;
         <label className="st-inline">Fade in <input type="range" min={0} max={Math.min(5, secs / 2)} step={0.01} value={a.fadeIn} onChange={(e) => set('Fade in', { fadeIn: Number(e.target.value) }, `fi-${region.id}`)} /> {a.fadeIn.toFixed(2)} s</label>
         <label className="st-inline">Fade out <input type="range" min={0} max={Math.min(5, secs / 2)} step={0.01} value={a.fadeOut} onChange={(e) => set('Fade out', { fadeOut: Number(e.target.value) }, `fo-${region.id}`)} /> {a.fadeOut.toFixed(2)} s</label>
         <label className="st-inline" title="Where in the recording this region starts">Start offset <input type="range" min={0} max={Math.max(0, a.duration - secs)} step={0.005} value={Math.min(a.offset, Math.max(0, a.duration - secs))} onChange={(e) => set('Clip offset', { offset: Number(e.target.value) }, `off-${region.id}`)} /> {a.offset.toFixed(3)} s</label>
+        <label className="st-inline" title="Shape of both fades">Fade shape <select aria-label="Fade shape" value={a.fadeShape ?? 'linear'} onChange={(e) => set('Fade shape', e.target.value === 'linear' ? { fadeShape: undefined } : { fadeShape: e.target.value as FadeShape })}>
+          {FADE_SHAPES.map((f) => <option key={f.id} value={f.id} title={f.hint}>{f.name}</option>)}
+        </select></label>
         <button className="st-mini" title="Set clip gain so the loudest peak reaches -1 dBFS" onClick={() => { const m = Math.max(0.001, ...pk); set('Normalize clip', { gain: Math.min(4, 0.891 / m) }); }}>Normalize</button>
         <span className="muted">{a.duration.toFixed(2)} s recorded · region plays {secs.toFixed(2)} s · drag the region's edges on the timeline to trim</span>
       </div>
       <TimePitch track={track} region={region} project={project} />
       <FlexPitch track={track} region={region} project={project} />
+      <Transients track={track} region={region} project={project} />
       <AutoTune track={track} region={region} project={project} />
       <div className="st-tune-row">
         <b>Vocal sound</b>

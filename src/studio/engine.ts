@@ -16,6 +16,7 @@ import { loadSample } from './library/sampleStore';
 import type { CcLane, Project, StudioHit, StudioNote, Track } from './model';
 import { bendRange, CC_DEFAULT, trackLane } from './cc';
 import { meterOf, tempoOf } from './tempo';
+import { fadeCurve } from './audio/fades';
 
 export interface Strip {
   input: GainNode;
@@ -311,9 +312,20 @@ export function scheduleStudioEvent(g: StudioGraph, p: Project, ev: StudioEv, ti
     const gain = a.gain;
     // gain envelope in region time, shifted by skipSec
     const at = (x: number) => time + Math.max(0, x - skipSec);
-    env.gain.setValueAtTime(fi > 0 && skipSec < fi ? gain * (skipSec / fi) : gain, time);
-    if (fi > 0 && skipSec < fi) env.gain.linearRampToValueAtTime(gain, at(fi));
-    if (fo > 0) { env.gain.setValueAtTime(gain, Math.max(time, at(total - fo))); env.gain.linearRampToValueAtTime(0, at(total)); }
+    const shape = a.fadeShape && a.fadeShape !== 'linear' ? a.fadeShape : null;
+    if (!shape) {
+      env.gain.setValueAtTime(fi > 0 && skipSec < fi ? gain * (skipSec / fi) : gain, time);
+      if (fi > 0 && skipSec < fi) env.gain.linearRampToValueAtTime(gain, at(fi));
+      if (fo > 0) { env.gain.setValueAtTime(gain, Math.max(time, at(total - fo))); env.gain.linearRampToValueAtTime(0, at(total)); }
+    } else {
+      // 3.0 (Phase 9): shaped fades as gain curves, started part-way when playback starts inside a fade
+      env.gain.setValueAtTime(gain, time);
+      if (fi > 0 && skipSec < fi - 1e-3) env.gain.setValueCurveAtTime(fadeCurve(shape, true, gain, 64, skipSec / fi, 1), time, fi - skipSec);
+      if (fo > 0) {
+        const from = Math.max(0, (skipSec - (total - fo)) / fo);
+        if (from < 1 - 1e-3) env.gain.setValueCurveAtTime(fadeCurve(shape, false, gain, 64, from, 1), Math.max(time + Math.max(0, fi - skipSec) + 1e-4, at(total - fo)), fo * (1 - from));
+      }
+    }
     src.connect(env); env.connect(s.input);
     const off = a.offset + skipSec;
     if (off >= buf.duration) return;

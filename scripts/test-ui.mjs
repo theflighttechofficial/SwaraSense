@@ -37,6 +37,17 @@ function wav(hz, sec = 1.2) {
   for (let i = 0; i < n; i++) data.writeInt16LE(Math.round(12000 * Math.sin(2 * Math.PI * hz * i / SR) * Math.exp(-i / (0.8 * SR))), 44 + i * 2);
   return data;
 }
+/** Decaying hits at `times` seconds (Phase 9 transient checks). */
+function hitsWav(times, sec) {
+  const n = Math.round(sec * SR), data = Buffer.alloc(44 + n * 2);
+  data.write('RIFF', 0); data.writeUInt32LE(36 + n * 2, 4); data.write('WAVE', 8); data.write('fmt ', 12); data.writeUInt32LE(16, 16);
+  data.writeUInt16LE(1, 20); data.writeUInt16LE(1, 22); data.writeUInt32LE(SR, 24); data.writeUInt32LE(SR * 2, 28); data.writeUInt16LE(2, 32); data.writeUInt16LE(16, 34);
+  data.write('data', 36); data.writeUInt32LE(n * 2, 40);
+  const x = new Float32Array(n);
+  for (const t of times) for (let k = 0; k < 0.2 * SR && Math.round(t * SR) + k < n; k++) x[Math.round(t * SR) + k] += Math.exp(-k / (0.03 * SR)) * Math.sin(2 * Math.PI * 200 * k / SR);
+  for (let i = 0; i < n; i++) data.writeInt16LE(Math.round(14000 * Math.max(-1, Math.min(1, x[i]))), 44 + i * 2);
+  return data;
+}
 /** A voice-like tone (harmonics, slight vibrato) for the auto-tune check. */
 function voiceWav(hz, sec) {
   const n = Math.round(sec * SR), data = Buffer.alloc(44 + n * 2);
@@ -672,6 +683,25 @@ try {
     JSON.stringify({ notes9, label9, label9b, notes: f9.flex?.notes }));
   await page.click('.st-flex button:has-text("Reset notes")');
   await page.waitForSelector('.st-timepitch [data-bake="none"]', { timeout: 30000 });
+  // transients: a loose groove (hits a little off the beat at 100 BPM = 0.6 s) is quantised to beats, then sliced
+  await page.setInputFiles('.st-toolbar ~ * input[accept^="audio"], input[accept^="audio/*"]', { name: 'loose-groove.wav', mimeType: 'audio/wav', buffer: hitsWav([0.02, 0.63, 1.17, 1.83, 2.41], 3) });
+  await page.waitForTimeout(500);
+  await page.click('.st-tabs button:has-text("Editor")');
+  await page.click('.st-trans button:has-text("Find transients")');
+  await page.waitForSelector('.st-trans [data-transients]');
+  const n9 = Number(await page.locator('.st-trans [data-transients]').getAttribute('data-transients'));
+  await page.selectOption('select[aria-label="Quantise grid"]', 'beat');
+  await page.click('.st-trans button:has-text("Quantise audio")');
+  await page.waitForSelector('.st-timepitch [data-bake="ready"]', { timeout: 30000 });
+  await page.waitForTimeout(700);
+  const groove9 = (await studioSaved()).tracks.flatMap((t) => t.regions).filter((r) => r.audio).at(-1).audio;
+  const beats9 = (groove9.flex?.warp ?? []).map((m) => m.b);
+  check('transients are found and the audio is quantised to the beat with warp markers', n9 === 5 && beats9.length === 5 && beats9.every((b) => Math.abs(b - Math.round(b)) < 1e-6), JSON.stringify({ n9, warp: groove9.flex?.warp, bpm: groove9.flex?.bpm }));
+  const tracksBefore9 = (await studioSaved()).tracks.length;
+  await page.click('.st-trans button:has-text("Slice to sampler track")');
+  await page.waitForFunction((n) => JSON.parse(localStorage.getItem('swarasense-studio-project') || '{}').tracks?.length === n + 1, tracksBefore9, { timeout: 20000 });
+  const sl9 = (await studioSaved()).tracks.at(-1);
+  check('slicing makes a sampler track with one pad per slice and a region that plays them', sl9.patch?.engine === 'sampler' && sl9.patch.zones.length >= 5 && sl9.regions[0].notes.length >= 5, JSON.stringify({ zones: sl9.patch?.zones?.length, notes: sl9.regions[0]?.notes?.length }));
 
   // --- Create: Cinema 2026 sounds, brief, melody feel, ideas mix, restyle, lyrics
   await clearToasts();
