@@ -1651,3 +1651,77 @@ commit per step:
 No project schema bump: every new field is optional and older builds ignore it (they play a probability note
 always, a curve gamaka as a plain note, a pattern region as empty). F8.5 (MPE) and F8.6 (konnakol) are not in the
 prompt's list and wait.
+
+### Phase 8: piano roll, gamaka editor, drum machine
+
+Done on 2026-12-18, in seven commits on main (dd533cd, 1799bce, 292eb80, 4d4c75d, 21cee21, ae06457, fd4ef10).
+No project schema bump and no new runtime dependency.
+
+**What was built**
+
+1. Controller lanes (`src/studio/cc.ts`). A region's pitch bend, mod wheel, expression, sustain pedal and aftertouch
+   lanes play through the track host's modulation inputs, scheduled by `scheduleAutomation()`, which live playback
+   and the offline render share. The bend range is a track setting (`bend.range`, 1-24 semitones, default 2). The
+   sustain lane holds notes to the pedal lift. MIDI export writes the lanes (14-bit pitch bend, CC 1, 11 and 64,
+   channel aftertouch) with the bend range sent by RPN 0, and import reads them back into `region.cc`.
+2. Piano roll. Note chance (`pr`, drawn from a hash of the region id, time, pitch and index, so every render plays
+   the same notes), tuplet grids (1/5, 1/7, 1/10, 1/14 beside the triplet ones, labelled khanda and misra), a chord
+   stamp (3- or 4-note raga chord per click), fold to raga, velocity curves (rise, fall, arch, dip), glue, a seed
+   for humanize, a controller-lane picker with a point editor, and Web MIDI step recording (keys pressed within
+   60 ms make a chord). Step record is hidden where Web MIDI is missing (Android WebView).
+3. Gamaka editor. A new gamaka kind `curve` holds drawn points `{t, c}` (cents) joined by a monotone cubic spline
+   (Fritsch-Carlson, so it never overshoots a point). A library of nine named gamakas (`src/theory/gamakas.ts`) with
+   glossary entries starts a curve; points are added by clicking, dragged, and removed by double-click. The tempo
+   rule scales a curve's depth by `clamp(1.2 - bpm/200, 0.25, 1)` and can be turned off per note. Curves reach every
+   engine through the existing per-note detune path, and MIDI export widens the bend range to fit the curve.
+4. Drum machine (`src/studio/drummachine.ts`, `src/studio/ui/DrumMachine.tsx`). A drum region can play a pattern of
+   the track. Each lane has its own length (polymetre), rate (1/8 to 1/32, triplets, khanda and misra), swing and
+   mute, and every lane starts again at the sama. Steps carry velocity, chance, flam and roll/ratchet. Euclidean
+   lanes (Bjorklund), a seeded one-beat fill generator, and pattern chaining as new regions on the timeline.
+5. Swara score (`src/studio/score.ts`). The piano roll's Score panel shows the region in the same notation as the
+   Compose page, one tala cycle a line with bar lines at the anga groups (4 | 2 | 2 for Adi). Editing the text and
+   pressing Apply writes the notes back as one undo step. A note the text still names keeps its velocity, gamaka,
+   articulation and chance; chord notes the one-line score cannot show are kept. `formatNotation` takes the groups
+   as a new optional argument; without it its output is unchanged.
+6. MIDI export writes the performance: notes and hits come from `compileEvents`, so strums, picking patterns,
+   arpeggios, the pedal setting, note chance and drum patterns are in the file as they play. "MIDI as written" on
+   the export panel keeps the stored notes.
+
+A bug found by the new audio check: the drum-kit engine renders its pad samples ahead of playback from the hits it
+finds in regions, and did not look at patterns, so a pattern on a kit was silent. Fixed in fd4ef10.
+
+**Tests**
+
+- New Vitest files, 28 tests: `pianoroll8` (lanes, sustain, MIDI round trip of the lanes, edit tools, probability),
+  `gamaka8` (an inline fingerprint of the old gamaka kinds taken before the change, spline, tempo rule, library,
+  shapes within 25 cents, MIDI round trip within 25 cents), `drummachine` (Euclid against the published examples
+  and, for every k <= n <= 32, as a necklace with maximal evenness; polymetre realigns at the sama; rate, swing,
+  flam and roll; probability; fill; chained regions and migration), `score8` (notation with tala lines, an
+  unchanged round trip keeps the notes exactly, edits, chords, parse errors, off-grid notes) and `midiexport8`
+  (arpeggio, chance and pattern written as played; as-written keeps the stored notes).
+- `npx vitest run`: 441 passed, 1 skipped (zip test needs Python), 40 files. Every composer and generator
+  fingerprint is unchanged. `npx tsc -b` clean; `npx oxlint` 0 errors, the same 35 warnings.
+- `npm run test:ui`: all 104 checks pass. New: fold, chord stamp, note chance, drawing a pitch-bend lane, step record
+  from a simulated MIDI keyboard (a chord and a next step), the khanda and misra grid, a library gamaka plus a drawn
+  point, the swara score both ways (typed swaras become notes; undo puts the text back), and the drum machine (steps,
+  a roll, a 3-step Euclidean lane against a 16-step pattern, chain and fill).
+- `npm run test:audio`: 104 of 105. New play checks: a pitch-bend lane bends by the bend range (60.01 to 62.00), an
+  expression lane at 0.5 lowers the level 6.0 dB, a drawn gamaka plays as drawn (YIN, 17 frames, worst 9.1 cents),
+  and a pattern plays its steps (each beat 13.2 dB above the gaps; a muted lane is silent). The failing check is the
+  Opus import already recorded in the baseline (MediaRecorder gave 0.72 s of a 1.3 s tone).
+- Performance: the 1.4 fixture rendered in 43.8 s, over the 30 s budget in this run (earlier runs on this machine
+  ranged from 26.5 s to 51.4 s; Phase 8 adds nothing to that render path). The batch view's longest main-thread task
+  was 0 ms. Main bundle 398.6 kB gzip (+11.2 kB on Phase 7d). Android not measured.
+
+**Not done / limitations**
+
+- F8.5 (MPE) and F8.6 (konnakol) are deferred.
+- The gamaka library shapes are a first guess in units of the note's width and need a listening check by a Carnatic
+  musician; they are flagged as assumptions in the code.
+- Live and offline playback of the lanes are claimed equal because they share one scheduler; the audio checks
+  render offline only.
+- The score shows one line of melody; chords stay in the piano roll. Bar lines start at the region start, not at the
+  song's sama, when a region starts mid-cycle.
+- The drum machine's fill is one generated beat, not a style-aware fill; patterns have no per-step pitch or
+  per-lane probability (chance is per step).
+- Step record needs Web MIDI, which Android WebView does not offer.

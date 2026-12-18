@@ -68,7 +68,12 @@ tracks, recording to a timeline, effects beyond one reverb and a master compress
 | `src/studio/exporter.ts` | 16/24-bit WAV writer (TPDF dither for 16-bit), BS.1770 loudness, true-peak estimate, MIDI export and import |
 | `src/studio/fromSong.ts` | Song to project, per-track regeneration |
 | `src/studio/assistant.ts` | Rule-based request parser |
-| `src/studio/edit.ts` | Quantize, swing, humanize, transpose, raga snap, raga chords, legato, box selection |
+| `src/studio/edit.ts` | Quantize, swing, humanize, transpose, raga snap, raga chords, legato, box selection; 3.0: velocity curves, glue, note chance, chord stamp, raga fold |
+| `src/studio/cc.ts` | 3.0: controller lanes (pitch bend, mod wheel, expression, sustain, aftertouch): defaults, bend range, absolute lane points, sustain pedal holding notes |
+| `src/studio/midiIn.ts` | 3.0: Web MIDI note input and the step recorder (keys within 60 ms make a chord) |
+| `src/studio/drummachine.ts` | 3.0: drum patterns: Euclidean rhythms, the hits a pattern plays over a region (polymetric lanes realigned at the sama, rate, swing, chance, flams, rolls), new patterns and fills |
+| `src/studio/score.ts` | 3.0: a region as swara notation with tala lines, and edited notation back into notes |
+| `src/theory/gamakas.ts` | 3.0: the named gamaka library (shapes for drawn curve gamakas) |
 | `src/studio/store.ts` | Studio state, undo/redo, autosave, region helpers (split, duplicate, snap) |
 | `src/studio/open.ts` | Open a song from another screen in the Studio |
 | `src/studio/ui/*` | Studio view, timeline, region editors, mixer, dial control, generator, master and export panels, styles |
@@ -174,7 +179,9 @@ instrument parameters, and an effect chain on every 2.0 instrument.
   is estimated (4× cubic interpolation) and the export gain respects it, but the limiter does not enforce it.
 - MP3 export (WAV only; no encoder is bundled).
 - Track folders, groups and bus routing (only the fixed reverb and delay aux buses).
-- Automation of effect and instrument parameters (volume and pan only).
+- Automation of effect and instrument parameters (volume and pan only; regions also carry pitch bend, mod wheel,
+  expression, sustain and aftertouch lanes).
+- No MPE and no konnakol entry yet (Phase 8 deferred F8.5 and F8.6).
 - Recording uses the system default input. Input latency is corrected by a manual offset (Master & export panel);
   the device's reported output latency is shown as a guide.
 - Audio clips live in this device's browser storage (IndexedDB). A plain project file reopened on another device has
