@@ -657,6 +657,21 @@ try {
   await page.waitForSelector('.st-timepitch [data-bake="none"]', { timeout: 30000 });
   const b9 = await audio9();
   check('with nothing left to do the clip plays its original recording again', b9.clipId === before9.clipId && !b9.flex && !b9.src, JSON.stringify({ clip: b9.clipId, flex: b9.flex }));
+  // Flex-Pitch: the clip is one A4 sung 40 cents sharp; "fix drift" moves its centre onto the nearest note of the song's
+  // raga (whole semitones from Sa, so the label loses its cents), baked from the original
+  await page.click('.st-flex button:has-text("Find notes")');
+  await page.waitForSelector('.st-flex-svg .st-flex-note', { timeout: 20000 });
+  const notes9 = await page.locator('.st-flex-svg .st-flex-note').count();
+  const label9 = await page.locator('.st-flex-svg .st-flex-note text').first().textContent();
+  await page.click('.st-flex button:has-text("Fix drift")');
+  await page.waitForSelector('.st-timepitch [data-bake="ready"]', { timeout: 30000 });
+  const f9 = await audio9();
+  const shift9 = f9.flex?.notes?.[0]?.shift;
+  const label9b = await page.locator('.st-flex-svg .st-flex-note text').first().textContent();
+  check('Flex-Pitch finds the sung note and fixes its drift to the raga', notes9 === 1 && /\+4\dc/.test(label9 ?? '') && !/c$/.test(label9b ?? '') && Math.abs(shift9) > 0.3 && Math.abs(shift9) < 1 && f9.clipId !== before9.clipId,
+    JSON.stringify({ notes9, label9, label9b, notes: f9.flex?.notes }));
+  await page.click('.st-flex button:has-text("Reset notes")');
+  await page.waitForSelector('.st-timepitch [data-bake="none"]', { timeout: 30000 });
 
   // --- Create: Cinema 2026 sounds, brief, melody feel, ideas mix, restyle, lyrics
   await clearToasts();

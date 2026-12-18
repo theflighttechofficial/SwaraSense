@@ -24,7 +24,7 @@ import { splineAt, tempoDepth } from '../../generate/gamaka';
 import type { Gamaka, GamakaPoint } from '../../generate/types';
 import { tempoOf } from '../tempo';
 import { DrumMachine } from './DrumMachine';
-import { TimePitch } from './AudioEdit';
+import { FlexPitch, TimePitch } from './AudioEdit';
 import { applyScore, scoreOf } from '../score';
 import { TALAS } from '../../generate/rhythm';
 import { usePosition } from './hooks';
@@ -803,6 +803,7 @@ function AudioEditor({ track, region, project }: { track: Track; region: Region;
         <span className="muted">{a.duration.toFixed(2)} s recorded · region plays {secs.toFixed(2)} s · drag the region's edges on the timeline to trim</span>
       </div>
       <TimePitch track={track} region={region} project={project} />
+      <FlexPitch track={track} region={region} project={project} />
       <AutoTune track={track} region={region} project={project} />
       <div className="st-tune-row">
         <b>Vocal sound</b>
