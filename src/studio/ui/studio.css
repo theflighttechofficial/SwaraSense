@@ -550,3 +550,7 @@
 .st-dm-step.on { background: var(--c); color: #fff; }
 .st-dm-step.echo { cursor: default; border-style: dashed; }
 .st-seg { display: inline-flex; gap: 2px; flex: none; }
+.st-score { display: flex; flex-direction: column; gap: 4px; padding: 6px 10px; border-bottom: 1px solid var(--s-line); flex: none; }
+.st-score-head { display: flex; align-items: center; gap: 8px; font-size: 12px; }
+.studio .st-score-text { font-family: var(--mono); font-size: 13px; width: 100%; resize: vertical; }
+.st-score-foot { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 11px; }

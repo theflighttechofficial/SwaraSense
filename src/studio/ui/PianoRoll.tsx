@@ -24,6 +24,8 @@ import { splineAt, tempoDepth } from '../../generate/gamaka';
 import type { Gamaka, GamakaPoint } from '../../generate/types';
 import { tempoOf } from '../tempo';
 import { DrumMachine } from './DrumMachine';
+import { applyScore, scoreOf } from '../score';
+import { TALAS } from '../../generate/rhythm';
 import { usePosition } from './hooks';
 import { TUNE_PRESETS, autotuneChannels, type TuneSettings } from '../tune';
 import { VOCAL_PRESETS } from '../mixpresets';
@@ -108,6 +110,10 @@ function PianoRoll({ track, region, project }: { track: Track; region: Region; p
   const [hSeed, setHSeed] = useState(1);
   const [lane, setLane] = useState<'vel' | CcLane>('vel');
   const [stepRec, setStepRec] = useState(false);
+  const [showScore, setShowScore] = useState(false);
+  /** the score text while it is being edited; null = it follows the notes */
+  const [scoreText, setScoreText] = useState<string | null>(null);
+  const [scoreMsg, setScoreMsg] = useState('');
   const velRef = useRef<HTMLDivElement>(null);
   const gridRef = useRef<HTMLDivElement>(null);
   const drag = useRef<NDrag | null>(null);
@@ -273,6 +279,22 @@ function PianoRoll({ track, region, project }: { track: Track; region: Region; p
     });
   };
 
+  // the swara score: the notes as notation with tala lines; edits go back into the notes on Apply
+  const bpbScore = project.timeSig.num * (4 / project.timeSig.den);
+  const tala = TALAS[project.tala] ?? { beats: bpbScore * 2, bar: bpbScore };
+  const regionNotes = region.notes;
+  const score = useMemo(() => (showScore ? scoreOf(regionNotes ?? [], raga, project.tonicMidi, TALAS[project.tala] ?? { beats: bpbScore * 2, bar: bpbScore }) : null), [showScore, regionNotes, raga, project.tonicMidi, project.tala, bpbScore]);
+  const applyScoreText = () => {
+    if (!score || scoreText === null) return;
+    const res = applyScore(notes, score, scoreText, new Grammar(raga, -24, 36), project.tonicMidi);
+    if (res.errors.length) { setScoreMsg(res.errors.join('; ')); return; }
+    setSelNotes([]);
+    // one undo step: the notes and, when the text runs past the region, its new length
+    edit('Edit score', (p) => updateRegion(p, track.id, region.id, (r) => ({ ...r, notes: res.notes, length: Math.max(r.length, Math.ceil(res.lengthBeats)) })));
+    setScoreMsg(res.outside ? `${res.outside} swara(s) outside ${raga.name}, kept as written` : '');
+    setScoreText(null);
+  };
+
   const addSwaras = () => {
     setSwaraErr('');
     const g = new Grammar(raga, -24, 36);
@@ -349,6 +371,7 @@ function PianoRoll({ track, region, project }: { track: Track; region: Region; p
         <button className="st-mini" title="Turn notes into raga-safe 3-note chords" onClick={makeChords}><Music size={13} /> Chords</button>
         <button className="st-mini danger" title="Delete selected notes (Del)" disabled={!selNotes.length} onClick={del}><Trash2 size={13} /></button>
         <button className={`st-mini ${showSwara ? 'on' : ''}`} aria-pressed={showSwara} title="Type notes as swaras (S R G M P D N)" onClick={() => setShowSwara(!showSwara)}>Type swaras</button>
+        <button className={`st-mini ${showScore ? 'on' : ''}`} aria-pressed={showScore} title="Swara score: this region as notation with tala lines; edit the text and Apply to change the notes" onClick={() => { setShowScore(!showScore); setScoreText(null); setScoreMsg(''); }}>Score</button>
         <span className="st-sp" />
       </div>
       <div className="st-pr-tools st-pr-tools2">
@@ -386,6 +409,23 @@ function PianoRoll({ track, region, project }: { track: Track; region: Region; p
         <button className="st-mini" onClick={addSwaras}>Add</button>
         {swaraErr && <span className="st-err">{swaraErr}</span>}
         <span className="muted">appends after the last note · comma = hold · ' = upper octave · . = lower octave</span>
+      </div>}
+      {showScore && score && <div className="st-score">
+        <div className="st-score-head">
+          <strong>Swara score</strong>
+          <span className="muted">{raga.name} · {TALAS[project.tala]?.name ?? `${tala.beats} beats`} · one step = {score.unit} beat · one line per cycle, | at each bar</span>
+          <span className="st-sp" />
+          <button className="st-mini" disabled={scoreText === null} onClick={applyScoreText}>Apply</button>
+          <button className="st-mini" disabled={scoreText === null} onClick={() => { setScoreText(null); setScoreMsg(''); }}>Revert</button>
+        </div>
+        <textarea className="st-score-text" aria-label="Swara score" spellCheck={false} rows={Math.min(8, Math.max(2, (scoreText ?? score.text).split('\n').length))}
+          value={scoreText ?? score.text} onChange={(e) => setScoreText(e.target.value)} onKeyDown={(e) => { e.stopPropagation(); if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) applyScoreText(); }} />
+        <div className="muted st-score-foot">
+          {scoreMsg && <span className="st-err">{scoreMsg}</span>}
+          {score.shown.length < notes.length && <span>Shows the top line only: {notes.length - score.shown.length} chord or overlapping note(s) are kept as they are.</span>}
+          {score.rounded > 0 && <span>{score.rounded} note(s) off the step grid are rounded in the text; they keep their exact timing unless you change them.</span>}
+          <span>comma = hold · _ = rest · ' = upper octave · . = lower octave · Ctrl+Enter = Apply</span>
+        </div>
       </div>}
       <div className="st-pr-body" onScroll={(e) => { if (velRef.current) velRef.current.scrollLeft = e.currentTarget.scrollLeft; }}
         ref={(el) => { if (el && !el.dataset.scrolled) { el.dataset.scrolled = '1'; el.scrollTop = (HIGH - centre) * KEY_H - el.clientHeight / 2; } }}>

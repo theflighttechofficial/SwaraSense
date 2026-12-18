@@ -292,6 +292,20 @@ try {
   const g8 = (r8?.notes ?? []).find((n) => n.g?.kind === 'curve')?.g;
   check('the gamaka editor writes a library gamaka and a drawn point on the note', pts8a === 3 && pts8b === 4 && g8?.name === 'jaru-up' && g8.curve.length === 4 && g8.curve.some((q) => q.c > 50), `${pts8a} -> ${pts8b} points; ${JSON.stringify(g8)}`);
   check('the library gamaka explains itself', (await page.locator('.st-gam-help').innerText()).length > 20);
+  // the swara score: the region as notation with tala lines; text edits become notes, note edits update the text
+  await page.click('.st-pr-tools button:has-text("Score")');
+  await page.waitForSelector('textarea[aria-label="Swara score"]');
+  const sc8a = await page.inputValue('textarea[aria-label="Swara score"]');
+  const nn8 = await page.locator('.st-pr .st-note').count();
+  await page.fill('textarea[aria-label="Swara score"]', sc8a + '\nS R G , P');
+  await page.click('.st-score button:has-text("Apply")');
+  await page.waitForTimeout(150);
+  const nn8b = await page.locator('.st-pr .st-note').count();
+  check('the swara score shows the region with tala lines, and typed swaras become notes', sc8a.includes('|') && /[SRGMPDN]/.test(sc8a) && nn8b >= nn8 + 4, `${nn8} -> ${nn8b}; ${JSON.stringify(sc8a.slice(0, 60))}`);
+  await page.click('button[title^="Undo"]');
+  await page.waitForTimeout(150);
+  check('the score follows the notes (undo puts the text back)', await page.inputValue('textarea[aria-label="Swara score"]') === sc8a && await page.locator('.st-pr .st-note').count() === nn8);
+  await page.click('.st-pr-tools button:has-text("Score")');
   // the drum machine: a new drum track, a pattern on its region, steps, a 3-step Euclidean lane, chain and fill
   await page.click('button[title="Add a drum / percussion track"]');
   await page.locator('.st-lane[data-lane]').last().dblclick({ position: { x: 60, y: 20 } });

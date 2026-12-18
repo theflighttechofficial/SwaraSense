@@ -158,7 +158,8 @@ function extension(units: number): string {
   return s;
 }
 
-/** Notes -> notation text. Inserts | at bar boundaries, || + newline per cycle, and # section headings. */
+/** Notes -> notation text. Inserts | at bar boundaries, || + newline per cycle, and # section headings.
+ *  `groups` (3.0, Phase 8) puts the bars at the tala's anga groups instead, e.g. 4+2+2 for Adi. */
 export function formatNotation(
   notes: NoteEv[],
   raga: Raga | null,
@@ -166,6 +167,7 @@ export function formatNotation(
   barBeats: number,
   sections: Section[] = [],
   unitIn?: number,
+  groups?: number[],
 ): { text: string; unit: number } {
   const sorted = [...notes].sort((a, b) => a.t - b.t);
   const u = unitIn ?? pickUnit(sorted);
@@ -173,7 +175,12 @@ export function formatNotation(
   const out: string[] = [];
   let line: string[] = [];
   let t = 0;
-  let nextBar = barBeats;
+  // bar lines inside one cycle, in beats from its start
+  const inner: number[] = [];
+  if (groups && groups.length > 1) { let a = 0; for (const x of groups.slice(0, -1)) { a += x; inner.push(a); } }
+  else for (let b = barBeats; b < beatsPerCycle - 1e-6; b += barBeats) inner.push(b);
+  let barI = 0;
+  let nextBar = inner.length ? inner[0] : Infinity;
   let nextCycle = beatsPerCycle;
   const secQueue = [...sections].sort((a, b) => a.start - b.start);
   const flushLine = () => { if (line.length) out.push(line.join(' ')); line = []; };
@@ -182,9 +189,14 @@ export function formatNotation(
       line.push('||');
       flushLine();
       nextCycle += beatsPerCycle;
-      nextBar = nextCycle - beatsPerCycle + barBeats;
+      barI = 0;
+      nextBar = inner.length ? nextCycle - beatsPerCycle + inner[0] : Infinity;
     }
-    while (t >= nextBar - 1e-6 && nextBar < nextCycle - 1e-6) { line.push('|'); nextBar += barBeats; }
+    while (t >= nextBar - 1e-6 && nextBar < nextCycle - 1e-6) {
+      line.push('|');
+      barI++;
+      nextBar = barI < inner.length ? nextCycle - beatsPerCycle + inner[barI] : Infinity;
+    }
   };
   const heading = () => {
     while (secQueue.length && secQueue[0].start <= t + 1e-6) {
