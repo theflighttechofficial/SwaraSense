@@ -51,12 +51,56 @@ export function assignGamakas(notes: NoteEv[], g: Grammar, level: number, style:
 export const CURVE_RATE = 120; // control points per second
 
 /**
- * Cents offset curve (relative to the note's own pitch) for a note lasting `sec` seconds.
- * Returns null for steady notes.
+ * The tempo rule for drawn gamakas (RESEARCH.md, GamakaNet): fast songs leave less time to move, so the depth falls
+ * as the tempo rises. 1 up to 40 BPM, 0.7 at 100, 0.5 at 140, never below 0.25.
  */
-export function gamakaCurve(n: NoteEv, sec: number): Float32Array | null {
+export function tempoDepth(bpm: number): number {
+  return Math.max(0.25, Math.min(1, 1.2 - bpm / 200));
+}
+
+/**
+ * Value of a drawn curve at x (0..1 of the note): a monotone cubic spline through the points (Fritsch-Carlson), so the
+ * pitch moves smoothly but never swings past a point. Before the first point and after the last it holds.
+ */
+export function splineAt(pts: readonly { t: number; c: number }[], x: number): number {
+  const n = pts.length;
+  if (!n) return 0;
+  if (n === 1 || x <= pts[0].t) return pts[0].c;
+  if (x >= pts[n - 1].t) return pts[n - 1].c;
+  let k = 0;
+  while (k < n - 2 && x > pts[k + 1].t) k++;
+  const h = (i: number) => Math.max(1e-9, pts[i + 1].t - pts[i].t);
+  const d = (i: number) => (pts[i + 1].c - pts[i].c) / h(i);
+  const tangent = (i: number): number => {
+    if (i === 0) return d(0);
+    if (i === n - 1) return d(n - 2);
+    const a = d(i - 1), b = d(i);
+    if (a * b <= 0) return 0;
+    const w1 = 2 * h(i) + h(i - 1), w2 = h(i) + 2 * h(i - 1);
+    return (w1 + w2) / (w1 / a + w2 / b);
+  };
+  const s = (x - pts[k].t) / h(k);
+  const s2 = s * s, s3 = s2 * s;
+  return (2 * s3 - 3 * s2 + 1) * pts[k].c + (s3 - 2 * s2 + s) * h(k) * tangent(k) + (-2 * s3 + 3 * s2) * pts[k + 1].c + (s3 - s2) * h(k) * tangent(k + 1);
+}
+
+/**
+ * Cents offset curve (relative to the note's own pitch) for a note lasting `sec` seconds.
+ * Returns null for steady notes. `bpm` applies the tempo rule to drawn ('curve') gamakas only; the older kinds are
+ * unchanged by it, so songs made before keep their exact sound.
+ */
+export function gamakaCurve(n: NoteEv, sec: number, bpm?: number): Float32Array | null {
   const gm = n.g;
   if (!gm || gm.kind === 'plain') return null;
+  if (gm.kind === 'curve') {
+    const pts = [...(gm.curve ?? [])].filter((p) => Number.isFinite(p.t) && Number.isFinite(p.c)).sort((a, b) => a.t - b.t);
+    if (!pts.length || pts.every((p) => p.c === 0)) return null;
+    const scale = bpm !== undefined && gm.tempo !== false ? tempoDepth(bpm) : 1;
+    const len = Math.max(2, Math.ceil(sec * CURVE_RATE) + 1);
+    const out = new Float32Array(len);
+    for (let i = 0; i < len; i++) out[i] = scale * splineAt(pts, Math.min(1, i / CURVE_RATE / Math.max(sec, 1e-3)));
+    return out;
+  }
   const len = Math.max(2, Math.ceil(sec * CURVE_RATE) + 1);
   const c = new Float32Array(len);
   const ref = gm.ref ?? n.p;

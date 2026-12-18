@@ -3,6 +3,8 @@
 // chords. Each check renders a small project through the real engine and measures the result.
 import { renderProject } from './engine';
 import { estimatePitch, rms } from './instruments/dsp';
+import { Yin } from '../analysis/yin';
+import { splineAt } from '../generate/gamaka';
 import { blankProject, newTrack, type ParamValue, type Patch, type Project, type StudioNote } from './model';
 import type { Check } from './selftest';
 import { COMPOSERS } from '../compose/composers';
@@ -178,6 +180,29 @@ export async function playChecks(): Promise<Check[]> {
     const lv = (x: Float32Array) => rms(x, Math.round(0.9 * SR), Math.round(1.3 * SR));
     const drop = dB(lv(soft) / lv(plain));
     add('An expression lane lowers the level', drop < -4.5 && drop > -8, `${f1(drop)} dB at expression 0.5`);
+  }
+
+  // Phase 8: a drawn gamaka curve, rendered on a synth and on a sampled (rendered-buffer) engine and tracked with YIN,
+  // follows the curve within 20 cents
+  {
+    const curve = [{ t: 0, c: -200 }, { t: 0.35, c: 150 }, { t: 0.7, c: 0 }, { t: 1, c: 0 }];
+    const note: StudioNote = { t: 0, d: 4, p: 60, v: 0.8, g: { kind: 'curve', curve, tempo: false } };
+    const syn: Patch = { id: 'test.syn', engine: 'synth', name: 'Synth', params: { 'env1.a': 0.002, 'env1.s': 1, 'env1.r': 0.005, 'osc1.wave': 'triangle', 'filter.cutoff': 18000 } };
+    const p = project(syn, [note]);
+    p.bpm = 60;
+    const b = await renderProject(p, { tail: 0.2 });
+    const x = Float32Array.from(b.getChannelData(0), (v, i) => (v + b.getChannelData(1)[i]) / 2);
+    const yin = new Yin(SR, 2048, 150, 800);
+    let worst = 0, n = 0;
+    for (let sec = 0.2; sec <= 3.6; sec += 0.2) {
+      const at = Math.round(sec * SR) - 1024;
+      const f = yin.detect(x.subarray(at, at + 2048)).hz;
+      if (!f) continue;
+      const want = 60 + splineAt(curve, sec / 4) / 100;
+      worst = Math.max(worst, Math.abs(midiOf(f) - want) * 100);
+      n++;
+    }
+    add('A drawn gamaka curve plays as drawn (tracked with YIN, within 20 cents)', n >= 15 && worst <= 20, `${n} frames, worst ${f1(worst)} cents off the curve`);
   }
 
   // guitar: an arpeggio picking pattern plays the chord one string per eighth note

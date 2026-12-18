@@ -278,6 +278,20 @@ try {
   r8 = await regionOf8();
   const rec8 = (r8?.notes ?? []).slice(-3);
   check('step recording writes keys as notes, keys pressed together as a chord', await page.locator('.st-pr .st-note').count() === n0 + 3 && rec8[0].t === rec8[1].t && rec8[2].t > rec8[0].t, JSON.stringify(rec8.map((n) => [n.t, n.p])));
+  // the gamaka editor: one selected note, a library gamaka, then a point added by clicking the curve
+  await page.locator('.st-pr .st-note').last().click();
+  await page.waitForSelector('.st-gam-ed');
+  await page.selectOption('select[aria-label="Gamaka library"]', 'jaru-up');
+  await page.waitForSelector('.st-gam-svg');
+  const pts8a = await page.locator('.st-gam-svg .st-gam-pt').count();
+  const gs = await page.locator('.st-gam-svg').boundingBox();
+  await page.mouse.click(gs.x + gs.width * 0.6, gs.y + gs.height * 0.2);
+  await page.waitForTimeout(150);
+  const pts8b = await page.locator('.st-gam-svg .st-gam-pt').count();
+  r8 = await regionOf8();
+  const g8 = (r8?.notes ?? []).find((n) => n.g?.kind === 'curve')?.g;
+  check('the gamaka editor writes a library gamaka and a drawn point on the note', pts8a === 3 && pts8b === 4 && g8?.name === 'jaru-up' && g8.curve.length === 4 && g8.curve.some((q) => q.c > 50), `${pts8a} -> ${pts8b} points; ${JSON.stringify(g8)}`);
+  check('the library gamaka explains itself', (await page.locator('.st-gam-help').innerText()).length > 20);
   await page.selectOption('label.st-field[title="Grid / snap"] select', '1/5');
   check('the grid offers khanda and misra nadai', (await page.locator('label.st-field[title="Grid / snap"] select option').allInnerTexts()).some((x) => x.includes('misra')));
   await page.selectOption('label.st-field[title="Grid / snap"] select', '1/4');

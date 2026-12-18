@@ -308,7 +308,7 @@ export class TrackHost {
       case 'classic-drums': {
         const inst = getInstrument(this.legacyVoice);
         const A = articulate(this.engine, n, sec);
-        const curve = gamakaCurve({ t: n.t, d: durBeats, p: n.p, v: A.v, g: n.g } as NoteEv, A.sec);
+        const curve = gamakaCurve({ t: n.t, d: durBeats, p: n.p, v: A.v, g: n.g } as NoteEv, A.sec, bpm);
         inst.play({ ctx, out: this.input, noise }, { t: time, dur: A.sec, freq: midiToHz(n.p + inst.octave), vel: A.v, curve });
         return;
       }
@@ -328,7 +328,7 @@ export class TrackHost {
     const A = articulate(this.engine, n, sec);
     if (A.v !== n.v) n = { ...n, v: A.v };
     sec = A.sec;
-    const curve = gamakaCurve({ t: n.t, d: durBeats, p: n.p, v: n.v, g: n.g } as NoteEv, sec);
+    const curve = gamakaCurve({ t: n.t, d: durBeats, p: n.p, v: n.v, g: n.g } as NoteEv, sec, bpm);
     if (RENDERED.has(this.engine)) { this.playRendered(this.engine as RenderedEngine, n, midi, time, sec, curve, A.stacc); return; }
     if (this.engine === 'sampler') { this.playSampler(zonesAt(this.patch.zones ?? [], midi, Math.max(1, Math.round(n.v * 127))), midi, n, time, sec, curve, bpm); return; }
     const voiceFn = REALTIME[this.engine];

@@ -18,6 +18,11 @@ import { quantize, transpose, humanize, snapToRaga, chordNotes, inRaga, nearestR
 import { midiInputSupported, listenMidiNotes, StepRecorder } from '../midiIn';
 import { CC_DEFAULT } from '../cc';
 import type { AutoPoint, CcLane } from '../model';
+import { GAMAKA_LIBRARY, GAMAKA_BY_ID, libraryGamaka, curveFromKind } from '../../theory/gamakas';
+import { GLOSSARY_BY_KEY } from '../../theory/glossary';
+import { splineAt, tempoDepth } from '../../generate/gamaka';
+import type { Gamaka, GamakaPoint } from '../../generate/types';
+import { tempoOf } from '../tempo';
 import { usePosition } from './hooks';
 import { TUNE_PRESETS, autotuneChannels, type TuneSettings } from '../tune';
 import { VOCAL_PRESETS } from '../mixpresets';
@@ -367,6 +372,13 @@ function PianoRoll({ track, region, project }: { track: Track; region: Region; p
         <span className="muted st-count" title="Click empty grid = add note · drag = select · Shift = add to selection · arrows = move / transpose · double-click a note = delete">{selNotes.length ? `${selNotes.length} selected` : `${notes.length} notes`}</span>
         <label className="st-inline" title="Horizontal zoom">zoom <input type="range" min={16} max={200} value={zoomX} onChange={(e) => setZoomX(Number(e.target.value))} /></label>
       </div>
+      {selNotes.length === 1 && notes[selNotes[0]] && <GamakaEditor note={notes[selNotes[0]]} track={track} project={project} bpm={tempoOf(project).bpmAt(region.start + notes[selNotes[0]].t)}
+        onSet={(g, label) => setNotes(label, (ns) => ns.map((n, i) => {
+          if (i !== selNotes[0]) return n;
+          const m = { ...n };
+          if (g) m.g = g; else delete m.g;
+          return m;
+        }), `gam-${region.id}-${selNotes[0]}`)} />}
       {showSwara && <div className="st-swara">
         <input value={swaraText} onChange={(e) => setSwaraText(e.target.value)} onKeyDown={(e) => { e.stopPropagation(); if (e.key === 'Enter') addSwaras(); }}
           placeholder={`Type swaras to append in ${raga.name}, e.g. S R G , P D S'  (one swara per ${snap === 'off' ? '1/2 beat' : snap === 'beat' || snap === 'bar' ? snap : `${snap} beat`})`} aria-label="Swara entry" />
@@ -469,6 +481,82 @@ function PlayingControls({ track }: { track: Track }) {
         Chords <select value={style} aria-label="Chord style" onChange={(e) => set('chord.style', e.target.value, 'Chord style')}><option value="full">Full</option><option value="power">Power (5)</option></select>
       </label>
     </>
+  );
+}
+
+// ------------------------------------------------------------------------------------------------ gamaka editor
+
+const GW = 420, GH = 130;
+
+/**
+ * The gamaka of one note as a pitch curve: pick a named gamaka from the library (each explained in plain words),
+ * then drag its points, click to add one, double-click a point to remove it. The curve is cents from the note's own
+ * pitch across the note's length. Preview plays the note; the tempo rule makes fast songs move less.
+ */
+function GamakaEditor({ note, track, project, bpm, onSet }: { note: StudioNote; track: Track; project: Project; bpm: number; onSet: (g: Gamaka | undefined, label: string) => void }) {
+  const svg = useRef<SVGSVGElement>(null);
+  const dragIdx = useRef<number | null>(null);
+  const g = note.g;
+  const curve: GamakaPoint[] | null = g?.kind === 'curve' ? [...(g.curve ?? [])].sort((a, b) => a.t - b.t) : null;
+  // width of a library gamaka: the distance to the raga's next note above (a whole step when there is none)
+  const above = nearestRagaPitch(note.p + 1, project.ragaId, project.tonicMidi);
+  const width = above > note.p && above - note.p <= 4 ? (above - note.p) * 100 : 200;
+  const span = Math.max(300, ...(curve ?? []).map((p) => Math.abs(p.c) + 100));
+  const toX = (t: number) => t * GW, toY = (c: number) => GH / 2 - (c / span) * (GH / 2 - 6);
+  const fromEv = (e: { clientX: number; clientY: number }) => {
+    const r = svg.current!.getBoundingClientRect();
+    const t = Math.max(0, Math.min(1, (e.clientX - r.left) / r.width));
+    const c = Math.round(((GH / 2 - ((e.clientY - r.top) / r.height) * GH) / (GH / 2 - 6)) * span / 5) * 5;
+    return { t: Math.round(t * 1000) / 1000, c: Math.max(-1200, Math.min(1200, c)) };
+  };
+  const put = (pts: GamakaPoint[], label: string) => onSet({ kind: 'curve', ...(g?.name ? { name: g.name } : {}), ...(g?.tempo === false ? { tempo: false } : {}), curve: pts.sort((a, b) => a.t - b.t) }, label);
+  const pick = (id: string) => { if (id) onSet({ ...libraryGamaka(id, width), ...(g?.tempo === false ? { tempo: false } : {}) }, `Gamaka: ${GAMAKA_BY_ID[id].name}`); };
+  const lib = g?.name ? GAMAKA_BY_ID[g.name] : undefined;
+  const scale = g?.kind === 'curve' && g.tempo !== false ? tempoDepth(bpm) : 1;
+  const path = curve && curve.length ? Array.from({ length: 61 }, (_, i) => i / 60).map((x, i) => `${i ? 'L' : 'M'}${toX(x)} ${toY(splineAt(curve, x))}`).join(' ') : '';
+  return (
+    <div className="st-gam-ed" onPointerDown={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
+      <div className="st-gam-tools">
+        <strong title={GLOSSARY_BY_KEY.gamaka?.plain}>Gamaka</strong>
+        <label className="st-inline" title={lib ? GLOSSARY_BY_KEY[lib.glossary]?.plain : 'Start from a named gamaka, then shape it'}>
+          <select aria-label="Gamaka library" value={g?.kind === 'curve' && g.name && GAMAKA_BY_ID[g.name] ? g.name : ''} onChange={(e) => pick(e.target.value)}>
+            <option value="">{g?.kind === 'curve' ? (g.name && !GAMAKA_BY_ID[g.name] ? `Drawn (from ${g.name})` : 'Drawn') : g && g.kind !== 'plain' ? `${g.kind} (written by the generator)` : 'Plain note'}</option>
+            {GAMAKA_LIBRARY.map((x) => <option key={x.id} value={x.id} title={GLOSSARY_BY_KEY[x.glossary]?.plain}>{x.name}</option>)}
+          </select>
+        </label>
+        {g && g.kind !== 'curve' && g.kind !== 'plain' && <button className="st-mini" onClick={() => onSet(curveFromKind(g, note.p), 'Edit gamaka as a curve')}>Edit as curve</button>}
+        {!g || g.kind === 'plain' ? <button className="st-mini" onClick={() => onSet({ kind: 'curve', curve: [{ t: 0, c: 0 }, { t: 0.5, c: 0 }, { t: 1, c: 0 }] }, 'Draw gamaka')}>Draw</button> : null}
+        {g && g.kind !== 'plain' && <button className="st-mini" onClick={() => onSet(undefined, 'Plain note')}>Plain</button>}
+        {g?.kind === 'curve' && <label className="st-inline" title="Tempo rule: a fast song leaves less time to move, so the gamaka is shallower">
+          <input type="checkbox" checked={g.tempo !== false} onChange={(e) => onSet({ ...g, tempo: e.target.checked ? undefined : false }, 'Gamaka tempo rule')} /> tempo rule ({`x${scale.toFixed(2)}`} at {Math.round(bpm)} BPM)
+        </label>}
+        <button className="st-mini" onClick={() => void studioEngine.audition(track, { notes: [{ ...note, t: 0 }] }, project)}>Preview</button>
+        {lib && <span className="muted st-gam-help">{GLOSSARY_BY_KEY[lib.glossary]?.plain}</span>}
+      </div>
+      {curve && <svg ref={svg} className="st-gam-svg" width={GW} height={GH} viewBox={`0 0 ${GW} ${GH}`} aria-label="Gamaka curve"
+        onPointerDown={(e) => {
+          if ((e.target as Element).tagName.toLowerCase() === 'circle') return; // a point: dragged, not added
+          const p = fromEv(e);
+          put([...curve, p], 'Add gamaka point');
+        }}
+        onPointerMove={(e) => {
+          const i = dragIdx.current;
+          if (i === null) return;
+          const p = fromEv(e);
+          const pts = curve.map((q, k) => (k === i ? { t: k === 0 ? 0 : k === curve.length - 1 ? 1 : p.t, c: p.c } : q));
+          put(pts, 'Move gamaka point');
+        }}
+        onPointerUp={() => { dragIdx.current = null; }}>
+        <line x1={0} x2={GW} y1={toY(0)} y2={toY(0)} className="st-gam-zero" />
+        {[-200, 200].map((c) => <line key={c} x1={0} x2={GW} y1={toY(c)} y2={toY(c)} className="st-gam-grid" />)}
+        <path d={path} className="st-gam-line" />
+        {curve.map((p, i) => <circle key={i} cx={toX(p.t)} cy={toY(p.c)} r={5} className="st-gam-pt" data-c={p.c}
+          onPointerDown={(e) => { e.stopPropagation(); (e.currentTarget as Element).setPointerCapture(e.pointerId); dragIdx.current = i; }}
+          onDoubleClick={() => { if (i > 0 && i < curve.length - 1) put(curve.filter((_, k) => k !== i), 'Remove gamaka point'); }}>
+          <title>{`${Math.round(p.t * 100)}% of the note: ${p.c > 0 ? '+' : ''}${p.c} cents`}</title>
+        </circle>)}
+      </svg>}
+    </div>
   );
 }
 

@@ -527,3 +527,11 @@
 .st-lane-pick { font-size: 11px; max-width: 100%; }
 .st-cc .st-vel-label { display: flex; flex-direction: column; gap: 2px; }
 .st-mini.rec { background: #c62828; color: #fff; }
+.st-gam-ed { display: flex; flex-direction: column; gap: 4px; padding: 6px 10px; border-bottom: 1px solid var(--s-line); flex: none; }
+.st-gam-tools { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 12px; }
+.st-gam-help { font-size: 11.5px; max-width: 420px; }
+.st-gam-svg { background: var(--s-bg2, rgba(127, 127, 127, 0.08)); border-radius: 6px; cursor: crosshair; touch-action: none; }
+.st-gam-zero { stroke: currentColor; stroke-opacity: 0.35; }
+.st-gam-grid { stroke: currentColor; stroke-opacity: 0.12; stroke-dasharray: 3 3; }
+.st-gam-line { fill: none; stroke: var(--s-accent, #e08a2b); stroke-width: 2; }
+.st-gam-pt { fill: var(--s-accent, #e08a2b); cursor: grab; }

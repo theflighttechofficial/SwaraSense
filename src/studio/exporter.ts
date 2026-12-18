@@ -241,7 +241,10 @@ export function projectToMidi(p: Project, opts: { pitchBend?: boolean; includeMu
     const legacy = !tr.patch;
     const inst = getInstrument(tr.instrument);
     const keyOf = (pitch: number) => (legacy ? pitch + (isDrone ? 0 : inst.octave) : soundingPitch(patch.params, pitch));
-    const range = bendRange(tr);
+    // the bend range (RPN 0): the patch setting, widened when a drawn gamaka moves further than it reaches
+    let drawn = 0;
+    for (const r of tr.regions) for (const n of r.notes ?? []) if (n.g?.kind === 'curve') for (const q of n.g.curve ?? []) drawn = Math.max(drawn, Math.abs(q.c));
+    const range = Math.min(24, Math.max(bendRange(tr), Math.ceil(drawn / 100 - 1e-9)));
     ev.push({ tick: 0, data: [0xc0 | ch, isDrone ? 104 : legacy ? inst.gm & 127 : gmProgram(patch)], order: 0 });
     ev.push(
       { tick: 0, data: [0xb0 | ch, 101, 0], order: 1 }, { tick: 0, data: [0xb0 | ch, 100, 0], order: 1 },
@@ -258,7 +261,7 @@ export function projectToMidi(p: Project, opts: { pitchBend?: boolean; includeMu
       ev.push({ tick: on, data: [0x90 | ch, key, vel7(n.v)], order: 3 }, { tick: off, data: [0x80 | ch, key, 0], order: 2 });
       if (opts.pitchBend && n.g && !r.cc?.pb?.length) {
         const start = r.start + n.t;
-        const curve = gamakaCurve({ t: n.t, d, p: n.p, v: n.v, g: n.g } as NoteEv, T.dur(start, d));
+        const curve = gamakaCurve({ t: n.t, d, p: n.p, v: n.v, g: n.g } as NoteEv, T.dur(start, d), T.bpmAt(start));
         if (curve) {
           for (let k = on; k < off; k += PPQ / 16) {
             const idx = Math.min(curve.length - 1, Math.round(T.dur(start, (k - on) / PPQ) * CURVE_RATE));

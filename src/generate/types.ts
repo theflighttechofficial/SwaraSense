@@ -5,9 +5,17 @@ export const TRACK_IDS: TrackId[] = ['lead', 'counter', 'pad', 'bass', 'arp'];
 export type MixId = TrackId | 'perc' | 'drone';
 export const MIX_IDS: MixId[] = ['lead', 'counter', 'pad', 'bass', 'arp', 'perc', 'drone'];
 
-export type GamakaKind = 'plain' | 'slide' | 'kampita' | 'nokku' | 'vibrato';
+export type GamakaKind = 'plain' | 'slide' | 'kampita' | 'nokku' | 'vibrato' | 'curve';
+/** A point of a drawn gamaka: `t` 0..1 across the note, `c` cents from the note's own pitch. */
+export interface GamakaPoint { t: number; c: number }
 export interface Gamaka {
   kind: GamakaKind;
+  /** 3.0 (Phase 8), kind 'curve': the drawn pitch curve, joined by a smooth spline (never overshooting a point) */
+  curve?: GamakaPoint[];
+  /** the library gamaka the curve started from (src/theory/gamakas.ts), for its name and tooltip */
+  name?: string;
+  /** kind 'curve': false turns off the tempo rule (depth shrinks as the tempo rises) */
+  tempo?: boolean;
   /** semitone offset of the note the gamaka moves toward / comes from */
   ref?: number;
   depth?: number; // 0..1
