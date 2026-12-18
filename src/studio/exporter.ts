@@ -3,7 +3,7 @@ import { DRUM_MAP, PPQ, trackChunk, vlq, type MEv } from '../engine/midi';
 import { getInstrument } from '../engine/voices';
 import { gamakaCurve, CURVE_RATE } from '../generate/gamaka';
 import type { NoteEv } from '../generate/types';
-import { audibleTracks } from './compile';
+import { audibleTracks, compileEvents } from './compile';
 import { resolvePatch, soundingPitch } from './instruments/host';
 import { getKit, padFor, padForNote } from './instruments/kits';
 import { CC_LANES, newTrack, uid, type AutoPoint, type CcLane, type Patch, type Project, type Region, type StudioHit, type StudioNote, type Track } from './model';
@@ -186,8 +186,36 @@ function gmProgram(patch: Patch): number {
   return by[patch.engine]?.[model] ?? base[patch.engine] ?? 0;
 }
 
+/** One note or hit as the MIDI file writes it: absolute start and length in beats, and the region it sits in. */
+interface OutNote { t: number; d: number; n: StudioNote; r: Region | undefined }
+interface OutHit { t: number; h: StudioHit }
+
+/**
+ * What a track plays (3.0, Phase 8): the compiled performance, so strums, arpeggios, the pedal setting, note chance
+ * and drum-machine patterns are in the file as they sound. `asWritten` gives the stored notes and hits instead.
+ */
+function trackOut(p: Project, tr: Track, asWritten: boolean): { notes: OutNote[]; hits: OutHit[] } {
+  if (asWritten) {
+    const notes: OutNote[] = [];
+    const hits: OutHit[] = [];
+    for (const r of tr.regions) {
+      for (const n of r.notes ?? []) if (n.t >= 0 && n.t < r.length) notes.push({ t: r.start + n.t, d: Math.min(n.d, r.length - n.t), n, r });
+      for (const h of r.hits ?? []) if (h.t >= 0 && h.t < r.length) hits.push({ t: r.start + h.t, h });
+    }
+    return { notes, hits };
+  }
+  const regionAt = (t: number) => tr.regions.find((r) => t >= r.start - 1e-9 && t < r.start + r.length - 1e-9);
+  const notes: OutNote[] = [];
+  const hits: OutHit[] = [];
+  for (const e of compileEvents(p, { onlyTrack: tr.id })) {
+    if (e.kind === 'note') notes.push({ t: e.t, d: e.d, n: e.n, r: regionAt(e.t) });
+    else if (e.kind === 'hit') hits.push({ t: e.t, h: e.h });
+  }
+  return { notes, hits };
+}
+
 /** Standard MIDI File type 1: conductor track (tempo map, meter map, markers) + one track per Studio track. */
-export function projectToMidi(p: Project, opts: { pitchBend?: boolean; includeMuted?: boolean } = {}): Blob {
+export function projectToMidi(p: Project, opts: { pitchBend?: boolean; includeMuted?: boolean; asWritten?: boolean } = {}): Blob {
   const T = tempoOf(p);
   const conductor: MEv[] = [];
   // tempo changes; MIDI has no ramps, so a ramp is written as a tempo step every sixteenth note
@@ -213,22 +241,20 @@ export function projectToMidi(p: Project, opts: { pitchBend?: boolean; includeMu
     if (!opts.includeMuted && !audible.has(tr.id)) continue;
     const ev: MEv[] = [];
     const patch = resolvePatch(tr);
+    const out = trackOut(p, tr, !!opts.asWritten);
     if (patch.engine === 'drumkit') {
       // 2.0 kits: every pad carries its own note (General MIDI where one exists)
       const kit = getKit(String(patch.params.kit ?? 'studio'));
       const put = (beat: number, k: number, v: number) => { const on = tick(beat); ev.push({ tick: on, data: [0x99, k, vel7(v)], order: 3 }, { tick: on + PPQ / 8, data: [0x89, k, 0], order: 2 }); };
-      for (const r of tr.regions) {
-        for (const h of r.hits ?? []) { const pad = h.t >= 0 && h.t < r.length ? padFor(kit, h.s) : null; if (pad) put(r.start + h.t, pad.note, h.v); }
-        for (const n of r.notes ?? []) { const pad = n.t >= 0 && n.t < r.length ? padForNote(kit, n.p) : null; if (pad) put(r.start + n.t, pad.note, n.v); }
-      }
+      for (const { t, h } of out.hits) { const pad = padFor(kit, h.s); if (pad) put(t, pad.note, h.v); }
+      for (const { t, n } of out.notes) { const pad = padForNote(kit, n.p); if (pad) put(t, pad.note, n.v); }
       chunks.push(trackChunk(ev, tr.name));
       continue;
     }
     if (tr.kind === 'drums') {
-      for (const r of tr.regions) for (const h of r.hits ?? []) {
-        if (h.t < 0 || h.t >= r.length) continue;
+      for (const { t, h } of out.hits) {
         for (const k of DRUM_MAP[h.s] ?? []) {
-          const on = tick(r.start + h.t);
+          const on = tick(t);
           ev.push({ tick: on, data: [0x99, k, vel7(h.v)], order: 3 }, { tick: on + PPQ / 8, data: [0x89, k, 0], order: 2 });
         }
       }
@@ -252,15 +278,12 @@ export function projectToMidi(p: Project, opts: { pitchBend?: boolean; includeMu
       { tick: 0, data: [0xb0 | ch, 7, Math.max(0, Math.min(127, Math.round(tr.mix.volume * 100)))], order: 1 },
       { tick: 0, data: [0xb0 | ch, 10, Math.max(0, Math.min(127, Math.round(64 + tr.mix.pan * 63)))], order: 1 },
     );
-    for (const r of tr.regions) for (const n of r.notes ?? []) {
-      if (n.t < 0 || n.t >= r.length) continue;
+    for (const { t: start, d, n, r } of out.notes) {
       const key = Math.max(0, Math.min(127, Math.round(keyOf(n.p))));
-      const on = tick(r.start + n.t);
-      const d = Math.min(n.d, r.length - n.t);
-      const off = Math.max(on + 1, tick(r.start + n.t + d) - 1);
+      const on = tick(start);
+      const off = Math.max(on + 1, tick(start + d) - 1);
       ev.push({ tick: on, data: [0x90 | ch, key, vel7(n.v)], order: 3 }, { tick: off, data: [0x80 | ch, key, 0], order: 2 });
-      if (opts.pitchBend && n.g && !r.cc?.pb?.length) {
-        const start = r.start + n.t;
+      if (opts.pitchBend && n.g && !r?.cc?.pb?.length) {
         const curve = gamakaCurve({ t: n.t, d, p: n.p, v: n.v, g: n.g } as NoteEv, T.dur(start, d), T.bpmAt(start));
         if (curve) {
           for (let k = on; k < off; k += PPQ / 16) {

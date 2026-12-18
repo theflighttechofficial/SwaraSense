@@ -44,6 +44,7 @@ export function ExportPanel() {
   const lv = useLevels();
   const [bits, setBits] = useState<16 | 24>(24);
   const [rate, setRate] = useState<44100 | 48000>(44100);
+  const [midiWritten, setMidiWritten] = useState(false);
   const [target, setTarget] = useState<Target>('-14');
   const [busy, setBusy] = useState<{ what: string; f: number } | null>(null);
   const [report, setReport] = useState<{ before: Loudness; after: Loudness; gainDb: number } | null>(null);
@@ -92,7 +93,7 @@ export function ExportPanel() {
   };
 
   const midi = async () => {
-    try { toast(await saveBlob(projectToMidi(project, { pitchBend: true }), `${name}.mid`), 'ok'); }
+    try { toast(await saveBlob(projectToMidi(project, { pitchBend: true, asWritten: midiWritten }), `${name}.mid`), 'ok'); }
     catch (e) { toast((e as Error).message, 'error'); }
   };
 
@@ -159,7 +160,8 @@ export function ExportPanel() {
           <div className="st-row-btns">
             <button className="btn primary small" disabled={!!busy || !hasNotes} onClick={() => void mixdown()}><Download size={15} /> Export mix (WAV)</button>
             <button className="btn small" disabled={!!busy || !hasNotes} onClick={() => void stems()} title="One WAV per track, without master processing, in a .zip"><Layers size={15} /> Export stems</button>
-            <button className="btn small" disabled={!!busy || !hasNotes} onClick={() => void midi()} title="Standard MIDI File type 1: tempo, meter, markers, one track per instrument, drums on channel 10, gamakas as pitch bend"><FileMusic size={15} /> Export MIDI</button>
+            <button className="btn small" disabled={!!busy || !hasNotes} onClick={() => void midi()} title="Standard MIDI File type 1: tempo, meter, markers, one track per instrument, drums on channel 10, gamakas as pitch bend. Strums, arpeggios, the pedal, note chance and drum patterns are written as they play."><FileMusic size={15} /> Export MIDI</button>
+            <label className="st-inline" title="Write the notes as they are stored, without strums, arpeggios, the pedal setting, note chance or drum patterns (for editing them again elsewhere)"><input type="checkbox" checked={midiWritten} onChange={(e) => setMidiWritten(e.target.checked)} /> MIDI as written</label>
             <button className="btn small" disabled={!!busy} onClick={() => void saveWithAudio()} title="Project file that also carries recorded / imported audio, for moving to another computer"><Save size={15} /> Save project + audio</button>
           </div>
           {busy && (
