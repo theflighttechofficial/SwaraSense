@@ -24,7 +24,7 @@ import { splineAt, tempoDepth } from '../../generate/gamaka';
 import type { Gamaka, GamakaPoint } from '../../generate/types';
 import { tempoOf } from '../tempo';
 import { DrumMachine } from './DrumMachine';
-import { FlexPitch, TimePitch, Transients } from './AudioEdit';
+import { FlexPitch, Takes, TimePitch, Transients } from './AudioEdit';
 import { FADE_SHAPES } from '../audio/fades';
 import type { FadeShape } from '../model';
 import { applyScore, scoreOf } from '../score';
@@ -807,6 +807,7 @@ function AudioEditor({ track, region, project }: { track: Track; region: Region;
         <button className="st-mini" title="Set clip gain so the loudest peak reaches -1 dBFS" onClick={() => { const m = Math.max(0.001, ...pk); set('Normalize clip', { gain: Math.min(4, 0.891 / m) }); }}>Normalize</button>
         <span className="muted">{a.duration.toFixed(2)} s recorded · region plays {secs.toFixed(2)} s · drag the region's edges on the timeline to trim</span>
       </div>
+      <Takes track={track} region={region} project={project} />
       <TimePitch track={track} region={region} project={project} />
       <FlexPitch track={track} region={region} project={project} />
       <Transients track={track} region={region} project={project} />

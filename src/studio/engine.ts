@@ -17,6 +17,7 @@ import type { CcLane, Project, StudioHit, StudioNote, Track } from './model';
 import { bendRange, CC_DEFAULT, trackLane } from './cc';
 import { meterOf, tempoOf } from './tempo';
 import { fadeCurve } from './audio/fades';
+import { latencyFor } from './recording';
 
 export interface Strip {
   input: GainNode;
@@ -333,6 +334,15 @@ export function scheduleStudioEvent(g: StudioGraph, p: Project, ev: StudioEv, ti
   }
 }
 
+/** A track to record into, from an input device (absent: the system default) and channel. */
+export interface RecordTarget { trackId: string; deviceId?: string; channel?: 'stereo' | 'left' | 'right' }
+export interface RecordResult {
+  startBeat: number;
+  loop: { start: number; end: number } | null;
+  punch: { in: number; out: number } | null;
+  takes: { trackId: string; channel?: 'stereo' | 'left' | 'right'; blob: Blob; latency: number }[];
+}
+
 // ------------------------------------------------------------------------------------------------ live engine
 
 type Listener = () => void;
@@ -356,7 +366,17 @@ export class StudioEngine {
   /** instrument samples still rendering before playback can start: [done, total], or null */
   preparing: [number, number] | null = null;
   private prepSignal: { cancelled: boolean } | null = null;
-  recording: { trackId: string; startBeat: number; recorder: MediaRecorder; stream: MediaStream; chunks: Blob[]; startedAt: number; downbeat: number } | null = null;
+  /**
+   * The recording in progress: one MediaRecorder per input device (3.0, Phase 9: several armed tracks record at
+   * once; tracks on one device take its left, right or both channels), and the loop range when loop recording.
+   */
+  recording: {
+    targets: RecordTarget[];
+    devices: Map<string, { recorder: MediaRecorder; stream: MediaStream; chunks: Blob[] }>;
+    startBeat: number; startedAt: number; downbeat: number;
+    loop: { start: number; end: number } | null;
+    punch: { in: number; out: number } | null;
+  } | null = null;
   monitor: { src: MediaStreamAudioSourceNode; gain: GainNode; stream: MediaStream } | null = null;
   latencyMs = 0;
 
@@ -492,7 +512,7 @@ export class StudioEngine {
       }
       const endTime = this.beatToTime(end);
       this.scheduledBeat = end;
-      if (loopEnd < Infinity && !this.recording) {
+      if (loopEnd < Infinity && (!this.recording || this.recording.loop)) {
         if (endTime > horizon) return;
         this.segTime = endTime;
         this.segBeat = p.loop.start;
@@ -620,49 +640,70 @@ export class StudioEngine {
 
   // ---------------------------------------------------------------- recording
 
-  async startRecording(trackId: string, fromBeat: number, countIn: boolean, deviceId?: string): Promise<void> {
-    if (this.recording) return;
+  async startRecording(targets: RecordTarget[], fromBeat: number, countIn: boolean, mode: { loop?: boolean; punch?: boolean } = {}): Promise<void> {
+    if (this.recording || !targets.length) return;
     if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') throw new Error('Recording is not supported on this device.');
-    const stream = await navigator.mediaDevices.getUserMedia({
-      audio: { deviceId: deviceId ? { exact: deviceId } : undefined, echoCancellation: false, noiseSuppression: false, autoGainControl: false },
-    });
-    const recorder = new MediaRecorder(stream);
-    const chunks: Blob[] = [];
-    recorder.ondataavailable = (e) => { if (e.data.size) chunks.push(e.data); };
+    const devices = new Map<string, { recorder: MediaRecorder; stream: MediaStream; chunks: Blob[] }>();
+    try {
+      for (const key of [...new Set(targets.map((t) => t.deviceId ?? ''))]) {
+        const stream = await navigator.mediaDevices.getUserMedia({
+          audio: { deviceId: key ? { exact: key } : undefined, echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: { ideal: 2 } },
+        });
+        const recorder = new MediaRecorder(stream);
+        const chunks: Blob[] = [];
+        recorder.ondataavailable = (e) => { if (e.data.size) chunks.push(e.data); };
+        devices.set(key, { recorder, stream, chunks });
+      }
+    } catch (e) {
+      for (const d of devices.values()) d.stream.getTracks().forEach((t) => t.stop());
+      throw e;
+    }
+    const p = this.project;
+    const loop = mode.loop && p?.loop.on && p.loop.end > p.loop.start ? { start: p.loop.start, end: p.loop.end } : null;
+    const punch = !loop && mode.punch && p && p.loop.end > p.loop.start ? { in: p.loop.start, out: p.loop.end } : null;
     const bars = countIn ? 1 : 0;
+    this.recording = { targets, devices, startBeat: fromBeat, startedAt: 0, downbeat: 0, loop, punch };
     await this.play(fromBeat, bars);
     const ctx = this.ctx!;
     const waitMs = Math.max(0, (this.segTime - ctx.currentTime) * 1000);
-    this.recording = { trackId, startBeat: fromBeat, recorder, stream, chunks, startedAt: 0, downbeat: 0 };
     await new Promise((r) => setTimeout(r, waitMs));
-    if (!this.recording) { stream.getTracks().forEach((t) => t.stop()); return; }
-    recorder.start(250);
+    if (!this.recording) { for (const d of devices.values()) d.stream.getTracks().forEach((t) => t.stop()); return; }
+    for (const d of devices.values()) d.recorder.start(250);
     this.recording.startedAt = ctx.currentTime;
     this.recording.downbeat = this.segTime;
     this.emit();
   }
 
   /**
-   * Stop recording. Resolves with the recorded blob and where it belongs, or null if nothing was captured.
-   * `startBeat` is where clip time 0 lands (corrected for timer jitter); `offset` skips the input latency.
+   * Stop recording. Resolves with each target's recording, or null if nothing was captured. `startBeat` is where
+   * clip time 0 lands (corrected for timer jitter); `latency` is each device's input latency to skip.
    */
-  async stopRecording(): Promise<{ blob: Blob; trackId: string; startBeat: number; offset: number } | null> {
+  async stopRecording(): Promise<RecordResult | null> {
     const rec = this.recording;
     if (!rec) return null;
-    const done = new Promise<void>((resolve) => { rec.recorder.onstop = () => resolve(); });
-    if (rec.recorder.state !== 'inactive') rec.recorder.stop();
-    else rec.recorder.onstop?.(new Event('stop'));
-    await done;
-    rec.stream.getTracks().forEach((t) => t.stop());
+    const blobs = new Map<string, Blob>();
+    for (const [key, d] of rec.devices) {
+      const done = new Promise<void>((resolve) => { d.recorder.onstop = () => resolve(); });
+      if (d.recorder.state !== 'inactive') d.recorder.stop();
+      else d.recorder.onstop?.(new Event('stop'));
+      await done;
+      d.stream.getTracks().forEach((t) => t.stop());
+      if (d.chunks.length) blobs.set(key, new Blob(d.chunks, { type: d.recorder.mimeType || 'audio/webm' }));
+    }
     this.recording = null;
     this.pause();
-    if (!rec.chunks.length) return null;
-    const blob = new Blob(rec.chunks, { type: rec.recorder.mimeType || 'audio/webm' });
-    // the recorder started a little after the downbeat (timer jitter); input latency delays what it heard
+    if (!blobs.size) return null;
+    // the recorders started a little after the downbeat (timer jitter); input latency delays what they heard
     const late = Math.max(0, rec.startedAt - rec.downbeat);
     const T = this.project ? tempoOf(this.project) : null;
     const startBeat = T ? T.beatAt(T.secAt(rec.startBeat) + late) : rec.startBeat;
-    return { blob, trackId: rec.trackId, startBeat, offset: Math.max(0, this.latencyMs / 1000) };
+    const takes = rec.targets.flatMap((t) => {
+      const blob = blobs.get(t.deviceId ?? '');
+      if (!blob) return [];
+      const ms = latencyFor(t.deviceId) ?? this.latencyMs;
+      return [{ trackId: t.trackId, channel: t.channel, blob, latency: Math.max(0, ms / 1000) }];
+    });
+    return { startBeat, loop: rec.loop, punch: rec.punch, takes };
   }
 
   async setMonitoring(on: boolean, deviceId?: string): Promise<void> {

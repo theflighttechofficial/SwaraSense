@@ -354,7 +354,8 @@ function TrackHeader({ t, project, onDelete }: { t: Track; project: Project; onD
         <div className="st-head-ctl">
           <button className={`st-ms ${t.mix.mute ? 'on m' : ''}`} aria-pressed={t.mix.mute} title="Mute" onClick={() => set('Mute', (tr) => ({ ...tr, mix: { ...tr.mix, mute: !tr.mix.mute } }))}>M</button>
           <button className={`st-ms ${t.mix.solo ? 'on s' : ''}`} aria-pressed={t.mix.solo} title="Solo" onClick={() => set('Solo', (tr) => ({ ...tr, mix: { ...tr.mix, solo: !tr.mix.solo } }))}>S</button>
-          {t.kind === 'audio' && <button className={`st-ms ${t.armed ? 'on r' : ''}`} aria-pressed={!!t.armed} title="Arm for recording" onClick={() => edit('Arm track', (p) => ({ ...p, tracks: p.tracks.map((x) => ({ ...x, armed: x.id === t.id ? !t.armed : x.kind === 'audio' ? false : x.armed })) }))}>R</button>}
+          {t.kind === 'audio' && <button className={`st-ms ${t.armed ? 'on r' : ''}`} aria-pressed={!!t.armed} title="Arm for recording (several tracks can be armed; each records its own input)" onClick={() => set('Arm track', (tr) => ({ ...tr, armed: !tr.armed }))}>R</button>}
+          {t.kind === 'audio' && t.armed && <InputPicker track={t} />}
           {(t.kind === 'instrument' || t.kind === 'drums') && (
             <InstrumentPicker track={t} onPick={(v) => {
               const next = applyPick(t, v, lookup);
@@ -430,5 +431,29 @@ function AutoLine({ pts, fallback, range, zoom, width, height, onGrab, onRemove 
         </circle>
       ))}
     </svg>
+  );
+}
+
+/** Input device and channel of an armed audio track (3.0, Phase 9). Device names appear once recording was allowed. */
+function InputPicker({ track }: { track: Track }) {
+  const { edit } = useStudio();
+  const [devices, setDevices] = useState<MediaDeviceInfo[]>([]);
+  useEffect(() => {
+    let live = true;
+    void navigator.mediaDevices?.enumerateDevices?.().then((d) => { if (live) setDevices(d.filter((x) => x.kind === 'audioinput' && x.deviceId !== 'default')); }).catch(() => {});
+    return () => { live = false; };
+  }, []);
+  const set = (input: Track['input']) => edit('Track input', (p) => updateTrack(p, track.id, (t) => ({ ...t, input })));
+  const inp = track.input ?? {};
+  return (
+    <span className="st-input-pick">
+      <select aria-label="Input device" title="Input device for this track" value={inp.deviceId ?? ''} onChange={(e) => set({ ...inp, deviceId: e.target.value || undefined })}>
+        <option value="">Default input</option>
+        {devices.map((d, i) => <option key={d.deviceId} value={d.deviceId}>{d.label || `Input ${i + 1}`}</option>)}
+      </select>
+      <select aria-label="Input channel" title="Both channels, or one side of a stereo input (one microphone each)" value={inp.channel ?? 'stereo'} onChange={(e) => set({ ...inp, channel: e.target.value as 'stereo' | 'left' | 'right' })}>
+        <option value="stereo">Stereo</option><option value="left">Left</option><option value="right">Right</option>
+      </select>
+    </span>
   );
 }

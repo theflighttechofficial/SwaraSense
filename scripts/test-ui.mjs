@@ -15,7 +15,7 @@ const url = server.resolvedUrls.local[0];
 let browser;
 for (const channel of ['msedge', 'chrome']) {
   try {
-    browser = await chromium.launch({ channel, headless: true, args: ['--autoplay-policy=no-user-gesture-required'] });
+    browser = await chromium.launch({ channel, headless: true, args: ['--autoplay-policy=no-user-gesture-required', '--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream'] });
     break;
   } catch { /* try the next browser */ }
 }
@@ -702,6 +702,43 @@ try {
   await page.waitForFunction((n) => JSON.parse(localStorage.getItem('swarasense-studio-project') || '{}').tracks?.length === n + 1, tracksBefore9, { timeout: 20000 });
   const sl9 = (await studioSaved()).tracks.at(-1);
   check('slicing makes a sampler track with one pad per slice and a region that plays them', sl9.patch?.engine === 'sampler' && sl9.patch.zones.length >= 5 && sl9.regions[0].notes.length >= 5, JSON.stringify({ zones: sl9.patch?.zones?.length, notes: sl9.regions[0]?.notes?.length }));
+  // loop recording into takes from the (fake) microphone, then swipe comping
+  await page.fill('label.st-field:has-text("BPM") input', '240');
+  const strip = await page.locator('.st-loopstrip').boundingBox();
+  await page.mouse.move(strip.x + 2, strip.y + strip.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(strip.x + 110, strip.y + strip.height / 2, { steps: 5 });
+  await page.mouse.up();
+  if (!(await studioSaved()).loop?.on) await page.click('button[title^="Loop (L)"]');
+  await page.selectOption('select[aria-label="Record mode"]', 'takes');
+  await page.locator('button[title^="Arm for recording"]').last().click();
+  await page.waitForTimeout(700);
+  const lp9 = (await studioSaved()).loop;
+  const pass9 = ((lp9.end - lp9.start) * 60) / 240;
+  await page.click('button[title^="Go to start"]');
+  await page.click('button.st-rec');
+  await page.waitForTimeout(Math.round((pass9 * 2.7 + 1.5) * 1000));
+  await page.click('button.st-rec');
+  await page.waitForFunction(() => JSON.parse(localStorage.getItem('swarasense-studio-project') || '{}').tracks?.some((t) => t.regions.some((r) => r.takes?.length >= 2)), null, { timeout: 20000 }).catch(() => {});
+  const takeRegion9 = (await studioSaved()).tracks.flatMap((t) => t.regions).find((r) => r.takes?.length >= 2);
+  const offs9 = takeRegion9?.takes.map((t) => t.offset) ?? [];
+  const gaps9 = offs9.slice(1).map((o, i) => o - offs9[i]);
+  check('loop recording keeps each pass as a take of one recording', offs9.length >= 3 && takeRegion9.takes.every((t) => t.clipId === takeRegion9.takes[0].clipId) && gaps9.every((g) => Math.abs(g - pass9) < 0.01),
+    JSON.stringify({ loop: lp9, pass9, offs9, name: takeRegion9?.name }));
+  if (takeRegion9) {
+    await page.click('.st-tabs button:has-text("Editor")');
+    await page.waitForSelector('.st-takes-ed .st-take');
+    const lane = await page.locator('.st-takes-ed .st-take[data-take="0"]').boundingBox();
+    await page.mouse.move(lane.x + 4, lane.y + lane.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(lane.x + lane.width / 2, lane.y + lane.height / 2, { steps: 4 });
+    await page.mouse.up();
+    await page.waitForFunction((id) => JSON.parse(localStorage.getItem('swarasense-studio-project') || '{}').tracks?.some((t) => t.regions.some((r) => r.id === id && r.comp?.length)), takeRegion9.id, { timeout: 20000 }).catch(() => {});
+    const comped9 = (await studioSaved()).tracks.flatMap((t) => t.regions).find((r) => r.id === takeRegion9.id);
+    const first9 = comped9.comp?.find((c) => c.take === 0);
+    check('swiping across a take comps it in, baked into the region clip', !!first9 && first9.to - first9.from > 0.4 * (comped9.comp.at(-1).to) && comped9.comp.some((c) => c.take === offs9.length - 1) && comped9.audio.clipId !== takeRegion9.takes[0].clipId,
+      JSON.stringify({ comp: comped9.comp, clip: comped9.audio.clipId }));
+  }
 
   // --- Create: Cinema 2026 sounds, brief, melody feel, ideas mix, restyle, lyrics
   await clearToasts();

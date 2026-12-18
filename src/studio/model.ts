@@ -121,8 +121,10 @@ export interface Region {
   cc?: Partial<Record<CcLane, AutoPoint[]>>;
   /** drum-machine region: plays this pattern (id in track.patterns) repeatedly over its length */
   pattern?: string;
-  /** recorded alternatives; `audio` is the active take */
+  /** recorded alternatives; `audio` is the active take (or, with `comp`, the comped result baked from them) */
   takes?: AudioClipRef[];
+  /** 3.0 (Phase 9): which take plays where, in region seconds; baked into `audio` (src/studio/recording.ts) */
+  comp?: { take: number; from: number; to: number }[];
 }
 
 export interface AutoPoint { t: number; v: number }
@@ -519,6 +521,7 @@ export function migrateProject(raw: unknown): Project {
           ...(Object.keys(cc).length ? { cc } : {}),
           ...(typeof g.pattern === 'string' ? { pattern: g.pattern } : {}),
           ...(takes && takes.length ? { takes } : {}),
+          ...(Array.isArray(g.comp) && takes && takes.length ? { comp: g.comp.filter((c) => isObj(c) && Number.isInteger(c.take) && c.take >= 0 && c.take < takes.length && Number.isFinite(c.from) && Number.isFinite(c.to) && c.to > c.from).map((c) => ({ take: c.take, from: c.from, to: c.to })) } : {}),
         };
       }),
     };

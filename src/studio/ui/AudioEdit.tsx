@@ -4,16 +4,16 @@ import { useRef, useState } from 'react';
 import { follows, sourceOfBeat } from '../audio/warp';
 import { fixDrift, flexCurve, segmentNotes, setEdit, type FlexEdit, type FlexNote } from '../audio/flex';
 import { detectPitch, type PitchTrack } from '../tune';
-import { loadBuffer } from '../clips';
+import { cacheBuffer, getClipBlob, loadBuffer, peaksOf, putClip } from '../clips';
 import { unlockAudio } from '../../engine/context';
 import { getRaga, labelFor } from '../../theory/ragas';
 import { detectOnsets, quantizeMarkers, sliceZones } from '../audio/onsets';
-import { getClipBlob } from '../clips';
 import { importSampleFiles } from '../library/library';
-import { beatsFor, newTrack, type StudioNote } from '../model';
-import { useStudio, snapBeat, updateTrack, type Snap } from '../store';
+import { beatsFor, newTrack, secondsBetween, uid, type Project, type Region, type StudioNote, type Track } from '../model';
+import { useStudio, snapBeat, updateTrack, updateRegion, type Snap } from '../store';
+import { compAudio, swipe, takeAt, type CompSeg } from '../recording';
+import { encodeWavPcm } from '../exporter';
 import { useStore } from '../../state/store';
-import type { Project, Region, Track } from '../model';
 import { tempoOf } from '../tempo';
 import { useBaking } from './baker';
 import { bakeState, useFlexEdit } from './flexEdit';
@@ -293,6 +293,82 @@ export function Transients({ track, region, project }: { track: Track; region: R
         <button className="st-mini" disabled={busy} title="Cut the clip at its transients into the pads of a new sampler track, with a region that plays them in the original order" onClick={() => void slice()}>Slice to sampler track</button>
         {a.flex?.warp && a.flex.warp.length > 1 && <span className="muted">{a.flex.warp.length} warp markers</span>}
       </div>}
+    </div>
+  );
+}
+
+/**
+ * Takes and comping: each recorded pass is a lane; drag across a lane to use that take there (Quick-Swipe style).
+ * The comp is baked into one clip from the takes, with short equal-power crossfades at the joins.
+ */
+export function Takes({ track, region, project }: { track: Track; region: Region; project: Project }) {
+  const { edit } = useStudio();
+  const toast = useStore((s) => s.toast);
+  const takes = region.takes ?? [];
+  const secs = secondsBetween(project, region.start, region.start + region.length);
+  const segs: CompSeg[] = region.comp ?? [{ take: takes.length - 1, from: 0, to: secs }];
+  const [drag, setDrag] = useState<{ take: number; a: number; b: number } | null>(null);
+  const [busy, setBusy] = useState(false);
+  if (takes.length < 2) return null;
+
+  const apply = async (next: CompSeg[]) => {
+    setBusy(true);
+    try {
+      const ctx = await unlockAudio();
+      const bufs = new Map<string, AudioBuffer>();
+      for (const t of takes) if (!bufs.has(t.clipId)) { const b = await loadBuffer(t.clipId, ctx); if (!b) throw new Error('A take is missing'); bufs.set(t.clipId, b); }
+      const sr = bufs.get(takes[0].clipId)!.sampleRate;
+      const lined = takes.map((t) => {
+        const b = bufs.get(t.clipId)!;
+        const i0 = Math.round(t.offset * b.sampleRate);
+        return Array.from({ length: b.numberOfChannels }, (_, c) => b.getChannelData(c).subarray(i0));
+      });
+      const out = compAudio(lined, next, sr, secs);
+      const id = uid('clip');
+      await putClip(id, encodeWavPcm(out, sr, { bits: 24 }));
+      const buf = ctx.createBuffer(out.length, out[0].length, sr);
+      out.forEach((d, c) => buf.getChannelData(c).set(d));
+      cacheBuffer(id, buf);
+      edit('Comp takes', (p) => updateRegion(p, track.id, region.id, (r) => {
+        const a = r.audio!;
+        // processed clips (tempo, pitch, notes) are made again from the new comp by the baker
+        const audio = a.src
+          ? { ...a, src: { ...a.src, clipId: id } }
+          : { ...a, clipId: id, offset: 0, duration: buf.duration, peaks: peaksOf(buf, 800) };
+        return { ...r, comp: next, audio };
+      }));
+    } catch (e) {
+      toast(`Comping failed: ${e instanceof Error ? e.message : String(e)}`, 'error');
+    } finally { setBusy(false); }
+  };
+
+  const W = 600, H = 34;
+  const X = (t: number) => (t / Math.max(0.01, secs)) * W;
+  const at = (e: React.PointerEvent) => { const r = (e.currentTarget as Element).getBoundingClientRect(); return Math.max(0, Math.min(secs, ((e.clientX - r.left) / r.width) * secs)); };
+  return (
+    <div className="st-tp st-takes-ed">
+      <div className="st-tune-head"><b>Takes</b><span className="muted">{takes.length} takes · drag across a take to use it there · {busy ? 'comping…' : `${segs.length} piece(s)`}</span></div>
+      {takes.map((t, k) => {
+        const pk = t.peaks ?? [];
+        const per = pk.length / Math.max(0.001, t.duration);
+        const i0 = Math.floor(t.offset * per), i1 = Math.min(pk.length, Math.ceil((t.offset + secs) * per));
+        const win = pk.slice(i0, i1);
+        return (
+          <div key={k} className="st-take-row">
+            <button className="st-mini" title={`Use take ${k + 1} for the whole region`} disabled={busy} onClick={() => void apply(swipe(segs, k, 0, secs))}>{k + 1}</button>
+            <svg className="st-take" data-take={k} viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none"
+              onPointerDown={(e) => { (e.currentTarget as Element).setPointerCapture(e.pointerId); const x = at(e); setDrag({ take: k, a: x, b: x }); }}
+              onPointerMove={(e) => { if (drag && drag.take === k) setDrag({ ...drag, b: at(e) }); }}
+              onPointerUp={() => { if (drag && drag.take === k && Math.abs(drag.b - drag.a) > 0.01) void apply(swipe(segs, k, drag.a, drag.b)); setDrag(null); }}>
+              {segs.filter((s) => s.take === k).map((s, i) => <rect key={i} className="on" x={X(s.from)} width={X(s.to) - X(s.from)} y={0} height={H} />)}
+              {drag && drag.take === k && <rect className="drag" x={X(Math.min(drag.a, drag.b))} width={Math.abs(X(drag.b) - X(drag.a))} y={0} height={H} />}
+              <polyline points={win.map((v, i) => `${(i / Math.max(1, win.length - 1)) * W},${H / 2 - v * H * 0.45}`).join(' ')} />
+              <polyline points={win.map((v, i) => `${(i / Math.max(1, win.length - 1)) * W},${H / 2 + v * H * 0.45}`).join(' ')} />
+            </svg>
+          </div>
+        );
+      })}
+      <span className="muted" data-playing-take={takeAt(segs, takes.length, 0)} />
     </div>
   );
 }

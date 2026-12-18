@@ -565,3 +565,11 @@
 .st-flex-note text { font-size: 9px; fill: currentColor; pointer-events: none; }
 .st-trans-svg { width: 100%; height: 24px; background: var(--s-bg2, rgba(0,0,0,0.04)); border-radius: 4px; }
 .st-trans-svg line { stroke: var(--accent, #c66); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+.st-recmode { font-size: 11px; max-width: 128px; }
+.st-input-pick { display: inline-flex; gap: 2px; }
+.st-input-pick select { font-size: 10.5px; max-width: 92px; }
+.st-take-row { display: flex; align-items: center; gap: 6px; }
+.st-take { flex: 1; height: 34px; background: var(--s-bg2, rgba(0,0,0,0.04)); border-radius: 4px; cursor: crosshair; touch-action: none; }
+.st-take rect.on { fill: var(--accent, #c66); opacity: 0.28; }
+.st-take rect.drag { fill: var(--s-ink2); opacity: 0.25; }
+.st-take polyline { fill: none; stroke: var(--s-ink2); stroke-width: 1; vector-effect: non-scaling-stroke; }

@@ -1,12 +1,12 @@
 // SwaraSense Studio: a multitrack, offline DAW view (timeline + editor / mixer / generator / export dock).
 import { useEffect, useRef, useState } from 'react';
-import { Play, Pause, Square, SkipBack, Circle, Repeat, Undo2, Redo2, Timer, FilePlus2, FolderOpen, Save, Mic, Headphones, ZoomIn, ZoomOut, Gauge } from 'lucide-react';
+import { Play, Pause, Square, SkipBack, Circle, Repeat, Undo2, Redo2, Timer, FilePlus2, FolderOpen, Save, Mic, Headphones, ZoomIn, ZoomOut, Gauge, History } from 'lucide-react';
 import { useStore } from '../../state/store';
 import { saveBlob } from '../../platform/platform';
 import { noteName } from '../../theory/swaras';
 import { getRaga } from '../../theory/ragas';
 import { studioEngine } from '../engine';
-import { beatsFor, beatsToSeconds, blankProject, formatBarsBeats, migrateProject, newTrack, projectFile, uid, type Project } from '../model';
+import { beatsToSeconds, blankProject, formatBarsBeats, migrateProject, newTrack, projectFile, uid, type Project } from '../model';
 import { projectEnd } from '../compile';
 import { putClip, loadBuffer, peaksOf } from '../clips';
 import { unlockAudio } from '../../engine/context';
@@ -26,6 +26,11 @@ import { initLibrary, importSampleFiles, useLibrary } from '../library/library';
 import { projectSamples } from '../engine';
 import './studio.css';
 import { bakeSoon, useBaking } from './baker';
+import type { RecordTarget } from '../engine';
+import { latencyFor, planTakes, ROUND_TRIP_WARN_MS, takeRefs } from '../recording';
+import { CaptureBuffer, lastPhrase, phraseNotes } from '../capture';
+import { listenMidiNotes, midiInputSupported } from '../midiIn';
+import { encodeWavPcm } from '../exporter';
 
 const SNAPS: Snap[] = ['off', 'bar', 'beat', '1/2', '1/4', '1/8', '1/16', '1/3', '1/6', '1/5', '1/10', '1/7', '1/14'];
 /** Tuplet grids, with the Carnatic nadai names: tisra 3, khanda 5, misra 7 notes to a beat (and their doubles). */
@@ -47,6 +52,9 @@ export function StudioView() {
   const pos = usePosition();
   const openRef = useRef<HTMLInputElement>(null);
   const [recErr, setRecErr] = useState('');
+  // record mode: plain, punch in and out on the loop range, or loop recording into takes
+  const [recMode, setRecModeState] = useState<'plain' | 'punch' | 'takes'>(() => (localStorage.getItem('swarasense-rec-mode') as 'plain' | 'punch' | 'takes') || 'plain');
+  const setRecMode = (m: 'plain' | 'punch' | 'takes') => { setRecModeState(m); try { localStorage.setItem('swarasense-rec-mode', m); } catch { /* private mode */ } };
   const rootRef = useRef<HTMLDivElement>(null);
   const [split, setSplit] = useState(() => Number(localStorage.getItem('swarasense-studio-split')) || 0.42);
   const setSplitSaved = (f: number) => {
@@ -79,15 +87,18 @@ export function StudioView() {
 
   const play = () => { if (playing) studioEngine.pause(); else void studioEngine.play(); };
 
-  const armedTrack = () => {
+  /** The armed audio tracks (several can record at once), or the first audio track, or a new one. */
+  const armedTargets = (): RecordTarget[] => {
     const p = useStudio.getState().project;
-    let tr = p.tracks.find((t) => t.kind === 'audio' && t.armed) ?? p.tracks.find((t) => t.kind === 'audio');
+    const armed = p.tracks.filter((t) => t.kind === 'audio' && t.armed);
+    if (armed.length) return armed.map((t) => ({ trackId: t.id, deviceId: t.input?.deviceId, channel: t.input?.channel }));
+    let tr = p.tracks.find((t) => t.kind === 'audio');
     if (!tr) {
       tr = { ...newTrack('audio', `Audio ${p.tracks.filter((t) => t.kind === 'audio').length + 1}`, p.tracks.length), armed: true };
       const add = tr;
       edit('Add audio track', (q) => ({ ...q, tracks: [...q.tracks, add] }));
     }
-    return tr.id;
+    return [{ trackId: tr.id, deviceId: tr.input?.deviceId, channel: tr.input?.channel }];
   };
 
   const record = async () => {
@@ -96,31 +107,92 @@ export function StudioView() {
       const res = await studioEngine.stopRecording();
       if (!res) { toast('Nothing was recorded', 'info'); return; }
       try {
-        const id = uid('clip');
-        await putClip(id, res.blob);
         const ctx = await unlockAudio();
-        const buf = await loadBuffer(id, ctx);
-        if (!buf) throw new Error('Could not decode the recording.');
-        const p = useStudio.getState().project;
-        const usable = Math.max(0.05, buf.duration - res.offset);
-        const region = {
-          id: uid('rgn'), name: 'Recording', start: res.startBeat, length: beatsFor(p, res.startBeat, usable),
-          audio: { clipId: id, offset: res.offset, duration: buf.duration, gain: 1, fadeIn: 0.005, fadeOut: 0.01, peaks: peaksOf(buf, 800) },
-        };
-        edit('Record audio', (q) => updateTrack(q, res.trackId, (t) => ({ ...t, regions: [...t.regions, region] })));
-        useStudio.getState().select(res.trackId, region.id);
-        toast(`Recorded ${usable.toFixed(1)} s`, 'ok');
+        let made = 0, lastTrack = '', lastRegion = '';
+        for (const take of res.takes) {
+          let id = uid('clip');
+          await putClip(id, take.blob);
+          let buf = await loadBuffer(id, ctx);
+          if (!buf) throw new Error('Could not decode the recording.');
+          if (take.channel && take.channel !== 'stereo' && buf.numberOfChannels > 1) {
+            // one side of a stereo input (two microphones on one interface): keep that channel only
+            const one = buf.getChannelData(take.channel === 'left' ? 0 : 1).slice();
+            id = uid('clip');
+            await putClip(id, encodeWavPcm([one], buf.sampleRate, { bits: 24 }));
+            buf = await loadBuffer(id, ctx);
+            if (!buf) throw new Error('Could not decode the recording.');
+          }
+          const p = useStudio.getState().project;
+          const plan = planTakes(p, { startBeat: res.startBeat, latency: take.latency, duration: buf.duration, loop: res.loop, punch: res.punch });
+          if (!plan) continue;
+          const base = { clipId: id, duration: buf.duration, gain: 1, fadeIn: 0.005, fadeOut: 0.01, peaks: peaksOf(buf, 800) };
+          const takes = takeRefs(base, plan);
+          const region = {
+            id: uid('rgn'), name: res.loop ? `Takes (${takes.length})` : res.punch ? 'Punch-in' : 'Recording', start: plan.start, length: plan.length,
+            audio: takes[takes.length - 1], ...(takes.length > 1 ? { takes } : {}),
+          };
+          edit('Record audio', (q) => updateTrack(q, take.trackId, (t) => ({ ...t, regions: [...t.regions, region] })));
+          made++; lastTrack = take.trackId; lastRegion = region.id;
+        }
+        if (!made) { toast('Nothing was recorded inside the range', 'info'); return; }
+        useStudio.getState().select(lastTrack, lastRegion);
+        toast(res.loop ? `Recorded ${res.takes.length > 1 ? `${res.takes.length} tracks, ` : ''}loop takes: choose the best parts in the Editor` : `Recorded on ${made} track${made > 1 ? 's' : ''}`, 'ok');
       } catch (e) { toast((e as Error).message, 'error'); }
       return;
     }
     try {
-      const id = armedTrack();
+      const targets = armedTargets();
       const p = useStudio.getState().project;
-      await studioEngine.startRecording(id, studioEngine.position, p.metronome.countIn);
+      if (recMode !== 'plain' && !(p.loop.on && p.loop.end > p.loop.start)) { toast(`${recMode === 'takes' ? 'Takes' : 'Punch'} uses the loop range: turn the loop on and set its range first`, 'info'); return; }
+      // a slow round trip (common on Android) makes playing along feel late: say so before recording
+      const out = await studioEngine.deviceLatencyMs().catch(() => 0);
+      const worst = Math.max(...targets.map((t) => out + (latencyFor(t.deviceId) ?? studioEngine.latencyMs)));
+      if (worst > ROUND_TRIP_WARN_MS) toast(`Round trip about ${Math.round(worst)} ms on this device: above ${ROUND_TRIP_WARN_MS} ms, playing along feels late. Wired headphones help.`, 'info');
+      await studioEngine.startRecording(targets, studioEngine.position, p.metronome.countIn, { loop: recMode === 'takes', punch: recMode === 'punch' });
     } catch (e) {
       const msg = (e as Error).name === 'NotAllowedError' ? 'Microphone permission was refused.' : (e as Error).message;
       setRecErr(msg); toast(msg, 'error');
     }
+  };
+
+  // MIDI capture: once switched on, the Studio keeps what is played on a MIDI keyboard; Capture makes the last phrase
+  // into a region (with its beats when the transport was running)
+  const captured = useRef(new CaptureBuffer());
+  const [midiListen, setMidiListen] = useState(() => localStorage.getItem('swarasense-midi-listen') === '1');
+  useEffect(() => {
+    if (!midiListen || !midiInputSupported()) return;
+    let stop: (() => void) | null = null, live = true;
+    void listenMidiNotes((n) => captured.current.push({ ...n, ...(studioEngine.playing ? { beat: studioEngine.position } : {}) }))
+      .then((s) => { if (live) stop = s; else s(); }).catch(() => {});
+    return () => { live = false; stop?.(); };
+  }, [midiListen]);
+  const captureMidi = () => {
+    if (!midiListen) {
+      setMidiListen(true);
+      try { localStorage.setItem('swarasense-midi-listen', '1'); } catch { /* private mode */ }
+      toast('Listening to your MIDI keyboard. Play something, then press Capture to keep it.', 'info');
+      return;
+    }
+    const p = useStudio.getState().project;
+    const ph = lastPhrase(captured.current.events);
+    const T = tempoOf(p);
+    const { notes, start } = phraseNotes(ph, T.bpmAt(studioEngine.position));
+    if (!notes.length) { toast('Nothing played yet on the MIDI keyboard', 'info'); return; }
+    const sel = useStudio.getState().selTrack;
+    let tr = p.tracks.find((t) => t.id === sel && t.kind === 'instrument') ?? p.tracks.find((t) => t.kind === 'instrument');
+    const bpb = p.timeSig.num * (4 / p.timeSig.den);
+    const at = start !== null ? Math.floor(start) : Math.round(studioEngine.position);
+    const shift = start !== null ? start - at : 0;
+    const placed = notes.map((n) => ({ ...n, t: Math.round((n.t + shift) * 1e6) / 1e6 }));
+    const length = Math.max(bpb, Math.ceil(Math.max(...placed.map((n) => n.t + n.d)) / bpb) * bpb);
+    const region = { id: uid('rgn'), name: 'Captured', start: at, length, notes: placed };
+    if (!tr) {
+      const add = { ...newTrack('instrument', 'Captured', p.tracks.length, 'epiano'), regions: [region] };
+      edit('Capture MIDI', (q) => ({ ...q, tracks: [...q.tracks, add] }));
+      tr = add;
+    } else edit('Capture MIDI', (q) => updateTrack(q, tr!.id, (t) => ({ ...t, regions: [...t.regions, region] })));
+    useStudio.getState().select(tr.id, region.id);
+    toast(`Captured ${notes.length} notes${start !== null ? ' where you played them' : ' at the playhead'}`, 'ok');
   };
 
   const toggleMonitor = async () => {
@@ -229,9 +301,13 @@ export function StudioView() {
           <button className="st-btn" title="Go to start (Enter)" onClick={() => studioEngine.seek(project.loop.on ? project.loop.start : 0)}><SkipBack size={17} /></button>
           <button className="st-btn" title="Stop" onClick={() => { if (recording) void record(); else studioEngine.stop(); }}><Square size={16} /></button>
           <button className={`st-btn st-play ${playing ? 'on' : ''}`} title="Play / pause (Space)" onClick={play}>{playing ? <Pause size={19} /> : <Play size={19} />}</button>
-          <button className={`st-btn st-rec ${recording ? 'on' : ''}`} title={recording ? 'Stop recording (R)' : 'Record audio on the armed track (R)'} onClick={() => void record()}><Circle size={16} fill="currentColor" /></button>
+          <button className={`st-btn st-rec ${recording ? 'on' : ''}`} title={recording ? 'Stop recording (R)' : 'Record audio on the armed tracks (R)'} onClick={() => void record()}><Circle size={16} fill="currentColor" /></button>
+          <select className="st-recmode" aria-label="Record mode" value={recMode} disabled={recording} title="Record: straight; Punch: keep only the loop range; Takes: loop the range and keep every pass as a take to comp" onChange={(e) => setRecMode(e.target.value as 'plain' | 'punch' | 'takes')}>
+            <option value="plain">Record</option><option value="punch">Punch (loop range)</option><option value="takes">Takes (loop range)</option>
+          </select>
           <button className={`st-btn ${project.loop.on ? 'on' : ''}`} aria-pressed={project.loop.on} title="Loop (L) — drag on the ruler's top strip to set the range" onClick={() => set('Loop', (p) => ({ ...p, loop: { ...p.loop, on: !p.loop.on } }))}><Repeat size={17} /></button>
           <button className={`st-btn ${project.metronome.on ? 'on' : ''}`} aria-pressed={project.metronome.on} title="Metronome click (C)" onClick={() => set('Metronome', (p) => ({ ...p, metronome: { ...p.metronome, on: !p.metronome.on } }))}><Timer size={17} /></button>
+          {midiInputSupported() && <button className={`st-btn ${midiListen ? 'on' : ''}`} title={midiListen ? 'Capture: turn the last phrase you played on a MIDI keyboard into a region' : 'Capture MIDI: start listening to your MIDI keyboard'} aria-label="Capture MIDI" onClick={captureMidi}><History size={17} /></button>}
           <button className={`st-btn ${monitoring ? 'on' : ''}`} aria-pressed={monitoring} title="Hear the microphone through the speakers (use headphones)" onClick={() => void toggleMonitor()}><Headphones size={17} /></button>
         </div>
         <div className="st-lcd" title="Position: bar.beat.sixteenth and minutes:seconds">

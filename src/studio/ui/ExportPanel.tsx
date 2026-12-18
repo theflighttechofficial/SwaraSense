@@ -13,6 +13,7 @@ import { sampleBytes } from '../library/sampleStore';
 import { projectFile, type Project } from '../model';
 import { useStudio } from '../store';
 import { bakeAll } from './baker';
+import { latencyFor, ROUND_TRIP_WARN_MS, setLatencyFor } from '../recording';
 import { MasterStrip } from './Mixer';
 import { useLevels } from './hooks';
 
@@ -51,6 +52,17 @@ export function ExportPanel() {
   const [report, setReport] = useState<{ before: Loudness; after: Loudness; gainDb: number } | null>(null);
   const [latency, setLatency] = useState(() => Number(localStorage.getItem('swarasense-latency-ms') ?? '') || 0);
   const [devLatency, setDevLatency] = useState<number | null>(null);
+  // 3.0 (Phase 9): the offset is kept per input device ('' = the default input), so each interface keeps its own
+  const [latDevice, setLatDevice] = useState('');
+  const [inputs, setInputs] = useState<MediaDeviceInfo[]>([]);
+  const [devOffset, setDevOffset] = useState<number | null>(() => latencyFor(undefined));
+  useEffect(() => { void navigator.mediaDevices?.enumerateDevices?.().then((d) => setInputs(d.filter((x) => x.kind === 'audioinput' && x.deviceId !== 'default'))).catch(() => {}); }, []);
+  const shownLatency = devOffset ?? latency;
+  const setShownLatency = (v: number) => {
+    setLatencyFor(latDevice || undefined, v);
+    setDevOffset(v);
+    if (!latDevice) setLatency(v);
+  };
 
   useEffect(() => { studioEngine.latencyMs = latency; localStorage.setItem('swarasense-latency-ms', String(latency)); }, [latency]);
   useEffect(() => { void studioEngine.deviceLatencyMs().then(setDevLatency).catch(() => setDevLatency(null)); }, []);
@@ -192,11 +204,20 @@ export function ExportPanel() {
           <h3><Mic size={16} /> Recording</h3>
           <div className="st-form">
             <label className="st-check"><input type="checkbox" checked={project.metronome.countIn} onChange={(e) => edit('Count-in', (p) => ({ ...p, metronome: { ...p.metronome, countIn: e.target.checked } }))} /> One-bar count-in before recording</label>
+            <label>Input device
+              <select aria-label="Latency device" value={latDevice} onChange={(e) => { setLatDevice(e.target.value); setDevOffset(latencyFor(e.target.value || undefined)); }}>
+                <option value="">Default input</option>
+                {inputs.map((d, i) => <option key={d.deviceId} value={d.deviceId}>{d.label || `Input ${i + 1}`}</option>)}
+              </select>
+            </label>
             <label>Latency offset (ms)
-              <input type="number" min={0} max={500} value={latency} onChange={(e) => setLatency(Math.max(0, Math.min(500, Number(e.target.value) || 0)))} />
+              <input type="number" aria-label="Latency offset" min={0} max={500} value={shownLatency} onChange={(e) => setShownLatency(Math.max(0, Math.min(500, Number(e.target.value) || 0)))} />
             </label>
           </div>
-          <p className="muted">Arm an audio track (R on the track) and press Record. If recordings sound late against the beat, raise the offset{devLatency !== null ? ` (this device reports about ${devLatency} ms output latency; input latency is similar)` : ''}. Audio is kept on this device only, in the browser's storage.</p>
+          {devLatency !== null && devLatency + shownLatency > ROUND_TRIP_WARN_MS && (
+            <p className="st-warn" role="status">Round trip about {devLatency + shownLatency} ms on this device: above {ROUND_TRIP_WARN_MS} ms, playing along to the song feels late. Wired headphones, or a USB audio interface, help.</p>
+          )}
+          <p className="muted">Arm an audio track (R on the track) and press Record. Several armed tracks record at once, each from its own input. If recordings sound late against the beat, raise the offset (it is kept for each input device){devLatency !== null ? ` (this device reports about ${devLatency} ms output latency; input latency is similar)` : ''}. Audio is kept on this device only, in the browser's storage.</p>
         </section>
       </div>
     </div>
