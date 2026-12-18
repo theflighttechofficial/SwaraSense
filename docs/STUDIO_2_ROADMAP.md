@@ -1623,3 +1623,31 @@ asked for a fast finish, with the commits on main.
   only their speed.
 - No dollu, kombu-style or Karnataka folk wind presets: stand-ins are named in the notes.
 - Arabic maqam waits for cents-based tuning (Phase 15).
+
+### Phase 14: removed
+
+Removed from the 3.0 plan on 2026-12-18 at the developer's request (optional on-device symbolic ML). The other phase
+numbers stay as they are.
+
+### Phase 8: plan
+
+Piano roll, gamaka editor, drum machine (FEATURES.md F8.1-F8.4; PROMPTS.md Phase 8), in the prompt's order, one
+commit per step:
+
+1. CC lanes and pitch bend play: a region's pitch bend, mod wheel, expression and aftertouch drive the track host's
+   modulation sources from the same automation scheduler the live engine and the offline render share; the sustain
+   pedal lane holds notes. MIDI export writes them (with the track's bend range by RPN) and import reads them back.
+2. Piano roll: note probability (seeded per note, so renders repeat), tuplet grids (3, 5, 7, khanda and misra nadai),
+   chord stamp, raga fold, velocity curves, legato, and Web MIDI step recording (hidden where Web MIDI is missing).
+3. Gamaka editor: a curve gamaka `{t, c}[]` with spline interpolation, a named library with glossary tooltips, the
+   tempo rule for curve gamakas, detune and playback-rate automation through the existing per-note curve path, and
+   MIDI pitch bend with a bend range wide enough for the curve. The old gamaka kinds keep their exact curves
+   (fingerprinted).
+4. Drum machine: patterns play; per-lane length, rate, swing and probability, flams, rolls/ratchets, Euclidean
+   lanes, a fill generator, pattern regions chained on the timeline; lanes realign at each sama.
+5. Swara score view of a Studio track, editable both ways.
+6. MIDI export bakes strums, picking patterns, arpeggios and the sustain pedal into notes.
+
+No project schema bump: every new field is optional and older builds ignore it (they play a probability note
+always, a curve gamaka as a plain note, a pattern region as empty). F8.5 (MPE) and F8.6 (konnakol) are not in the
+prompt's list and wait.

@@ -158,6 +158,28 @@ export async function playChecks(): Promise<Check[]> {
       `10-35 ms into the note: ${f2(e1)} with the slide, ${f2(e0)} without; settles on ${f2(l1)} (C4 = 60)`);
   }
 
+  // Phase 8: controller lanes play. A pitch-bend lane at full scale raises the note by the bend range (2 semitones);
+  // an expression lane at half level lowers it by about 6 dB. Live playback uses the same scheduler as this render.
+  {
+    const syn: Patch = { id: 'test.syn', engine: 'synth', name: 'Synth', params: { 'env1.a': 0.002, 'env1.s': 1, 'env1.r': 0.005, 'osc1.wave': 'triangle', 'filter.cutoff': 18000 } };
+    const withCc = (cc: NonNullable<Project['tracks'][number]['regions'][number]['cc']>) => {
+      const p = project(syn, [{ t: 0, d: 3, p: 60, v: 0.7 }]);
+      p.tracks[0].regions[0].cc = cc;
+      return renderProject(p, { tail: 0.3 }).then((b) => Float32Array.from(b.getChannelData(0), (v, i) => (v + b.getChannelData(1)[i]) / 2));
+    };
+    const [bent, plain, soft] = await Promise.all([
+      withCc({ pb: [{ t: 0, v: 0 }, { t: 1, v: 0 }, { t: 2, v: 1 }] }),
+      withCc({}),
+      withCc({ expr: [{ t: 0, v: 1 }, { t: 1, v: 0.5 }] }),
+    ]);
+    const pitchAt = (x: Float32Array, sec: number) => midiOf(estimatePitch(x, SR, 150, 800, sec, 0.1));
+    const b0 = pitchAt(bent, 0.25), b1 = pitchAt(bent, 1.2);
+    add('A pitch-bend lane bends the note by the bend range', Math.abs(b0 - 60) < 0.3 && Math.abs(b1 - 62) < 0.3, `${f2(b0)} at the start, ${f2(b1)} after the bend reaches full scale (C4 = 60, range 2 semitones)`);
+    const lv = (x: Float32Array) => rms(x, Math.round(0.9 * SR), Math.round(1.3 * SR));
+    const drop = dB(lv(soft) / lv(plain));
+    add('An expression lane lowers the level', drop < -4.5 && drop > -8, `${f1(drop)} dB at expression 0.5`);
+  }
+
   // guitar: an arpeggio picking pattern plays the chord one string per eighth note
   {
     const gtr: Patch = { id: 'test.gtr', engine: 'pluck', name: 'Guitar', params: { body: 'nylon', voicing: 'standard', strum: 'arpeggio' } };

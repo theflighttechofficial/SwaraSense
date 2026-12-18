@@ -13,7 +13,8 @@ import { TrackHost, trackSpecs } from './instruments/host';
 import { patchSamples } from './instruments/sampler';
 import { fxTail } from './fx/specs';
 import { loadSample } from './library/sampleStore';
-import type { Project, StudioHit, StudioNote, Track } from './model';
+import type { CcLane, Project, StudioHit, StudioNote, Track } from './model';
+import { bendRange, CC_DEFAULT, trackLane } from './cc';
 import { meterOf, tempoOf } from './tempo';
 
 export interface Strip {
@@ -249,6 +250,23 @@ export function scheduleAutomation(g: StudioGraph, p: Project, fromBeat: number,
       param.setValueAtTime(autoValue(pts, fromBeat, fallback), atTime);
       for (const pt of pts) if (pt.t > fromBeat && pt.t <= untilBeat) param.linearRampToValueAtTime(pt.v, at(pt.t));
       if (untilBeat < Infinity) param.linearRampToValueAtTime(autoValue(pts, untilBeat, fallback), at(untilBeat));
+    }
+    // MIDI controller lanes (pitch bend in cents over the patch's bend range, mod wheel, aftertouch, expression as an
+    // offset from full level) drive the host's modulation sources; the sustain pedal is applied to the notes (compile.ts)
+    const host = g.hosts.get(t.id);
+    if (!host) continue;
+    const range = bendRange(t);
+    const cc: [CcLane, 'bend' | 'mod' | 'at' | 'expr', (v: number) => number][] = [
+      ['pb', 'bend', (v) => v * range * 100], ['mod', 'mod', (v) => v], ['at', 'at', (v) => v], ['expr', 'expr', (v) => v - 1],
+    ];
+    for (const [lane, name, map] of cc) {
+      const pts = trackLane(t, lane);
+      const param = pts ? host.modParam(name) : null;
+      if (!pts || !param) continue;
+      param.cancelScheduledValues(atTime);
+      param.setValueAtTime(map(autoValue(pts, fromBeat, CC_DEFAULT[lane])), atTime);
+      for (const pt of pts) if (pt.t > fromBeat && pt.t <= untilBeat) param.linearRampToValueAtTime(map(pt.v), at(pt.t));
+      if (untilBeat < Infinity) param.linearRampToValueAtTime(map(autoValue(pts, untilBeat, CC_DEFAULT[lane])), at(untilBeat));
     }
   }
 }

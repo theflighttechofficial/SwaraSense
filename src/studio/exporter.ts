@@ -6,7 +6,8 @@ import type { NoteEv } from '../generate/types';
 import { audibleTracks } from './compile';
 import { resolvePatch, soundingPitch } from './instruments/host';
 import { getKit, padFor, padForNote } from './instruments/kits';
-import { newTrack, uid, type Patch, type Project, type Region, type StudioHit, type StudioNote, type Track } from './model';
+import { CC_LANES, newTrack, uid, type AutoPoint, type CcLane, type Patch, type Project, type Region, type StudioHit, type StudioNote, type Track } from './model';
+import { bendRange, CC_DEFAULT } from './cc';
 import { MeterMap, meterOf, tempoOf, type MeterPoint, type TempoPoint } from './tempo';
 
 // ------------------------------------------------------------------------------------------------ WAV
@@ -240,10 +241,11 @@ export function projectToMidi(p: Project, opts: { pitchBend?: boolean; includeMu
     const legacy = !tr.patch;
     const inst = getInstrument(tr.instrument);
     const keyOf = (pitch: number) => (legacy ? pitch + (isDrone ? 0 : inst.octave) : soundingPitch(patch.params, pitch));
+    const range = bendRange(tr);
     ev.push({ tick: 0, data: [0xc0 | ch, isDrone ? 104 : legacy ? inst.gm & 127 : gmProgram(patch)], order: 0 });
     ev.push(
       { tick: 0, data: [0xb0 | ch, 101, 0], order: 1 }, { tick: 0, data: [0xb0 | ch, 100, 0], order: 1 },
-      { tick: 0, data: [0xb0 | ch, 6, 2], order: 1 }, { tick: 0, data: [0xb0 | ch, 38, 0], order: 1 },
+      { tick: 0, data: [0xb0 | ch, 6, range], order: 1 }, { tick: 0, data: [0xb0 | ch, 38, 0], order: 1 },
       { tick: 0, data: [0xb0 | ch, 7, Math.max(0, Math.min(127, Math.round(tr.mix.volume * 100)))], order: 1 },
       { tick: 0, data: [0xb0 | ch, 10, Math.max(0, Math.min(127, Math.round(64 + tr.mix.pan * 63)))], order: 1 },
     );
@@ -254,19 +256,20 @@ export function projectToMidi(p: Project, opts: { pitchBend?: boolean; includeMu
       const d = Math.min(n.d, r.length - n.t);
       const off = Math.max(on + 1, tick(r.start + n.t + d) - 1);
       ev.push({ tick: on, data: [0x90 | ch, key, vel7(n.v)], order: 3 }, { tick: off, data: [0x80 | ch, key, 0], order: 2 });
-      if (opts.pitchBend && n.g) {
+      if (opts.pitchBend && n.g && !r.cc?.pb?.length) {
         const start = r.start + n.t;
         const curve = gamakaCurve({ t: n.t, d, p: n.p, v: n.v, g: n.g } as NoteEv, T.dur(start, d));
         if (curve) {
           for (let k = on; k < off; k += PPQ / 16) {
             const idx = Math.min(curve.length - 1, Math.round(T.dur(start, (k - on) / PPQ) * CURVE_RATE));
-            const bend = Math.max(0, Math.min(16383, Math.round(8192 + (curve[idx] / 200) * 8191)));
+            const bend = Math.max(0, Math.min(16383, Math.round(8192 + (curve[idx] / (range * 100)) * 8191)));
             ev.push({ tick: k, data: [0xe0 | ch, bend & 127, (bend >> 7) & 127], order: 3 });
           }
           ev.push({ tick: off, data: [0xe0 | ch, 0, 64], order: 1 });
         }
       }
     }
+    for (const r of tr.regions) for (const lane of CC_LANES) if (r.cc?.[lane]?.length) ev.push(...ccEvents(lane, r.cc[lane]!, r.start, r.length, ch));
     chunks.push(trackChunk(ev, tr.name));
   }
   const header = [0x4d, 0x54, 0x68, 0x64, 0, 0, 0, 6, 0, 1, (chunks.length >> 8) & 255, chunks.length & 255, (PPQ >> 8) & 255, PPQ & 255];
@@ -277,9 +280,53 @@ export function projectToMidi(p: Project, opts: { pitchBend?: boolean; includeMu
   return new Blob([out], { type: 'audio/midi' });
 }
 
+/** MIDI value of a controller lane value: 14-bit pitch bend, the sustain pedal on or off, 7-bit for the rest. */
+function ccValue(lane: CcLane, v: number): number {
+  if (lane === 'pb') return Math.max(0, Math.min(16383, Math.round(8192 + Math.max(-1, Math.min(1, v)) * 8191)));
+  if (lane === 'sus') return v >= 0.5 ? 127 : 0;
+  return Math.max(0, Math.min(127, Math.round(v * 127)));
+}
+
+function ccBytes(lane: CcLane, k: number, ch: number): number[] {
+  switch (lane) {
+    case 'pb': return [0xe0 | ch, k & 127, (k >> 7) & 127];
+    case 'at': return [0xd0 | ch, k];
+    default: return [0xb0 | ch, lane === 'mod' ? 1 : lane === 'expr' ? 11 : 64, k];
+  }
+}
+
+/**
+ * A region's controller lane as MIDI events: its points, the ramps between them as a step every 32nd note (only
+ * where the MIDI value changes), and the lane's resting value at the region end.
+ */
+function ccEvents(lane: CcLane, points: AutoPoint[], start: number, length: number, ch: number): MEv[] {
+  const pts = [...points].filter((p) => p.t >= 0 && p.t <= length).sort((a, b) => a.t - b.t);
+  const out: MEv[] = [];
+  let last = -1;
+  const emit = (beat: number, v: number) => {
+    const k = ccValue(lane, v);
+    if (k === last) return;
+    last = k;
+    out.push({ tick: tick(start + beat), data: ccBytes(lane, k, ch), order: 1 });
+  };
+  if (!pts.length) return out;
+  emit(0, pts[0].v);
+  for (let i = 1; i < pts.length; i++) {
+    const a = pts[i - 1], b = pts[i];
+    if (lane !== 'sus' && b.t > a.t) for (let x = a.t + 0.125; x < b.t - 1e-9; x += 0.125) emit(x, a.v + ((b.v - a.v) * (x - a.t)) / (b.t - a.t));
+    emit(b.t, b.v);
+  }
+  if (length - pts[pts.length - 1].t > 1e-9 || pts[pts.length - 1].v !== CC_DEFAULT[lane]) emit(length, CC_DEFAULT[lane]);
+  return out;
+}
+
 // ------------------------------------------------------------------------------------------------ MIDI import
 
-interface ParsedTrack { name: string; notes: { t: number; d: number; p: number; v: number; ch: number }[]; program: number }
+interface ParsedTrack {
+  name: string; notes: { t: number; d: number; p: number; v: number; ch: number }[]; program: number;
+  /** controller lanes in beats: pitch bend -1..1, mod wheel (CC 1), expression (CC 11), sustain (CC 64), channel pressure */
+  cc: Partial<Record<CcLane, AutoPoint[]>>;
+}
 
 /** Parse a Standard MIDI File (type 0 or 1). Times are returned in beats. */
 export function parseMidi(bytes: Uint8Array): {
@@ -304,7 +351,8 @@ export function parseMidi(bytes: Uint8Array): {
     if (tag(o) !== 'MTrk') break;
     const end = o + 8 + dv.getUint32(o + 4);
     let i = o + 8, t = 0, status = 0;
-    const tr: ParsedTrack = { name: '', notes: [], program: -1 };
+    const tr: ParsedTrack = { name: '', notes: [], program: -1, cc: {} };
+    const put = (lane: CcLane, v: number) => (tr.cc[lane] ??= []).push({ t: t / div, v: Math.round(v * 1e4) / 1e4 });
     const open = new Map<number, { t: number; v: number }>();
     const readVlq = () => { let v = 0, b = 0; do { b = bytes[i++]; v = (v << 7) | (b & 0x7f); } while (b & 0x80 && i < end); return v; };
     while (i < end) {
@@ -331,6 +379,9 @@ export function parseMidi(bytes: Uint8Array): {
         const s = open.get(key);
         if (s) { tr.notes.push({ t: s.t / div, d: Math.max(1 / 64, (t - s.t) / div), p: a, v: s.v / 127, ch }); open.delete(key); }
       } else if (kind === 0xc0 && tr.program < 0) tr.program = a;
+      else if (kind === 0xe0) put('pb', Math.max(-1, Math.min(1, (((b << 7) | a) - 8192) / 8191)));
+      else if (kind === 0xd0) put('at', a / 127);
+      else if (kind === 0xb0 && (a === 1 || a === 11 || a === 64)) put(a === 1 ? 'mod' : a === 11 ? 'expr' : 'sus', b / 127);
     }
     tracks.push(tr);
     o = end;
@@ -376,7 +427,13 @@ export function importMidiInto(p: Project, bytes: Uint8Array, fileName = 'MIDI')
     if (tonal.length) {
       const t = newTrack('instrument', pt.name || `${fileName} ${tracks.length + 1}`, tracks.length, instrumentForProgram(pt.program));
       const notes: StudioNote[] = tonal.map((n) => ({ t: n.t, d: n.d, p: n.p, v: Math.max(0.05, n.v) }));
-      t.regions = [{ id: uid('rgn'), name: pt.name || fileName, start: 0, length, notes } as Region];
+      const cc: Partial<Record<CcLane, AutoPoint[]>> = {};
+      for (const lane of CC_LANES) {
+        const pts = pt.cc[lane]?.filter((x) => x.t <= length);
+        // a lane that only says "rest" (bend centred, pedal up at the start) carries nothing
+        if (pts?.length && pts.some((x) => x.v !== CC_DEFAULT[lane])) cc[lane] = pts;
+      }
+      t.regions = [{ id: uid('rgn'), name: pt.name || fileName, start: 0, length, notes, ...(Object.keys(cc).length ? { cc } : {}) } as Region];
       tracks.push(t);
     }
     if (drums.length) {

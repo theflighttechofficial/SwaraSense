@@ -24,7 +24,7 @@ export interface ParamSpec {
 const n = (key: string, label: string, group: string, def: number, min: number, max: number, step = 0.01): ParamSpec => ({ key, label, group, def, min, max, step });
 const e = (key: string, label: string, group: string, def: string | number, options: (string | number)[]): ParamSpec => ({ key, label, group, def, options });
 
-const HOST: ParamSpec[] = [n('volume', 'Volume', 'Output', 1, 0, 2), n('transpose', 'Transpose', 'Output', 0, -24, 24, 1)];
+const HOST: ParamSpec[] = [n('volume', 'Volume', 'Output', 1, 0, 2), n('transpose', 'Transpose', 'Output', 0, -24, 24, 1), n('bend.range', 'Pitch-bend range (semitones)', 'Output', 2, 1, 24, 1)];
 const VELCURVE = e('velcurve', 'Velocity curve', 'Voices', 'linear', ['linear', 'soft', 'hard', 'fixed']);
 const RENDERED_HOST: ParamSpec[] = [
   ...HOST, n('level', 'Level', 'Output', 1, 0, 2), n('poly', 'Polyphony', 'Voices', 48, 1, 64, 1),

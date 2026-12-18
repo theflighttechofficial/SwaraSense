@@ -5,6 +5,7 @@ import { withDefaultArt, withSlides } from './instruments/artic';
 import { pedalNotes } from './instruments/pedal';
 import { arpNotes } from './instruments/arp';
 import { meterOf, tempoOf } from './tempo';
+import { sustainNotes } from './cc';
 
 export type StudioEv =
   | { t: number; kind: 'note'; track: string; n: StudioNote; d: number }
@@ -24,7 +25,7 @@ function trackEvents(tr: Track, out: StudioEv[], bpmAt: (beat: number) => number
     // a plucked-string patch's default articulation marks the unmarked notes, "slide in" marks become pitch slides, guitar tracks strum and re-voice chords, synths with the arpeggiator on
     // play their chords as arpeggios, and keyboards with a sustain pedal setting hold their notes; every other track
     // gets its stored notes unchanged
-    if (r.notes) for (const n of pedalNotes(tr, r, arpNotes(tr, r, performNotes(tr, withSlides(withDefaultArt(tr, r)), bpmAt)), nextBar)) {
+    if (r.notes) for (const n of sustainNotes(r, pedalNotes(tr, r, arpNotes(tr, r, performNotes(tr, withSlides(withDefaultArt(tr, r)), bpmAt)), nextBar))) {
       const t = r.start + n.t;
       if (n.t < 0 || t >= end - 1e-6) continue; // notes outside the region are hidden, not deleted
       out.push({ t, kind: 'note', track: tr.id, n, d: Math.min(n.d, end - t) });
