@@ -12,6 +12,7 @@ import { useLibrary } from '../library/library';
 import { sampleBytes } from '../library/sampleStore';
 import { projectFile, type Project } from '../model';
 import { useStudio } from '../store';
+import { bakeAll } from './baker';
 import { MasterStrip } from './Mixer';
 import { useLevels } from './hooks';
 
@@ -60,6 +61,8 @@ export function ExportPanel() {
   const mixdown = async () => {
     setBusy({ what: 'Rendering mix', f: 0 });
     try {
+      await bakeAll(); // processed audio regions must match the project before it is rendered
+      const project = useStudio.getState().project;
       const buf = await renderProject(project, { sampleRate: rate, onProgress: (f) => setBusy({ what: 'Rendering mix', f }) });
       let ch = bufferChannels(buf);
       const before = measureLoudness(ch, rate);
@@ -76,6 +79,8 @@ export function ExportPanel() {
   };
 
   const stems = async () => {
+    await bakeAll();
+    const project = useStudio.getState().project;
     const tracks = project.tracks.filter((t) => t.regions.length);
     const files: { name: string; data: Blob }[] = [];
     try {

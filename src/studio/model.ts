@@ -10,6 +10,7 @@
 // SwaraSense 3.0 keeps the composers' MusicalContext in the schema 2 slot compose.context, so it needs no new schema:
 // older builds pass the block through untouched and still play the stored notes. Track players (Track.player)
 // work the same way.
+import type { AudioFlex } from './audio/warp';
 import type { Gamaka } from '../generate/types';
 import { meterOf, tempoOf, type MeterPoint, type TempoPoint } from './tempo';
 
@@ -58,7 +59,18 @@ export interface AudioClipRef {
    * field and play the tuned clip as recorded audio; nothing is lost.
    */
   tune?: { scale: 'raga' | 'chromatic'; speed: number; amount: number; humanize: number; ragaId: string; tonicMidi: number };
+  /**
+   * 3.0 (Phase 9): tempo follow, warp markers and pitch shift (src/studio/audio/warp.ts), and Flex-Pitch note edits.
+   * They are applied to `src.clipId` and baked into `clipId`, so older builds play the processed clip as it is.
+   */
+  flex?: AudioFlex;
+  /** key of the processing `clipId` was baked with (recipeKey); a different key means it needs baking again */
+  baked?: string;
+  /** shape of the fades: linear (default), equal power, exponential or S-curve */
+  fadeShape?: FadeShape;
 }
+
+export type FadeShape = 'linear' | 'equal' | 'exp' | 's';
 
 /** Continuous MIDI controller lanes stored in a region: pitch bend -1..1, mod wheel, expression, sustain pedal, aftertouch 0..1 */
 export type CcLane = 'pb' | 'mod' | 'expr' | 'sus' | 'at';

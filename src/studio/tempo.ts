@@ -191,7 +191,7 @@ export class MeterMap {
 }
 
 // Projects are immutable snapshots, so the maps can be cached per project object.
-interface TimedProject { bpm: number; timeSig: { num: number; den: number }; tempoMap?: TempoPoint[]; meterMap?: MeterPoint[] }
+export interface TimedProject { bpm: number; timeSig: { num: number; den: number }; tempoMap?: TempoPoint[]; meterMap?: MeterPoint[] }
 const tempoCache = new WeakMap<object, TempoMap>();
 const meterCache = new WeakMap<object, MeterMap>();
 

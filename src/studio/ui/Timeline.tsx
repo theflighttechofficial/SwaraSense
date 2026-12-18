@@ -10,6 +10,7 @@ import { importMidiInto } from '../exporter';
 import { beatsFor, beatsPerBar, newTrack, secondsBetween, uid, type AutoPoint, type Project, type Region, type Track } from '../model';
 import { useStudio, updateTrack, updateRegion, snapBeat } from '../store';
 import { meterOf } from '../tempo';
+import { shiftFlexStart } from '../audio/warp';
 import { usePosition } from './hooks';
 import { InstrumentPicker } from './InstrumentPicker';
 import { applyPick, auditionOf } from '../instruments/pick';
@@ -123,7 +124,7 @@ export function Timeline() {
         ...r, start, length: end - start,
         ...(r.notes ? { notes: r.notes.map((n) => ({ ...n, t: n.t - delta })) } : {}),
         ...(r.hits ? { hits: r.hits.map((h) => ({ ...h, t: h.t - delta })) } : {}),
-        ...(r.audio ? { audio: { ...r.audio, offset: Math.max(0, r.audio.offset + secondsBetween(project, r.start, start)) } } : {}),
+        ...(r.audio ? { audio: { ...r.audio, offset: Math.max(0, r.audio.offset + secondsBetween(project, r.start, start)), ...(r.audio.flex ? { flex: shiftFlexStart(r.audio.flex, start - r.start) } : {}) } } : {}),
       })), `trim-${r.id}`);
     }
   };

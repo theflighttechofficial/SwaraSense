@@ -25,6 +25,7 @@ import { InstrumentEditor } from './InstrumentEditor';
 import { initLibrary, importSampleFiles, useLibrary } from '../library/library';
 import { projectSamples } from '../engine';
 import './studio.css';
+import { bakeSoon, useBaking } from './baker';
 
 const SNAPS: Snap[] = ['off', 'bar', 'beat', '1/2', '1/4', '1/8', '1/16', '1/3', '1/6', '1/5', '1/10', '1/7', '1/14'];
 /** Tuplet grids, with the Carnatic nadai names: tisra 3, khanda 5, misra 7 notes to a beat (and their doubles). */
@@ -65,6 +66,10 @@ export function StudioView() {
     window.addEventListener('pointermove', move);
     window.addEventListener('pointerup', up);
   };
+
+  // processed audio (tempo follow, pitch shift, Flex-Pitch) is baked again in the background when it goes stale
+  const baking = useBaking();
+  useEffect(() => { const id = setTimeout(bakeSoon, 300); return () => clearTimeout(id); }, [project]);
 
   // the sound library (user presets, packs, samples) lives in IndexedDB; load it once
   useEffect(() => { if (!useLibrary.getState().ready) void initLibrary(); }, []);
@@ -234,6 +239,7 @@ export function StudioView() {
           <span>{Math.floor(secs / 60)}:{(secs % 60).toFixed(1).padStart(4, '0')}</span>
           {project.tempoMap?.length ? <span title="Tempo at the playhead">{tempoOf(project).bpmAt(pos).toFixed(1)} BPM</span> : null}
           {recording && <em className="st-recflag"><Mic size={12} /> REC</em>}
+          {baking > 0 && <em className="st-prepflag" title="Baking time-stretched or pitch-edited audio from its original recording">Processing audio…</em>}
           {preparing && <em className="st-prepflag" title="Rendering instrument samples before playback">Preparing sounds {preparing[0]}/{preparing[1]}</em>}
         </div>
         <div className="st-group st-fields">

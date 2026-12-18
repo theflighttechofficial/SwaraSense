@@ -15,6 +15,7 @@ import { tempoOf } from './tempo';
 import { samplerChecks } from './selftestSampler';
 import { fxChecks } from './selftestFx';
 import { playChecks } from './selftestPlay';
+import { audioEditChecks } from './selftestAudio';
 
 export interface Check { name: string; ok: boolean; detail: string }
 
@@ -166,6 +167,7 @@ export async function run(fixture?: unknown, only?: string): Promise<Check[]> {
   if (only === 'sampler') return samplerChecks();
   if (only === 'fx') return fxChecks();
   if (only === 'play') return playChecks();
+  if (only === 'audio') return audioEditChecks();
   if (only === 'presets') return checkPresets(true);
   const out: Check[] = [];
   const add = (name: string, ok: boolean, detail: string) => out.push({ name, ok, detail });
@@ -274,5 +276,6 @@ export async function run(fixture?: unknown, only?: string): Promise<Check[]> {
   out.push(...await samplerChecks());
   out.push(...await fxChecks());
   out.push(...await playChecks());
+  out.push(...await audioEditChecks());
   return out;
 }

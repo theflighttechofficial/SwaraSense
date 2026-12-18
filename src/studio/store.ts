@@ -3,6 +3,7 @@
 import { create } from 'zustand';
 import { blankProject, migrateProject, projectForFile, secondsBetween, uid, type Project, type Region, type Track } from './model';
 import { meterOf } from './tempo';
+import { shiftFlexStart } from './audio/warp';
 
 const AUTOSAVE_KEY = 'swarasense-studio-project';
 const UNDO_LIMIT = 120;
@@ -31,6 +32,8 @@ export interface StudioState {
 
   /** Apply an edit. Consecutive edits with the same `merge` key collapse into one undo step (e.g. dragging). */
   edit: (label: string, fn: (p: Project) => Project, merge?: string) => void;
+  /** change derived data (a re-baked audio clip) without an undo step */
+  amend: (fn: (p: Project) => Project) => void;
   undo: () => void;
   redo: () => void;
   load: (p: Project, label?: string) => void;
@@ -77,6 +80,11 @@ export const useStudio = create<StudioState>((set, get) => ({
     lastMergeAt = now;
     const past = merging ? s.past : [...s.past, s.project].slice(-UNDO_LIMIT);
     set({ project: stamped, past, future: [], lastLabel: label, dirty: true });
+  },
+  amend: (fn) => {
+    const s = get();
+    const next = fn(s.project);
+    if (next !== s.project) set({ project: next, dirty: true });
   },
   undo: () => {
     const s = get();
@@ -153,7 +161,7 @@ export function splitRegion(r: Region, at: number): [Region, Region] | null {
 export function splitRegionAt(p: Project, r: Region, at: number): [Region, Region] | null {
   const res = splitRegion(r, at);
   if (!res) return null;
-  if (r.audio) res[1].audio = { ...r.audio, offset: r.audio.offset + secondsBetween(p, r.start, at) };
+  if (r.audio) res[1].audio = { ...r.audio, offset: r.audio.offset + secondsBetween(p, r.start, at), ...(r.audio.flex ? { flex: shiftFlexStart(r.audio.flex, at - r.start) } : {}) };
   return res;
 }
 

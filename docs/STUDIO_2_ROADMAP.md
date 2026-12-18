@@ -72,7 +72,7 @@ Also missing: Web MIDI input (no `requestMIDIAccess`), AudioWorklet DSP (none), 
 | Need | Decision | Licence and reasoning |
 |---|---|---|
 | MP3 encoding | `@breezystack/lamejs` (LAME port), loaded on demand as a separate chunk | LGPL-3.0. Writing a correct MP3 encoder (psychoacoustic model, Huffman tables, bit reservoir) is out of scope. Every open-source MP3 encoder derives from LAME or shine (both LGPL). The library stays a separately loaded, replaceable file and its licence is shipped with the app. MP3 patents expired in 2017. |
-| Time-stretch and pitch-shift | Own phase vocoder with phase locking and transient handling (`src/studio/audio/stretch.ts`) | No dependency. Rubber Band is GPL/commercial and SoundTouch is LGPL; Signalsmith Stretch (MIT) is a possible future upgrade. |
+| Time-stretch and pitch-shift | 3.0 (Phase 9): `signalsmith-stretch` 1.3.2 (Signalsmith Stretch, WASM in an AudioWorklet), loaded on demand as its own chunk by `src/studio/audio/stretch.ts`; the 2.0 plan for an own phase vocoder is replaced. Flex-Pitch note edits use the existing TD-PSOLA in `src/studio/tune.ts` | MIT. One 114 kB file, 47.6 kB gzip, WASM inlined, no network access (its worklet loads from a Blob URL). Approved by the developer on 2026-12-18. Rubber Band is GPL/commercial and SoundTouch is LGPL. Its quality on polyphonic material and formant-kept voice shifts is far above what a short own vocoder would give. |
 | Sample libraries | None shipped | No licensed sample set is available offline, and unlicensed commercial samples are not allowed. Factory instruments are original physical models and syntheses rendered at run time. Users can import their own samples. |
 | Browser audio tests | `playwright-core` (already a dev dependency, Apache-2.0) driving the installed Microsoft Edge | Dev-only; no browser download. |
 
@@ -1725,3 +1725,22 @@ finds in regions, and did not look at patterns, so a pattern on a kit was silent
 - The drum machine's fill is one generated beat, not a style-aware fill; patterns have no per-step pitch or
   per-lane probability (chance is per step).
 - Step record needs Web MIDI, which Android WebView does not offer.
+
+### Phase 9: plan
+
+Audio editing and recording (FEATURES.md F9.1-F9.4; PROMPTS.md Phase 9), one commit per step:
+
+1. Time-stretch and pitch-shift with Signalsmith Stretch (MIT, approved as a new dependency on 2026-12-18, loaded on
+   demand). Audio regions can follow the song tempo (the clip's own tempo plus warp markers mapped through the tempo
+   map) and be pitch-shifted, with formants kept for voices. Every change is baked from the kept original recording
+   into a new clip in an OfflineAudioContext, so playback and the offline render play the same samples and the
+   project stores the result. A background baker re-bakes when the tempo or the settings change.
+2. Flex-Pitch: YIN pitch track, notes cut at silences and where the voice settles on a new pitch, swara labels,
+   drag a note to re-pitch it (the gamaka keeps its shape; "flatten" pulls it to the centre), "fix drift" to the
+   raga. Re-pitching uses the TD-PSOLA shifter auto-tune already has (per-frame curves, formants kept).
+3. Transients (spectral flux), slicing a clip to sampler pads, warp markers from the transients and quantising audio
+   to the grid or the tala, fade shapes.
+4. Recording: several armed tracks at once, punch in and out, loop recording into takes, swipe comping baked into a
+   clip, MIDI "capture what I just played", and per-device latency with a warning above 80 ms round trip.
+
+No schema bump: new fields are optional, and an older build plays the baked clip that is stored in `audio.clipId`.

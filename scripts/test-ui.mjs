@@ -642,6 +642,21 @@ try {
   await page.click('.st-tabs button:has-text("Editor")');
   await page.click('.st-tune button:has-text("Remove auto-tune")');
   check('auto-tune can be removed', await page.locator('.st-tune button:has-text("Auto-tune this clip")').count() === 1);
+  // Phase 9: the clip follows the song tempo and is pitch-shifted; the baker makes the processed clip from the original
+  const audio9 = async () => { await page.waitForTimeout(700); return (await studioSaved()).tracks.flatMap((t) => t.regions).find((r) => r.audio)?.audio; };
+  const before9 = await audio9();
+  await page.fill('input[aria-label="Clip tempo"]', '120');
+  await page.check('input[aria-label="Follow tempo"]');
+  await page.fill('input[aria-label="Pitch shift semitones"]', '-2');
+  await page.waitForSelector('.st-timepitch [data-bake="ready"]', { timeout: 30000 });
+  const a9 = await audio9();
+  check('an audio clip follows the tempo and shifts pitch, baked from the kept original', a9.flex?.bpm === 120 && a9.flex?.semis === -2 && a9.src?.clipId === before9.clipId && a9.clipId !== before9.clipId && !!a9.baked,
+    JSON.stringify({ flex: a9.flex, baked: a9.baked, dur: [before9.duration, a9.duration] }));
+  await page.uncheck('input[aria-label="Follow tempo"]');
+  await page.fill('input[aria-label="Pitch shift semitones"]', '0');
+  await page.waitForSelector('.st-timepitch [data-bake="none"]', { timeout: 30000 });
+  const b9 = await audio9();
+  check('with nothing left to do the clip plays its original recording again', b9.clipId === before9.clipId && !b9.flex && !b9.src, JSON.stringify({ clip: b9.clipId, flex: b9.flex }));
 
   // --- Create: Cinema 2026 sounds, brief, melody feel, ideas mix, restyle, lyrics
   await clearToasts();

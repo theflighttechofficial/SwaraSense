@@ -24,6 +24,7 @@ import { splineAt, tempoDepth } from '../../generate/gamaka';
 import type { Gamaka, GamakaPoint } from '../../generate/types';
 import { tempoOf } from '../tempo';
 import { DrumMachine } from './DrumMachine';
+import { TimePitch } from './AudioEdit';
 import { applyScore, scoreOf } from '../score';
 import { TALAS } from '../../generate/rhythm';
 import { usePosition } from './hooks';
@@ -801,6 +802,7 @@ function AudioEditor({ track, region, project }: { track: Track; region: Region;
         <button className="st-mini" title="Set clip gain so the loudest peak reaches -1 dBFS" onClick={() => { const m = Math.max(0.001, ...pk); set('Normalize clip', { gain: Math.min(4, 0.891 / m) }); }}>Normalize</button>
         <span className="muted">{a.duration.toFixed(2)} s recorded · region plays {secs.toFixed(2)} s · drag the region's edges on the timeline to trim</span>
       </div>
+      <TimePitch track={track} region={region} project={project} />
       <AutoTune track={track} region={region} project={project} />
       <div className="st-tune-row">
         <b>Vocal sound</b>
@@ -826,6 +828,12 @@ function AutoTune({ track, region, project }: { track: Track; region: Region; pr
   const tonicName = NOTE_NAMES[((project.tonicMidi % 12) + 12) % 12];
 
   const apply = async () => {
+    if (a.flex) {
+      // other processing on this clip: the baker re-makes it from the original with the tune first
+      edit('Auto-tune clip', (p) => updateRegion(p, track.id, region.id, (r) => ({ ...r, audio: { ...r.audio!, tune: { ...s, ragaId: project.ragaId, tonicMidi: project.tonicMidi } } })));
+      setReport('Tuning with the clip\'s other changes…');
+      return;
+    }
     setBusy(true);
     try {
       const ctx = await unlockAudio();
@@ -853,6 +861,7 @@ function AutoTune({ track, region, project }: { track: Track; region: Region; pr
   const remove = () => {
     if (!a.src) return;
     edit('Remove auto-tune', (p) => updateRegion(p, track.id, region.id, (r) => {
+      if (r.audio!.flex) { const { tune, ...keep } = r.audio!; void tune; return { ...r, audio: keep }; }
       const { src, tune, ...rest } = r.audio!;
       void tune;
       return { ...r, audio: { ...rest, clipId: src!.clipId } };
