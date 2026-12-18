@@ -20,6 +20,7 @@ import { samplerPadFor, samplerVoice, zonesAt } from './sampler';
 import { loadSample, sampleBuffer, samplePeak } from '../library/sampleStore';
 import { buildFxChain } from '../fx/chain';
 import { articulate, defaultArt, withDefaultArt } from './artic';
+import { patternHits } from '../drummachine';
 
 export type EngineId = 'classic' | 'classic-drums' | 'tanpura' | 'drumkit' | RenderedEngine | 'synth' | 'organ' | 'bowed' | 'wind' | 'sampler';
 
@@ -114,6 +115,9 @@ export function trackSpecs(t: Track, tonicHz: number): RenderSpec[] {
     for (const r of t.regions) {
       for (const h of r.hits ?? []) if (visible(r, h.t)) hitPad(padFor(kit, h.s), h.v);
       for (const n of r.notes ?? []) if (visible(r, n.t)) hitPad(padForNote(kit, n.p), articulate('drumkit', n, 1).v);
+      // a drum-machine region (3.0, Phase 8) needs the pads and layers its pattern plays
+      const pat = r.pattern ? t.patterns?.find((x) => x.id === r.pattern) : undefined;
+      if (pat) for (const h of patternHits(pat, r.length, r.id)) hitPad(padFor(kit, h.s), h.v);
     }
   }
   for (const c of counts.values()) for (let rr = 0; rr < Math.min(c.rr, c.n); rr++) out.push(c.make(rr));

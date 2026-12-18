@@ -15,6 +15,7 @@ import { projectFromSong } from './fromSong';
 import { projectFromProfile } from './fromProfile';
 import { PROFILES } from '../compose/styles';
 import { contextFor, playerOf } from './players';
+import { newPattern } from './drummachine';
 
 const SR = 44100;
 type P = Record<string, ParamValue>;
@@ -203,6 +204,24 @@ export async function playChecks(): Promise<Check[]> {
       n++;
     }
     add('A drawn gamaka curve plays as drawn (tracked with YIN, within 20 cents)', n >= 15 && worst <= 20, `${n} frames, worst ${f1(worst)} cents off the curve`);
+  }
+
+  // Phase 8: a drum-machine region plays its pattern (a kick on each beat, 0.5 s apart at 120 BPM); a muted lane is silent
+  {
+    const kit: Patch = { id: 'test.kit', engine: 'drumkit', name: 'Kit', params: { kit: 'studio' } };
+    const withPattern = (mute: boolean) => {
+      const p = project(kit, [], 'drums');
+      const pt = newPattern('P', ['kick'], 4, 4);
+      if (mute) pt.lanes[0].mute = true;
+      p.tracks[0].patterns = [pt];
+      p.tracks[0].regions = [{ id: 'r', name: '', start: 0, length: 4, pattern: pt.id }];
+      return renderProject(p, { tail: 0.3 }).then((b) => Float32Array.from(b.getChannelData(0), (v, i) => (v + b.getChannelData(1)[i]) / 2));
+    };
+    const [on, off] = await Promise.all([withPattern(false), withPattern(true)]);
+    const beats = [0, 0.5, 1, 1.5].map((s) => rms(on, at(s), at(s + 0.08)));
+    const gaps = [0.4, 0.9, 1.4].map((s) => rms(on, at(s), at(s + 0.08)));
+    const ratio = dB(Math.min(...beats) / Math.max(...gaps));
+    add('A drum-machine pattern plays its steps', ratio > 10 && rms(off, 0, at(2)) < 1e-4, `each beat ${f1(ratio)} dB above the gaps between; muted lane rms ${rms(off, 0, at(2)).toExponential(1)}`);
   }
 
   // guitar: an arpeggio picking pattern plays the chord one string per eighth note
