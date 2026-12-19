@@ -9,6 +9,7 @@ import { sustainNotes } from './cc';
 import { notePlays } from './edit';
 import { patternHits } from './drummachine';
 import { audibleIds } from './mix/plan';
+import { FREEZE_REGION, isFrozen } from './freeze';
 
 export type StudioEv =
   | { t: number; kind: 'note'; track: string; n: StudioNote; d: number }
@@ -58,7 +59,12 @@ export function compileEvents(p: Project, opts: { onlyTrack?: string; metronome?
   const T = tempoOf(p), M = meterOf(p);
   const bpmAt = (b: number) => T.bpmAt(b);
   const nextBar = (b: number) => { const bar = M.barAt(b); return bar.beat + bar.beats; };
-  for (const tr of p.tracks) if (!opts.onlyTrack || tr.id === opts.onlyTrack) trackEvents(tr, out, bpmAt, nextBar);
+  for (const tr of p.tracks) {
+    if (opts.onlyTrack && tr.id !== opts.onlyTrack) continue;
+    // a frozen track (3.0, Phase 11) plays its rendered file from the song start instead of its notes and regions
+    if (tr.freeze && isFrozen(p, tr)) out.push({ t: 0, kind: 'audio', track: tr.id, region: FREEZE_REGION, d: T.beatAt(tr.freeze.at + tr.freeze.dur) + 1 });
+    else trackEvents(tr, out, bpmAt, nextBar);
+  }
   if (opts.metronome) {
     const end = opts.until ?? Math.max(p.lengthBeats, ...out.map((e) => e.t + 1));
     // one click per denominator unit, accented on each downbeat, following time-signature changes

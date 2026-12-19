@@ -9,50 +9,28 @@ import { getKit, padFor, padForNote } from './instruments/kits';
 import { CC_LANES, newTrack, uid, type AutoPoint, type CcLane, type Patch, type Project, type Region, type StudioHit, type StudioNote, type Track } from './model';
 import { bendRange, CC_DEFAULT } from './cc';
 import { MeterMap, meterOf, tempoOf, type MeterPoint, type TempoPoint } from './tempo';
+import { encodeWav } from './master/encode';
+import { truePeakDb } from './master/dsp';
 
 // ------------------------------------------------------------------------------------------------ WAV
 
 export interface WavOpts {
-  bits?: 16 | 24;
+  /** 32 = IEEE float (3.0, Phase 11) */
+  bits?: 16 | 24 | 32;
   /** scale so the sample peak hits this dBFS (null = no normalisation) */
   normalizeTo?: number | null;
 }
 
-/** Encode channel data as PCM WAV (TPDF dither when reducing to 16-bit). */
+/** Encode channel data as WAV (TPDF dither when reducing to 16-bit; 32-bit float keeps every value). */
 export function encodeWavPcm(channels: Float32Array[], sampleRate: number, opts: WavOpts = {}): Blob {
-  const bits = opts.bits ?? 24;
   const ch = Math.max(1, Math.min(2, channels.length));
-  const len = channels[0]?.length ?? 0;
   let gain = 1;
   if (opts.normalizeTo != null) {
     let peak = 0;
-    for (let c = 0; c < ch; c++) { const d = channels[c]; for (let i = 0; i < len; i++) { const a = Math.abs(d[i]); if (a > peak) peak = a; } }
+    for (let c = 0; c < ch; c++) { const d = channels[c]; for (let i = 0; i < d.length; i++) { const a = Math.abs(d[i]); if (a > peak) peak = a; } }
     if (peak > 0) gain = Math.pow(10, opts.normalizeTo / 20) / peak;
   }
-  const bps = bits / 8;
-  const dataBytes = len * ch * bps;
-  const ab = new ArrayBuffer(44 + dataBytes);
-  const v = new DataView(ab);
-  const str = (o: number, s: string) => { for (let i = 0; i < s.length; i++) v.setUint8(o + i, s.charCodeAt(i)); };
-  str(0, 'RIFF'); v.setUint32(4, 36 + dataBytes, true); str(8, 'WAVE');
-  str(12, 'fmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, ch, true);
-  v.setUint32(24, sampleRate, true); v.setUint32(28, sampleRate * ch * bps, true); v.setUint16(32, ch * bps, true); v.setUint16(34, bits, true);
-  str(36, 'data'); v.setUint32(40, dataBytes, true);
-  let o = 44;
-  const max = bits === 24 ? 8388607 : 32767;
-  const lsb = 1 / max;
-  for (let i = 0; i < len; i++) {
-    for (let c = 0; c < ch; c++) {
-      let s = channels[c][i] * gain;
-      if (bits === 16) s += (Math.random() - Math.random()) * lsb;
-      s = Math.max(-1, Math.min(1, s));
-      const q = Math.round(s * max);
-      if (bits === 24) { v.setUint8(o, q & 255); v.setUint8(o + 1, (q >> 8) & 255); v.setUint8(o + 2, (q >> 16) & 255); }
-      else v.setInt16(o, q, true);
-      o += bps;
-    }
-  }
-  return new Blob([ab], { type: 'audio/wav' });
+  return new Blob([encodeWav(channels.slice(0, ch), sampleRate, opts.bits ?? 24, gain)], { type: 'audio/wav' });
 }
 
 export function bufferChannels(buf: AudioBuffer): Float32Array[] {
@@ -98,7 +76,7 @@ export interface Loudness {
   lufs: number;
   /** sample peak, dBFS */
   peak: number;
-  /** estimated true peak (4x linear-interpolated oversampling), dBTP */
+  /** true peak (4x oversampled, polyphase FIR), dBTP */
   truePeak: number;
   /** loudness range proxy: difference between loud and quiet short-term blocks, LU */
   range: number;
@@ -125,23 +103,10 @@ export function measureLoudness(channels: Float32Array[], sr: number): Loudness 
   }
   const sorted = abs.map(L).sort((a, b) => a - b);
   const q = (f: number) => sorted[Math.min(sorted.length - 1, Math.floor(f * sorted.length))] ?? -70;
-  let peak = 0, tp = 0;
-  for (const c of channels) {
-    for (let i = 0; i < c.length; i++) {
-      const a = Math.abs(c[i]);
-      if (a > peak) peak = a;
-      if (i > 0) {
-        // 4x oversampling with cubic (Catmull-Rom) interpolation between samples
-        const p0 = c[i - 2] ?? c[i - 1], p1 = c[i - 1], p2 = c[i], p3 = c[i + 1] ?? c[i];
-        for (const f of [0.25, 0.5, 0.75]) {
-          const y = 0.5 * (2 * p1 + (-p0 + p2) * f + (2 * p0 - 5 * p1 + 4 * p2 - p3) * f * f + (-p0 + 3 * p1 - 3 * p2 + p3) * f * f * f);
-          const ay = Math.abs(y);
-          if (ay > tp) tp = ay;
-        }
-      }
-    }
-  }
-  tp = Math.max(tp, peak);
+  let peak = 0;
+  for (const c of channels) for (let i = 0; i < c.length; i++) { const a = Math.abs(c[i]); if (a > peak) peak = a; }
+  // 3.0 (Phase 11): true peak from the 4x polyphase FIR interpolator (src/studio/master/dsp.ts), as BS.1770-4 describes
+  const tp = Math.max(peak, Math.pow(10, truePeakDb(channels) / 20));
   const db = (x: number) => (x > 0 ? 20 * Math.log10(x) : -120);
   return { lufs, peak: db(peak), truePeak: db(tp), range: sorted.length ? q(0.95) - q(0.1) : 0 };
 }
@@ -184,6 +149,16 @@ function gmProgram(patch: Patch): number {
   };
   const base: Record<string, number> = { piano: 0, epiano: 4, pluck: 25, mallet: 12, synth: 81, organ: 16, bowed: 48, wind: 73 };
   return by[patch.engine]?.[model] ?? base[patch.engine] ?? 0;
+}
+
+/** MIDI key a track's stored pitch sounds at (instrument octave, or the patch's transpose). */
+export function trackKeyOf(tr: Track): (pitch: number) => number {
+  if (!tr.patch) {
+    const off = tr.instrument === 'tanpura' ? 0 : getInstrument(tr.instrument).octave;
+    return (pitch) => pitch + off;
+  }
+  const patch = resolvePatch(tr);
+  return (pitch) => soundingPitch(patch.params, pitch);
 }
 
 /** One note or hit as the MIDI file writes it: absolute start and length in beats, and the region it sits in. */
@@ -266,7 +241,7 @@ export function projectToMidi(p: Project, opts: { pitchBend?: boolean; includeMu
     const isDrone = tr.instrument === 'tanpura' && !tr.patch;
     const legacy = !tr.patch;
     const inst = getInstrument(tr.instrument);
-    const keyOf = (pitch: number) => (legacy ? pitch + (isDrone ? 0 : inst.octave) : soundingPitch(patch.params, pitch));
+    const keyOf = trackKeyOf(tr);
     // the bend range (RPN 0): the patch setting, widened when a drawn gamaka moves further than it reaches
     let drawn = 0;
     for (const r of tr.regions) for (const n of r.notes ?? []) if (n.g?.kind === 'curve') for (const q of n.g.curve ?? []) drawn = Math.max(drawn, Math.abs(q.c));

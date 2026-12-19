@@ -607,3 +607,24 @@
 .st-stackhead { align-items: center; padding: 0 8px; gap: 8px; }
 .st-ined-body { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); }
 .st-ined-body .st-inline select { max-width: 96px; }
+
+/* 3.0 (Phase 11): freeze, mastering assistant, export */
+.st-ms.on.f { background: #22b8cf; color: #002b33; border-color: transparent; }
+.st-ms.st-warn { color: #f59f00; border-color: #f59f00; }
+.st-ms:disabled { opacity: 0.45; cursor: default; }
+.st-assistant .st-row-btns { align-items: center; }
+.st-ab { display: inline-flex; gap: 4px; }
+.st-progress-text { font-size: 12px; color: var(--s-ink2); margin: 6px 0 0; }
+.st-tone { display: flex; gap: 6px; align-items: center; height: 64px; margin: 8px 0; padding: 0 4px; border-radius: 8px; background: var(--s-raise); }
+.st-tone span { flex: 1; position: relative; height: 100%; display: flex; flex-direction: column; justify-content: center; align-items: center; }
+.st-tone span::before { content: ''; position: absolute; left: 0; right: 0; top: 50%; border-top: 1px dashed var(--s-line2); }
+.st-tone i { display: block; width: 60%; max-width: 18px; border-radius: 3px; position: absolute; bottom: 50%; }
+.st-tone i.up { background: #f08c00; }
+.st-tone i.down { background: #1c7ed6; }
+.st-tone small { position: absolute; bottom: 2px; font-size: 9px; color: var(--s-ink3); }
+.st-assist-ctl label { display: grid; grid-template-columns: 1fr; gap: 2px; }
+.st-assist-ctl output { font-size: 11px; color: var(--s-ink2); font-variant-numeric: tabular-nums; }
+.st-progress-row { display: flex; gap: 8px; align-items: center; margin-top: 8px; }
+.st-progress-row .st-progress { flex: 1; }
+.st-export-report { margin-top: 8px; }
+.st-linkbtn { background: none; border: 0; padding: 0; color: var(--s-sel); cursor: pointer; text-decoration: underline; font: inherit; }

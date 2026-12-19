@@ -111,9 +111,10 @@ function fmtParam(q: RackParam) {
 function InsertEditor({ project, owner, slot, onClose }: { project: Project; owner: string; slot: FxSlot; onClose: () => void }) {
   const safe = useSafeEdit();
   const spec = RACK_BY_TYPE.get(slot.type);
+  // re-render when a Touch / Latch gesture writes a value (hooks run before any early return)
+  useWriteMode((s) => s.live);
   if (!spec) return null;
   const isTrack = project.tracks.some((t) => t.id === owner);
-  useWriteMode((s) => s.live);
   const ownerName = owner === 'master' ? 'Master' : project.tracks.find((t) => t.id === owner)?.name ?? project.buses?.find((b) => b.id === owner)?.name ?? owner;
   const set = (key: string, v: number | string) => {
     if (typeof v === 'number' && isTrack && spec.params.find((q) => q.key === key)?.auto && writeAutomation(owner, `fx:${slot.id}:${key}`, v)) return;

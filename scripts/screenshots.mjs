@@ -131,6 +131,24 @@ try {
     await page.close();
   });
 
+  // Phase 11: the mastering assistant after an analysis, with a frozen track; then an MP3 export and its report
+  await shot('studio-mastering', async (path) => {
+    const page = await studioWith('tests/fixtures/project-3.0-mix.swarastudio.json', 0.24);
+    await page.locator('.st-head button[aria-label="Freeze track"]').nth(2).click();
+    await page.waitForFunction(() => document.querySelectorAll('.st-head button[aria-label="Freeze track"]')[2]?.getAttribute('aria-pressed') === 'true', null, { timeout: 60000 });
+    await page.click('.st-tabs button:has-text("Master & export")');
+    await page.selectOption('select[aria-label="Mastering character"]', 'warm');
+    await page.click('.st-assistant button:has-text("Analyse and master")');
+    await page.waitForSelector('table[aria-label="Mastering analysis"]', { timeout: 180000 });
+    await page.selectOption('select[aria-label="Export format"]', 'mp3-256');
+    await Promise.all([page.waitForEvent('download', { timeout: 240000 }), page.click('button:has-text("Export mix (MP3)")')]);
+    await page.waitForSelector('[aria-label="Export report"]');
+    await clearToasts(page);
+    await page.waitForTimeout(400);
+    await page.screenshot({ path });
+    await page.close();
+  });
+
   // Phase 6: the chord lane, sections and the musical context; the Generate tab
   await shot('studio-chords', async (path) => {
     const page = await studioWith('tests/fixtures/project-3.0-context.swarastudio.json', 0.5);

@@ -65,7 +65,7 @@ tracks, recording to a timeline, effects beyond one reverb and a master compress
 | `src/studio/compile.ts` | Project to sorted event list; region bounds; metronome; mute/solo; automation interpolation |
 | `src/studio/engine.ts` | Channel strips, master chain, live scheduler, loop, seek, automation scheduling, recording, monitoring, offline render |
 | `src/studio/clips.ts` | IndexedDB audio storage, decoded-buffer cache, waveform peaks |
-| `src/studio/exporter.ts` | 16/24-bit WAV writer (TPDF dither for 16-bit), BS.1770 loudness, true-peak estimate, MIDI export and import |
+| `src/studio/exporter.ts` | WAV writer (16/24-bit PCM with TPDF dither for 16-bit, 32-bit float), BS.1770 loudness, true peak (from `master/dsp.ts`), MIDI export and import |
 | `src/studio/fromSong.ts` | Song to project, per-track regeneration |
 | `src/studio/assistant.ts` | Rule-based request parser |
 | `src/studio/edit.ts` | Quantize, swing, humanize, transpose, raga snap, raga chords, legato, box selection; 3.0: velocity curves, glue, note chance, chord stamp, raga fold |
@@ -121,6 +121,14 @@ tracks, recording to a timeline, effects beyond one reverb and a master compress
 | `src/studio/mix/autorec.ts`, `src/studio/ui/autowrite.ts` | 3.0 (Phase 10): writing automation: freehand strokes, ramps, and Touch and Latch writing from mixer controls while playing |
 | `src/studio/audio/harmony.ts` | 3.0 (Phase 10): harmony tracks from a sung line (each note moved a number of raga notes), auto-tune on several vocal tracks at once |
 | `src/engine/seeded.ts` | 3.0 (Phase 10): seeded noise for the engines, so a render repeats exactly |
+| `src/studio/master/dsp.ts` | 3.0 (Phase 11): the mastering assistant's DSP, pure and DOM-free: BS.1770 integrated and short-term loudness, a 4x polyphase FIR true-peak detector, octave-band analysis, correlation and width, target curves by style family, the chain (corrective EQ, three-band glue, warmth, width, look-ahead true-peak limiter), the loudness fit and `suggest()` |
+| `src/studio/master/worklet.ts`, `node.ts` | 3.0 (Phase 11): the chain as an AudioWorklet (the same kernel as the export), loaded once per audio context; settings arrive with the node so an offline render has them from its first sample |
+| `src/studio/master/encode.ts`, `exportjob.ts`, `export.worker.ts`, `exportClient.ts` | 3.0 (Phase 11): WAV (16/24/32-bit float) and MP3 (LAME via `@breezystack/lamejs`, loaded on demand) encoders; the export job (master or loudness match, measure, encode, report) and mastering analysis in a worker; cancelling terminates the worker |
+| `src/studio/mix/partition.ts` | 3.0 (Phase 11): groups of tracks that can render in separate offline contexts and be summed (tracks that meet in a non-linear bus or a sidechain stay together) |
+| `src/studio/freeze.ts` | 3.0 (Phase 11): the freeze key (a hash of everything a frozen file depends on), whether a freeze is still valid, and why a track cannot be frozen |
+| `src/studio/midi/musicxml.ts` | 3.0 (Phase 11): MusicXML 4.0 export of the pitched tracks (1/24-beat grid, ties across bar lines, chords, meter changes, tempo) |
+| `src/studio/ui/MasterAssistant.tsx` | 3.0 (Phase 11): the mastering assistant panel: character, loudness, Analyse and master, A/B at matched loudness, mono check, analysis table, tone chart, EQ, width and warmth |
+| `src/studio/selftestMaster.ts` | 3.0 (Phase 11): browser audio checks for mastering, export, parallel rendering and freeze |
 
 ## Phases
 
@@ -149,7 +157,7 @@ tracks, recording to a timeline, effects beyond one reverb and a master compress
 | Recording and audio | Record from the default microphone onto the armed audio track (an audio track is created if none exists), count-in, timer-jitter correction, manual latency offset, input monitoring; import WAV/MP3/OGG/M4A/FLAC (whatever the platform decoder supports); clip gain, fade in/out, start offset, normalize; split and trim; 2.0 (preview.4): auto-tune on audio regions (natural, pop or hard presets; retune speed, amount, humanize; notes from the song raga or all 12), non-destructive, with Remove to go back to the original recording; one-click vocal sound presets (pop, ballad, rap, phone, double); 3.0: several armed tracks with their own input device and channel, punch and loop takes with swipe comping, MIDI capture, latency per device, time-stretch and tempo follow, pitch shift, Flex-Pitch, transients, quantise and slicing, fade shapes | Flex timing, live (streamed) stretching, destructive editing |
 | Mixer and effects | Per track: low shelf, mid peak and high shelf EQ, compressor (threshold, ratio), drive, reverb and delay sends, pan, fader, mute, solo, peak meter. Master: EQ, glue compressor, limiter ceiling, reverb room size (applies live), echo time and feedback, fader, meter; 2.0 (preview.4): Quick mix measures each track's loudness and sets faders, pans, EQ, compression and sends from one of 5 mix styles (balanced, vocal up front, club, cinematic, lo-fi), as one undo step; 3.0 (Phase 10): insert effects on every track, bus and the master (21 effects, an editor for each), aux buses with pre- or post-fader sends, track stacks (group buses) that fold in the arrange view, VCA faders, an output choice per track and bus, sidechain inputs on the compressor and gate, routing loops refused with a message, a full vocal chain in one click, harmony tracks in the raga, auto-tune on every vocal track at once, and Quick mix that stacks the drums on a bus (the club style ducks the bass under them) | Plug-in formats (VST/AU), user-imported impulse responses, surround |
 | Automation | 3.0 (Phase 10): a lane for any registered parameter of a track (mixer, sends, insert effects, synth macros): click to add, drag to move, double-click to delete, the Draw tool for freehand strokes, Shift-drag for a straight ramp, clear; Touch and Latch write from the mixer while playing; played back live, across loops and in exports | Automation lanes for buses and the master in the arrange view (the engine plays them; there is no UI to draw them) |
-| Mastering and export | 5 mastering presets; loudness targets (-9, -14, -16, -23 LUFS or off) with an estimated true-peak ceiling; report of integrated loudness, sample peak, estimated true peak and range; WAV 24-bit or 16-bit with TPDF dither, 44.1 or 48 kHz; stems as a .zip of WAVs (no master processing); MIDI type 1 (tempo, meter, markers, one track per instrument, drums on channel 10, gamakas as pitch bend; notes as written); project files with or without audio; MIDI import; 2.0: exports start at full level (0.5 s silent pre-roll, trimmed) | MP3 export, true-peak limiting, MIDI of the performed strums, picking patterns and arpeggios |
+| Mastering and export | 5 master-channel presets; 3.0 (Phase 11): the mastering assistant (analysis of loudness, short-term maximum, true peak, octave-band tone against a style target, correlation and width; corrective EQ at most ±6 dB at three points, three-band glue, warmth, width and a true-peak limiter; characters Transparent, Warm, Punchy and Clean; loudness targets −14, −16, −11, −9 and −23 LUFS; loudness-matched A/B and mono check; the same kernel live (AudioWorklet) and in the export); without the assistant, loudness targets with a true-peak ceiling as before; WAV 16-bit (TPDF dither), 24-bit or 32-bit float, MP3 128 to 320 kbps, 44.1, 48 or 96 kHz (MP3: 44.1 or 48); the whole song, the loop or the selected region; cancel; an export report (integrated and loudest-3-s loudness, sample and true peak, range, before and after; can be saved as text); stems as a .zip of WAVs; MIDI type 1 with the performed strums, arpeggios and patterns (Phase 8); MusicXML scores; project files with or without audio; MIDI import; track freeze; parallel rendering of the mix | DAWproject export; PDF scores (Phase 17) |
 | UX | Dark studio surface, resizable timeline/editor split (drag or arrow keys), rotary dials with keyboard support, tooltips on every control, undo label, unsaved-changes dot, Studio keyboard shortcuts | Touch-optimised editing on phones (the Studio works on phones but is designed for a mouse and keyboard) |
 
 ### Keyboard shortcuts (Studio tab)
@@ -192,11 +200,17 @@ instrument parameters, and an effect chain on every 2.0 instrument.
 
 - Time-stretch and pitch shift are baked into a new clip, so a change takes a moment before it is heard. Flex edits
   pitch only, not timing, and sampler loops do not follow the tempo.
-- True-peak limiting: the limiter is a fast compressor, so peaks can pass the ceiling by a fraction of a dB. True peak
-  is estimated (4× cubic interpolation) and the export gain respects it, but the limiter does not enforce it.
-- MP3 export (WAV only; no encoder is bundled).
-- Buses, sends, inserts and automation (Phase 10): 32 tracks with three inserts each do not play live without
-  dropouts on the dev laptop (the budget is 32); offline that render runs at 0.5x real time. The gate, de-esser and
+- The master channel's own limiter (separate from the mastering assistant) is still a fast compressor, so without the
+  assistant peaks can pass its ceiling by a fraction of a dB; the export gain respects the measured true peak. With
+  the assistant on, its true-peak limiter holds the ceiling.
+- Mastering (Phase 11): target curves are general assumptions per style family, not measured references; the
+  assistant analyses the whole song or nothing (a range is exported, not analysed); MP3 encoding is single-threaded
+  JavaScript (about 10 s for a two-minute song on the dev laptop, in a worker). There is no DAWproject export.
+- Freeze (Phase 11): a frozen file is 32-bit float at the playback sample rate, so a long song costs about 80 MB of
+  memory and storage per frozen track; tracks whose inserts listen to a sidechain cannot be frozen; unfreezing keeps
+  the file (undo can bring the freeze back).
+- Buses, sends, inserts and automation (Phase 10): 32 tracks with three inserts each still drop out when they play
+  live unfrozen on the dev laptop; frozen they play without dropouts (Phase 11). The gate, de-esser and
   sidechain detectors have one fixed time constant each. Bus and master automation have no lanes in the arrange
   view. Convolution reverb uses impulse responses generated in code; you cannot import your own yet. A harmony track
   is made from the voice as it sounds when you make it, so it does not follow later changes to the voice.

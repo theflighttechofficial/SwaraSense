@@ -17,6 +17,7 @@ import { fxChecks } from './selftestFx';
 import { playChecks } from './selftestPlay';
 import { audioEditChecks } from './selftestAudio';
 import { mixChecks, type MixRef } from './selftestMix';
+import { masterChecks } from './selftestMaster';
 
 export interface Check { name: string; ok: boolean; detail: string }
 
@@ -164,15 +165,17 @@ export async function checkPresets(verbose = false): Promise<Check[]> {
 
 /**
  * Run the checks. `only` limits them to one group: "sampler" (the sampler and sound library), "fx" (instrument
- * effects), "play" (articulations, guitar, keyboard and synth performance features) or "presets" (every factory preset).
+ * effects), "play" (articulations, guitar, keyboard and synth performance features), "mix" (Phase 10), "master" (Phase 11:
+ * mastering, export, parallel render, freeze) or "presets" (every factory preset).
  */
-export async function run(fixture?: unknown, only?: string, extras?: { mixRef?: MixRef; preview2?: unknown }): Promise<Check[]> {
+export async function run(fixture?: unknown, only?: string, extras?: { mixRef?: MixRef; preview2?: unknown; mix3?: unknown }): Promise<Check[]> {
   if (only === 'sampler') return samplerChecks();
   if (only === 'fx') return fxChecks();
   if (only === 'play') return playChecks();
   if (only === 'audio') return audioEditChecks();
   if (only === 'mix') return mixChecks({ ...extras, fixture });
   if (only === 'presets') return checkPresets(true);
+  if (only === 'master') return masterChecks({ fixture, mix3: extras?.mix3 });
   const out: Check[] = [];
   const add = (name: string, ok: boolean, detail: string) => out.push({ name, ok, detail });
   const prints: { name: string; fp: number[] }[] = [];
@@ -282,5 +285,6 @@ export async function run(fixture?: unknown, only?: string, extras?: { mixRef?: 
   out.push(...await playChecks());
   out.push(...await audioEditChecks());
   out.push(...await mixChecks({ ...extras, fixture }));
+  out.push(...await masterChecks({ fixture, mix3: extras?.mix3 }));
   return out;
 }

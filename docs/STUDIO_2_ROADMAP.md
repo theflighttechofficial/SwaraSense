@@ -71,7 +71,7 @@ Also missing: Web MIDI input (no `requestMIDIAccess`), AudioWorklet DSP (none), 
 
 | Need | Decision | Licence and reasoning |
 |---|---|---|
-| MP3 encoding | `@breezystack/lamejs` (LAME port), loaded on demand as a separate chunk | LGPL-3.0. Writing a correct MP3 encoder (psychoacoustic model, Huffman tables, bit reservoir) is out of scope. Every open-source MP3 encoder derives from LAME or shine (both LGPL). The library stays a separately loaded, replaceable file and its licence is shipped with the app. MP3 patents expired in 2017. |
+| MP3 encoding | `@breezystack/lamejs` 1.2.7 (LAME port), loaded on demand as a separate chunk; added in 3.0 Phase 11 with the developer's approval (2026-12-19). 162 kB (56.9 kB gzip), only in the export worker. | LGPL-3.0. Writing a correct MP3 encoder (psychoacoustic model, Huffman tables, bit reservoir) is out of scope. Every open-source MP3 encoder derives from LAME or shine (both LGPL). The library stays a separately loaded, replaceable file and its licence is shipped with the app. MP3 patents expired in 2017. |
 | Time-stretch and pitch-shift | 3.0 (Phase 9): `signalsmith-stretch` 1.3.2 (Signalsmith Stretch, WASM in an AudioWorklet), loaded on demand as its own chunk by `src/studio/audio/stretch.ts`; the 2.0 plan for an own phase vocoder is replaced. Flex-Pitch note edits use the existing TD-PSOLA in `src/studio/tune.ts` | MIT. One 114 kB file, 47.6 kB gzip, WASM inlined, no network access (its worklet loads from a Blob URL). Approved by the developer on 2026-12-18. Rubber Band is GPL/commercial and SoundTouch is LGPL. Its quality on polyphonic material and formant-kept voice shifts is far above what a short own vocoder would give. |
 | Sample libraries | None shipped | No licensed sample set is available offline, and unlicensed commercial samples are not allowed. Factory instruments are original physical models and syntheses rendered at run time. Users can import their own samples. |
 | Browser audio tests | `playwright-core` (already a dev dependency, Apache-2.0) driving the installed Microsoft Edge | Dev-only; no browser download. |
@@ -149,7 +149,7 @@ The plan was re-ordered on 2026-12-09, when the second 2.0 brief arrived after p
 | 8 | Piano roll (CC, pitch bend, probability, tuplets, arpeggiator, chord tool, MIDI input, gamaka editor) and drum machine (patterns, steps, flams, rolls, Euclidean, grooves, fills) |
 | 9 | Audio editing (stretch, independent pitch shift, warping, slicing, transients, crossfades) and recording (inputs, meters, arming, takes, loop recording) |
 | 10 | Effects rack, buses, groups, folders, sends, sidechain, automation of any parameter (done in 3.0; folders not done) |
-| 11 | Mastering and export (MP3, float WAV, sample rates, selections, true-peak limiter, reports, cancellation), performance, final integration |
+| 11 | Mastering and export (MP3, float WAV, sample rates, selections, true-peak limiter, reports, cancellation), performance, final integration (done in 3.0; DAWproject deferred) |
 | 12 | Audio intelligence as an optional model pack: `.swaramodel` packs, on-device stem separation, audio to MIDI, Chord ID from audio, smarter Identify (planned (3.0)) |
 | 13 | Composition intelligence 2: learn from my songs, lyrics-to-melody fitting for Tamil, Telugu and Malayalam, arrangement critic, assistant that edits (planned (3.0)) |
 | 14 | Optional on-device symbolic ML, research track behind a feature flag and a listening-test gate: infill and continue, learned gamaka layer (planned (3.0)) |
@@ -1934,3 +1934,119 @@ CLAUDE.md rule 10 now reads "no third-party GPL/AGPL code in the bundle".
 - A harmony track is made from its voice as it sounds then; later edits to the voice do not reach the harmony.
 - "Tune all vocal tracks" tunes several tracks at once, each with one voice; it is not polyphonic pitch correction.
 - Folders (as opposed to stacks), surround, and plug-in formats are not done.
+
+### Phase 11: plan
+
+Mastering, export and performance (FEATURES.md F11.1-F11.3; PROMPTS.md Phase 11):
+
+1. Mastering assistant as pure DSP (`src/studio/master/dsp.ts`): BS.1770 loudness (integrated, short-term), a 4x
+   oversampled true-peak detector, tone against a target curve by style, correlation and width; corrective EQ (three
+   points, at most ±6 dB), multiband glue, width, warmth and a look-ahead true-peak limiter; characters Transparent,
+   Warm, Punchy and Clean. The same kernel runs live as an AudioWorklet and in the export worker. Loudness-matched A/B
+   and a mono check. Settings live in `Project.master.assistant` (optional, no schema bump).
+2. Export: MP3 through `@breezystack/lamejs` loaded on demand (dependency approved by the developer), 32-bit float WAV,
+   44.1/48/96 kHz, the song, the loop or the selected region, cancel, an export report. MusicXML scores. DAWproject is
+   deferred (the developer chose to defer it).
+3. Performance: render groups of tracks in parallel offline contexts and run the master once over their sum; track
+   freeze; mastering and encoding in a worker; measure the CLAUDE.md §6 budgets.
+
+### Phase 11: mastering, export and performance
+
+Done on 2026-12-19. Not committed (the developer commits when they choose). No project schema bump. One new runtime
+dependency, `@breezystack/lamejs` (LGPL-3.0, on demand; see the licence table). DAWproject export is deferred.
+
+**What was built**
+
+1. Mastering assistant DSP (`src/studio/master/dsp.ts`, pure, runs in Node, a worker and an AudioWorklet):
+   - Loudness per ITU-R BS.1770-4 (K-weighting, 400 ms blocks, absolute and relative gates) and EBU short-term
+     loudness (3 s), from 100 ms segment energies.
+   - True peak from a 4x polyphase FIR interpolator (48 taps, Kaiser-windowed sinc, our own coefficients; the
+     Annex 2 method). `measureLoudness` in the exporter now uses it too, in place of the cubic estimate.
+   - Analysis: octave-band tone (averaged 4096-point FFTs) against a target curve per style family (assumptions from
+     published average spectra of commercial masters; see the code), stereo correlation, side-to-mid level.
+   - Chain: corrective EQ (low shelf 110 Hz, one peak, high shelf 8 kHz, each within ±6 dB), three-band glue (bands
+     split at 200 Hz and 3 kHz by complementary filters that sum back exactly; gain at control rate every 16 samples),
+     warmth (Padé soft clip), width (mid/side), gain, and a true-peak look-ahead limiter. The limiter takes, for each
+     sample, the smallest gain any 4x-interpolated peak around it needs (a sliding minimum that also spans the
+     interpolator's reach), releases upward only, and smooths with a box average as long as the look-ahead, which can
+     only stay under every required gain it covers. Latency 1.5 ms + 12 samples.
+   - The loudness fit runs the pre-chain once and then the limiter pass a few times (secant method on measured
+     integrated loudness), with a final trim if the true peak passes the ceiling.
+   - `suggest()` picks EQ moves from the tone deviation (scaled by character), glue thresholds from each band's 90th
+     percentile envelope, width from correlation and side level, warmth from the character, then fits the gain and
+     records the loudness offset for the A/B. It is deterministic.
+2. Live and offline (`src/studio/master/worklet.ts`, `node.ts`): the chain as an AudioWorklet after the master gain,
+   built into the graph when the assistant is on (live playback and offline render alike), with settings in its
+   processor options so an offline render has them from the first sample. A: original plays the unmastered signal,
+   delayed by the same latency, at the matched loudness; Mono check sums left and right.
+3. Export (`src/studio/master/encode.ts`, `exportjob.ts`, `export.worker.ts`, `exportClient.ts`, `ui/ExportPanel.tsx`):
+   WAV 16-bit (TPDF dither), 24-bit or 32-bit IEEE float (with a fact chunk); MP3 128-320 kbps (LAME, imported on
+   first use); 44.1/48/96 kHz (MP3 refuses 96 kHz); the whole song, the loop or the selected region (the song before
+   the range still plays into it); Cancel (an AbortSignal stops the offline render; the export worker is terminated;
+   nothing is saved); a report of integrated and loudest-3-s loudness, sample and true peak and loudness range before
+   and after, the format, length, size and time, which can be saved as text. With the assistant on, the export runs
+   the stored chain and fits the loudness again on the final mix; without it, the 2.0 loudness match stays.
+4. MusicXML (`src/studio/midi/musicxml.ts`): one part per pitched track, notes as written on a 1/24-beat grid,
+   chords, ties across bar lines, meter changes and the starting tempo; every note carries its own accidental (no key
+   signatures, since ragas do not map onto them).
+5. Parallel rendering (`src/studio/mix/partition.ts`, `renderMix` in `src/studio/engine.ts`): tracks are grouped so
+   that tracks meeting in a non-linear bus (one with inserts, or feeding one, or used as a sidechain key) or linked
+   by a sidechain stay together; each group renders in its own OfflineAudioContext with only its own tracks, the sums
+   are added, and the master section (inserts, EQ, compressor, limiter, gain, assistant) runs once over the total.
+   Group count follows the processor count and a 400 MB cap on render buffers. Ranges render in one context.
+6. Track freeze (`src/studio/freeze.ts`, `freezeTrack` in the engine, a snowflake button on each track header):
+   renders the track alone up to its pan (instrument, inserts, channel EQ, drive and compressor) at the playback
+   sample rate, trims silence and stores a 32-bit float clip. The strip then plays that file from its pan onwards
+   (fader, pan, width, sends and their automation stay live). The freeze is valid only while its key (a hash of
+   everything it depends on) matches, so an edited track plays live again until it is refrozen.
+7. Audio that started before the loop start (a frozen file, long audio regions) now joins in part-way when the loop
+   wraps, and live audio stops at the loop end; before this, audio regions that crossed the loop start went silent
+   after the first pass.
+8. A conditional hook call in the insert editor (`Mixer.tsx`, Phase 10) that oxlint now reports as an error was
+   moved before the early return.
+
+**Tests**
+
+- New Vitest files `tests/master11.test.ts` (15: loudness calibration, inter-sample peaks, the limiter driven 12 dB
+  over stays under -1 dBTP and is transparent below the ceiling, the streaming chain equals the offline functions to
+  1e-6 in 128-frame blocks, fits to -14/-9/-16 LUFS within 0.5 LU, each character, refits, analysis, settings
+  parsing) and `tests/export11.test.ts` (19: freeze keys and stale freezes, partitions, float WAV, MP3 framing,
+  export jobs with and without the assistant, cancelling, MusicXML measures and ties, fixtures unchanged and the
+  assistant without a schema change).
+- `npx vitest run`: 512 passed, 1 skipped (zip test needs Python), 45 files; every composer and generator fingerprint is unchanged. `npx tsc -b` clean; `npx oxlint` 0 errors, 35 warnings (unchanged).
+- `npm run test:audio`: 135 of 135. New master group (`src/studio/selftestMaster.ts`, `--only=master`, 12 checks):
+  the worklet in an offline render
+  equals the JS kernel (-121.8 dB below the peak); live playback through the worklet against the offline render, 67
+  of 70 windows of 50 ms within 1 dB, median 0.23 dB; mono check (side -240 dB); a cancelled render rejects with an
+  AbortError; a range render lasts exactly the range plus its tail; parallel against single render, -126 dB (a small
+  band) and -94.7 dB (the 3.0 mix fixture with buses and a sidechain); frozen tracks against live, -97.5 dB; the 1.4
+  fixture in 21.3 s in 6 groups (budget 30 s; the single-context render in the older check took 33.2 s in the same
+  run); a Punchy master of it at -14.00 LUFS and -2.92 dBTP (analysis 2.9 s, mastering 2.2 s); its MP3 at 192 kbps
+  decodes to 119.406 s for 119.364 s (+42 ms encoder delay and padding), encoded in 9.6 s. Every older check still
+  passes, including the 0.1 dB mix reference.
+- `npm run test:ui`: 133 of 133. New: freeze and unfreeze a track; Analyse and master (Punchy) reaching -14.0 LUFS
+  and -3.9 dBTP with EQ within ±6 dB; A/B and mono check; a hand EQ change; MP3 export (sync word, size); the export
+  report; cancelling a 96 kHz float export saves nothing; MusicXML export. The batch view's longest main-thread task
+  was 0 ms.
+- Performance (CLAUDE.md §6, Windows dev laptop): composer bench (Node, 20 seeds): a full song with
+  10 players at Expert 62.5 ms median (126.7 ms max), one track at Expert 6.0 ms median, a batch of 12 melody ideas
+  44.4 ms median: within 300 ms, 100 ms and 2 s. No main-thread task over 50 ms in the UI flows (batch view 0 ms;
+  mastering analysis and encoding run in a worker). Live playback: 32 frozen tracks with three inserts each, 0
+  underruns in 6 s (unfrozen, 319 underruns in 8 s, as in Phase 10); 48 tracks were not measured. Offline render of
+  the 1.4 fixture 21.3 s (parallel). Freezing 32 such tracks took 20.5 s. Main bundle 443.3 kB gzip (+14.6 kB on
+  Phase 10, within the +150 kB rule); new on-demand chunks: lamejs 56.9 kB gzip, the export worker 17.5 kB and the
+  mastering worklet 9.6 kB (raw). App memory was not measured. Android not measured.
+
+**Not done / limitations**
+
+- DAWproject export (deferred by the developer).
+- Licence files: the lamejs notice ships as `public/licenses/lamejs-LICENSE.txt`, but the full LGPL-3.0 and GPL-3.0
+  texts it refers to are not bundled yet; add them before a public release.
+- The target curves are general assumptions per style family, not measured references. The assistant analyses the
+  whole song (a range can be exported but not analysed on its own).
+- MP3 encoding is single-threaded JavaScript in a worker: about 10 s for the two-minute 1.4 fixture.
+- Frozen files are 32-bit float at the playback rate (about 80 MB a track for a four-minute song); tracks with
+  sidechained inserts cannot be frozen; unfreezing keeps the clip so undo can restore the freeze.
+- Unfrozen, 32 tracks with three inserts still drop out live (as in Phase 10); the budget is met by freezing.
+- Virtualised piano-roll lists (F11.3) were not built. The UI checks found no main-thread task over 50 ms in the
+  flows they drive, but a region with thousands of notes was not measured.

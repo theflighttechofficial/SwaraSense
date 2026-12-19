@@ -6,13 +6,13 @@
 
 **A pro-level, open-source alternative to Logic Pro, built for Indian music.**
 
-Compose, record, edit, mix and export full songs in a multitrack studio that understands raga, tala and gamaka. It runs entirely on your device: Web (PWA), Windows and Android.
+Compose, record, edit, mix, master and export full songs in a multitrack studio that understands raga, tala and gamaka. It runs entirely on your device: Web (PWA), Windows and Android.
 
 ![License: AGPL-3.0](https://img.shields.io/badge/license-AGPL--3.0-8c1d18?style=flat-square)
 ![Platforms](https://img.shields.io/badge/platforms-Web%20PWA%20%C2%B7%20Windows%20%C2%B7%20Android-0c7c7a?style=flat-square)
 ![Offline](https://img.shields.io/badge/runs-100%25%20offline-2f9e44?style=flat-square)
 ![Ragas](https://img.shields.io/badge/ragas-137-a87200?style=flat-square)
-![Status](https://img.shields.io/badge/3.0-phase%2010%20of%2017-63534f?style=flat-square)
+![Status](https://img.shields.io/badge/3.0-phase%2011%20of%2017-63534f?style=flat-square)
 
 [Why SwaraSense](#why-swarasense) · [Feature map](#feature-map) · [Tour](#a-tour-of-the-studio) · [Indian music intelligence](#indian-music-intelligence) · [Run and build](#run-and-build) · [Quality](#how-it-is-tested) · [Roadmap](#roadmap) · [License](#license)
 
@@ -38,7 +38,7 @@ SwaraSense starts from the other end. Every part of the studio knows the song's 
 - harmony voices move each sung note a number of raga notes, so a harmony in Mohanam stays in Mohanam;
 - the chord lane suggests chords made only from the raga's notes.
 
-Around that sits the kind of studio you would expect from a desktop DAW: multitrack recording with takes and comping, time-stretch and pitch-shift, an effects rack on every channel, buses, track stacks, VCA faders, sidechains and automation of any parameter.
+Around that sits the kind of studio you would expect from a desktop DAW: multitrack recording with takes and comping, time-stretch and pitch-shift, an effects rack on every channel, buses, track stacks, VCA faders, sidechains, automation of any parameter, track freeze, and a mastering assistant that delivers a streaming-ready MP3 or WAV.
 
 It is free, open source (AGPL-3.0), and fully offline. No account, no cloud, no telemetry. Audio you record or import never leaves your device.
 
@@ -63,9 +63,11 @@ A Logic Pro user will recognise most of this. The right-hand column is honest ab
 | **Effects** | 8-band parametric EQ, compressor with sidechain, multiband compressor, de-esser, gate, transient shaper, convolution reverb, tempo-synced echo, saturation, stereo imager, plus 11 amp and pedal units | Done |
 | **Automation** | A lane for any parameter (mixer, sends, insert effects, synth macros); freehand drawing, ramps, Touch and Latch writing | Done |
 | **Vocal tools** | Auto-tune in the raga, a full vocal chain in one click, harmony tracks in the raga, vocal sound presets | Done |
-| **Mastering and export** | Mastering presets, loudness targets, WAV 16/24-bit, stems, MIDI type 1, project files | Done. MP3, float WAV and a true-peak limiter come in Phase 11 |
+| **Mastering** | Mastering assistant: analyses loudness, true peak, tone against the style's target and stereo width, then sets EQ (±6 dB at three points), multiband glue, width and a true-peak limiter. Four characters (Transparent, Warm, Punchy, Clean), loudness-matched A/B, mono check | Done |
+| **Export** | WAV 16/24-bit and 32-bit float, MP3 128 to 320 kbps, 44.1/48/96 kHz; the whole song, the loop or the selected region; cancel at any time; a report of loudness and peaks before and after. Stems, MIDI type 1, MusicXML scores, project files with audio | Done. DAWproject later |
+| **Performance** | Track freeze; exports render groups of tracks in parallel; mastering and encoding run off the main thread | Done |
 | **Stem separation, audio to MIDI** | Optional on-device model packs | Planned (Phase 12) |
-| **Live loops, score export, templates** | Clip launcher, arranger track, notation export | Planned (Phase 17) |
+| **Live loops, PDF scores, templates** | Clip launcher, arranger track, staff and swara PDF export, project templates | Planned (Phase 17) |
 | **Plug-ins** | Audio Units and VST do not run in a browser or WebView | Not planned |
 
 Beyond the studio, SwaraSense has an **Identify** screen that finds the raga and Sa of a recording, a raga library with a beginner's guide, a swara notation editor in seven scripts, a Tamil 2020s production page with a lyric helper, a live tuner and a practice room.
@@ -111,6 +113,23 @@ Automation plays the same live and in exports; the test suite renders the same f
 - **Full vocal chain** adds an 8-band EQ, a de-esser and a compressor, sends to a plate reverb bus and a throw delay bus, and writes delay throws on the last beat of each phrase. One undo takes it all back.
 
 All of this is non-destructive: the original recording is kept, and every change is rendered from it.
+
+### Mastering, freeze and export
+
+<img src="docs/images/studio-mastering.png" alt="The Master and export tab: the mastering assistant set to Warm with its analysis table (mix and mastered loudness, true peak, stereo), a tone chart against the target curve, EQ, width and warmth sliders, A/B and mono check buttons; below, the export options with MP3 256 kbps chosen and the export report" width="100%" />
+
+**Mastering assistant.** Choose a character and a loudness, then press **Analyse and master**. SwaraSense renders the mix and measures it the way streaming services do (ITU-R BS.1770 loudness, 4x oversampled true peak). It compares the tone with a target curve for the song's style and checks stereo width and phase. Then it sets:
+
+- a gentle corrective EQ, at most ±6 dB at three points;
+- three-band glue compression;
+- width and warmth;
+- a look-ahead true-peak limiter at −1 dBTP, with the gain that meets the loudness target.
+
+Every value stays editable. **A: original** plays the unmastered mix turned to the same loudness, so you hear the difference in tone and punch rather than just level. **Mono check** sums left and right. The same processing runs in playback (an AudioWorklet) and in the export; the test suite holds them to within −120 dB of each other.
+
+**Export** writes WAV (16-bit dithered, 24-bit or 32-bit float) or MP3 (128 to 320 kbps) at 44.1, 48 or 96 kHz. Export the whole song, the loop or the selected region. Cancel at any time and nothing half-written is saved. Afterwards a report lists loudness, the loudest three seconds, sample and true peak, and loudness range, before and after mastering. Scores go out as MusicXML for MuseScore, Dorico or Sibelius.
+
+**Freeze** (the snowflake on a track) renders a track's instrument and inserts to a file. Fader, pan and sends stay live. If you edit a frozen track, it plays live again until you refreeze it. On the test laptop, 32 tracks with three inserts each dropped out in live playback before freezing; frozen, they play without a single dropout.
 
 ### Song wizard and ideas
 
@@ -184,6 +203,7 @@ The chord lane names every chord two ways (D6 and Sa-Ga-Pa-Da). Double-click a b
 - Composition is reproducible: a seed, the musical context and a generator version always give the same notes. Generator versions are frozen once shipped, so a saved song regenerates the same way years later.
 - Projects store the notes themselves, not only seeds, so a project plays the same even if a generator improves.
 - Optional large add-ons (planned model packs) will be files you import, checked by SHA-256 and removable.
+- Mastering, MP3 encoding and analysis run on your device, in a background worker.
 
 ---
 
@@ -240,7 +260,16 @@ npm run test:ui            # the real UI driven end to end in headless Edge
 node scripts/screenshots.mjs   # refresh the screenshots in this README
 ```
 
-At Phase 10: 478 unit tests pass (one skipped: it needs Python), the audio suite passes all 123 checks, and the UI suite passes all 124. Audio checks include renders that are not silent and have no NaN, live playback and offline export matching within a set tolerance, every older project still within 0.1 dB of its reference render, sidechain ducking, EQ and multiband flatness, gate depth, and a harmony line that stays in the raga. Generator version 1 is frozen by 104 fingerprints.
+At Phase 11: 512 unit tests pass (one skipped: it needs Python), the audio suite passes all 135 checks, and the UI suite passes all 133. Audio checks include:
+
+- renders that are not silent and have no NaN, and live playback and offline export matching within a set tolerance;
+- every older project still within 0.1 dB of its reference render;
+- sidechain ducking, EQ and multiband flatness, gate depth, and a harmony line that stays in the raga;
+- a mastered export of the 1.4 project at −14 LUFS (±0.5 LU) and under −1 dBTP;
+- an MP3 that decodes back to the right length;
+- parallel and frozen renders that match the normal render to within −90 dB.
+
+Generator version 1 is frozen by 104 fingerprints.
 
 Progress, measured figures and known limitations for every phase are logged in [docs/STUDIO_2_ROADMAP.md](docs/STUDIO_2_ROADMAP.md). The Studio's architecture and module map are in [docs/STUDIO.md](docs/STUDIO.md).
 
@@ -258,14 +287,14 @@ SwaraSense 3.0 is built in phases. Each one ships with its tests and a log entry
 | 8 | Piano roll, gamaka editor, drum machine | Done |
 | 9 | Audio editing and recording: stretch, Flex-Pitch, transients, takes and comping | Done |
 | 10 | Buses, routing, effects rack, sidechain, automation of any parameter, vocal tools | Done |
-| 11 | Mastering assistant, MP3 and float WAV, true-peak limiter, performance | Next |
-| 12 | Optional audio intelligence: stem separation, audio to MIDI, chords from audio | Planned |
-| 13 | Composition intelligence: learning from your songs, lyrics-to-melody fitting | Planned |
+| 11 | Mastering assistant, true-peak limiter, MP3 and float WAV, range export and report, MusicXML, track freeze, parallel rendering | Done |
+| 12 | Optional audio intelligence: stem separation, audio to MIDI, chords from audio | On hold |
+| 13 | Composition intelligence: learning from your songs, lyrics-to-melody fitting | Next |
 | 15 | Tuning systems and world music depth | Planned |
 | 16 | Guide vocal | Planned |
-| 17 | Workflow: clip launcher, arranger track, score export, templates | Planned |
+| 17 | Workflow: clip launcher, arranger track, PDF score export, templates | Planned |
 
-Known limitations right now include: 32 tracks with three inserts each drop out in live playback on a mid-range laptop, while offline export is fine; Flex edits pitch but not timing; there is no MP3 export yet; and the Studio is designed for a mouse and keyboard, so it is cramped on a phone.
+Known limitations right now include: many tracks with heavy inserts still need freezing to play live on a mid-range laptop; Flex edits pitch but not timing; there is no DAWproject export yet; and the Studio is designed for a mouse and keyboard, so it is cramped on a phone.
 
 ---
 
@@ -279,7 +308,7 @@ Issues and pull requests are welcome. Please read [CLAUDE.md](CLAUDE.md) first: 
 
 SwaraSense is free software, licensed under the **GNU Affero General Public License v3.0** ([LICENSE](LICENSE)). You may use, study, change and share it. If you share it or a changed version of it, or let other people use a changed version over a network, you must offer them the source code under the same licence.
 
-Third-party parts keep their own licences: React, Zustand, Signalsmith Stretch and Capacitor (MIT), Lucide icons (ISC), and the Baloo Thambi 2 and Hind Madurai fonts (SIL Open Font License). The planned MP3 encoder (LGPL) will load as a separate, replaceable file.
+Third-party parts keep their own licences: React, Zustand, Signalsmith Stretch and Capacitor (MIT), Lucide icons (ISC), and the Baloo Thambi 2 and Hind Madurai fonts (SIL Open Font License). The MP3 encoder, [@breezystack/lamejs](https://github.com/shijinyu/lamejs) (LGPL-3.0), loads only when you export an MP3, as a separate, replaceable file.
 
 Film-song raga references come from community sources ([IIT Madras list](https://ed.iitm.ac.in/~raman/music1.html), [Wikipedia](https://en.wikipedia.org/wiki/List_of_film_songs_based_on_ragas), [Citizen Matters](https://citizenmatters.in/kannada-movie-songs-and-the-raga-connection/)). They are listening references, not strict musicological claims.
 

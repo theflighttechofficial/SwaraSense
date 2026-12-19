@@ -1,12 +1,19 @@
-// Master & export: mastering presets, loudness targets, WAV (16/24-bit) mix, stems, MIDI, project files,
-// and recording settings.
-import { useEffect, useState } from 'react';
-import { Download, FileMusic, Layers, Save, Gauge, Mic } from 'lucide-react';
+// Master & export: the mastering assistant, master-channel presets, loudness targets, the mix as WAV (16/24/32-bit
+// float) or MP3 at 44.1/48/96 kHz for the song, the loop or the selected region (cancellable, with a report), stems,
+// MIDI, MusicXML, project files, and recording settings.
+import { useEffect, useRef, useState } from 'react';
+import { Download, FileMusic, Layers, Save, Gauge, Mic, X, ScrollText } from 'lucide-react';
 import { useStore } from '../../state/store';
 import { saveBlob } from '../../platform/platform';
 import { zipFiles } from '../../platform/zip';
-import { projectSamples, renderProject, studioEngine } from '../engine';
-import { bufferChannels, measureLoudness, loudnessGain, applyGain, encodeWavPcm, projectToMidi, type Loudness } from '../exporter';
+import { projectSamples, renderMix, renderProject, studioEngine } from '../engine';
+import { bufferChannels, encodeWavPcm, projectToMidi } from '../exporter';
+import { parseAssistant } from '../master/dsp';
+import { MP3_KBPS } from '../master/encode';
+import { exportInWorker } from '../master/exportClient';
+import type { ExportFormat, ExportReport } from '../master/exportjob';
+import { projectToMusicXml } from '../midi/musicxml';
+import { MasterAssistant } from './MasterAssistant';
 import { getClipBlob } from '../clips';
 import { useLibrary } from '../library/library';
 import { sampleBytes } from '../library/sampleStore';
@@ -44,12 +51,16 @@ export function ExportPanel() {
   const { edit } = useStudio();
   const toast = useStore((s) => s.toast);
   const lv = useLevels();
-  const [bits, setBits] = useState<16 | 24>(24);
-  const [rate, setRate] = useState<44100 | 48000>(44100);
+  const [bits, setBits] = useState<16 | 24 | 32>(24);
+  const [fmtSel, setFmtSel] = useState<string>('wav');
+  const [rate, setRate] = useState<44100 | 48000 | 96000>(44100);
+  const [range, setRange] = useState<'song' | 'loop' | 'region'>('song');
+  const abortRef = useRef<AbortController | null>(null);
+  const [abortable, setAbortable] = useState(false);
   const [midiWritten, setMidiWritten] = useState(false);
   const [target, setTarget] = useState<Target>('-14');
   const [busy, setBusy] = useState<{ what: string; f: number } | null>(null);
-  const [report, setReport] = useState<{ before: Loudness; after: Loudness; gainDb: number } | null>(null);
+  const [report, setReport] = useState<(ExportReport & { ms: number; file: string }) | null>(null);
   const [latency, setLatency] = useState(() => Number(localStorage.getItem('swarasense-latency-ms') ?? '') || 0);
   const [devLatency, setDevLatency] = useState<number | null>(null);
   // 3.0 (Phase 9): the offset is kept per input device ('' = the default input), so each interface keeps its own
@@ -70,27 +81,67 @@ export function ExportPanel() {
   const name = fileSafe(project.name);
   const hasNotes = project.tracks.some((t) => t.regions.length);
 
+  const format: ExportFormat = fmtSel === 'wav' ? { kind: 'wav', bits } : { kind: 'mp3', kbps: Number(fmtSel.slice(4)) };
+  const mp3 = format.kind === 'mp3';
+  const selRegion = useStudio((s) => s.selRegion);
+  const regionSpan = (() => {
+    for (const t of project.tracks) for (const r of t.regions) if (r.id === selRegion) return { start: r.start, end: r.start + r.length };
+    return null;
+  })();
+  const loopOk = project.loop.end > project.loop.start;
+  const rangeOf = (): { start: number; end: number } | undefined => (range === 'loop' && loopOk ? { start: project.loop.start, end: project.loop.end } : range === 'region' && regionSpan ? regionSpan : undefined);
+
+  const cancel = () => abortRef.current?.abort();
+
   const mixdown = async () => {
+    const ac = new AbortController();
+    abortRef.current = ac;
+    setAbortable(true);
     setBusy({ what: 'Rendering mix', f: 0 });
+    setReport(null);
+    const t0 = performance.now();
     try {
       await bakeAll(); // processed audio regions must match the project before it is rendered
       const project = useStudio.getState().project;
-      const buf = await renderProject(project, { sampleRate: rate, onProgress: (f) => setBusy({ what: 'Rendering mix', f }) });
-      let ch = bufferChannels(buf);
-      const before = measureLoudness(ch, rate);
-      let gain = 1;
-      if (target !== 'off') gain = loudnessGain(before, Number(target), project.master.limiter.on ? project.master.limiter.ceiling : -1);
-      else if (before.truePeak > 0) gain = Math.pow(10, (-0.3 - before.truePeak) / 20); // never write clipped files
-      ch = applyGain(ch, gain);
-      const after = measureLoudness(ch, rate);
-      setReport({ before, after, gainDb: 20 * Math.log10(gain) });
-      const msg = await saveBlob(encodeWavPcm(ch, rate, { bits }), `${name}.wav`);
+      const assistant = parseAssistant(project.master.assistant);
+      const buf = await renderMix(project, { sampleRate: rate, assistant: false, range: rangeOf(), signal: ac.signal, onProgress: (f) => setBusy({ what: 'Rendering mix', f: f * 0.7 }) });
+      const { bytes, report } = await exportInWorker({
+        channels: bufferChannels(buf).map((c) => c.slice()), sampleRate: rate,
+        master: assistant?.on ? assistant : null, target: target === 'off' ? null : Number(target),
+        ceiling: project.master.limiter.on ? project.master.limiter.ceiling : -1, format,
+      }, (what, f) => setBusy({ what, f: 0.7 + 0.3 * f }), ac.signal);
+      if (ac.signal.aborted) throw new DOMException('Cancelled', 'AbortError');
+      const file = `${name}${range === 'song' ? '' : range === 'loop' ? '-loop' : '-region'}.${mp3 ? 'mp3' : 'wav'}`;
+      setReport({ ...report, ms: performance.now() - t0, file });
+      const msg = await saveBlob(new Blob([bytes as Uint8Array<ArrayBuffer>], { type: mp3 ? 'audio/mpeg' : 'audio/wav' }), file);
       toast(msg, 'ok');
-    } catch (e) { toast(`Export failed: ${(e as Error).message}`, 'error'); }
+    } catch (e) {
+      if ((e as Error).name === 'AbortError' || ac.signal.aborted) toast('Export cancelled. Nothing was saved.', 'info');
+      else toast(`Export failed: ${(e as Error).message}`, 'error');
+    }
+    abortRef.current = null;
+    setAbortable(false);
     setBusy(null);
   };
 
+  const saveReport = async () => {
+    if (!report) return;
+    const r = report;
+    const line = (l: string, m: typeof r.before) => `${l}: ${fmt(m.lufs)} LUFS integrated, ${fmt(m.shortMax)} LUFS loudest 3 s, ${fmt(m.truePeak)} dBTP true peak, ${fmt(m.peak)} dBFS sample peak, ${m.range.toFixed(1)} LU range`;
+    const text = [`SwaraSense export report`, `File: ${r.file}`, `Format: ${r.format}`, `Length: ${r.seconds.toFixed(2)} s`, `Size: ${(r.bytes / 1e6).toFixed(2)} MB`,
+      `Mastering: ${r.mastered ?? `off (level change ${r.gainDb >= 0 ? '+' : ''}${r.gainDb.toFixed(1)} dB)`}`, line('Rendered', r.before), line('Exported', r.after), r.note === 'ok' ? '' : `Note: ${r.note}`, `Time taken: ${(r.ms / 1000).toFixed(1)} s`].filter(Boolean).join('\n');
+    toast(await saveBlob(new Blob([text], { type: 'text/plain' }), `${name}-export-report.txt`), 'ok');
+  };
+
+  const musicXml = async () => {
+    try { toast(await saveBlob(new Blob([projectToMusicXml(project)], { type: 'application/vnd.recordare.musicxml+xml' }), `${name}.musicxml`), 'ok'); }
+    catch (e) { toast((e as Error).message, 'error'); }
+  };
+
   const stems = async () => {
+    const ac = new AbortController();
+    abortRef.current = ac;
+    setAbortable(true);
     await bakeAll();
     const project = useStudio.getState().project;
     const tracks = project.tracks.filter((t) => t.regions.length);
@@ -99,13 +150,18 @@ export function ExportPanel() {
       for (let i = 0; i < tracks.length; i++) {
         const t = tracks[i];
         setBusy({ what: `Stem ${i + 1} of ${tracks.length}: ${t.name}`, f: i / tracks.length });
-        const buf = await renderProject(project, { sampleRate: rate, onlyTrack: t.id, onProgress: (f) => setBusy({ what: `Stem ${i + 1} of ${tracks.length}: ${t.name}`, f: (i + f) / tracks.length }) });
-        files.push({ name: `${String(i + 1).padStart(2, '0')}-${fileSafe(t.name)}.wav`, data: encodeWavPcm(bufferChannels(buf), rate, { bits }) });
+        const buf = await renderProject(project, { sampleRate: rate, onlyTrack: t.id, signal: ac.signal, range: rangeOf(), onProgress: (f) => setBusy({ what: `Stem ${i + 1} of ${tracks.length}: ${t.name}`, f: (i + f) / tracks.length }) });
+        files.push({ name: `${String(i + 1).padStart(2, '0')}-${fileSafe(t.name)}.wav`, data: encodeWavPcm(bufferChannels(buf), rate, { bits: mp3 ? 24 : bits }) });
       }
       setBusy({ what: 'Packing stems', f: 1 });
       const zip = await zipFiles(files);
       toast(await saveBlob(zip, `${name}-stems.zip`), 'ok');
-    } catch (e) { toast(`Stem export failed: ${(e as Error).message}`, 'error'); }
+    } catch (e) {
+      if ((e as Error).name === 'AbortError') toast('Export cancelled. Nothing was saved.', 'info');
+      else toast(`Stem export failed: ${(e as Error).message}`, 'error');
+    }
+    abortRef.current = null;
+    setAbortable(false);
     setBusy(null);
   };
 
@@ -148,8 +204,10 @@ export function ExportPanel() {
     <div className="st-export">
       <MasterStrip project={project} level={lv.master ?? 0} />
       <div className="st-export-main">
+        <MasterAssistant />
+
         <section className="st-card">
-          <h3><Gauge size={16} /> Mastering</h3>
+          <h3><Gauge size={16} /> Master channel</h3>
           <div className="st-form">
             <label>Preset
               <select value={preset} onChange={(e) => { const p = PRESETS.find((x) => x.id === e.target.value); if (p) edit(`Master preset: ${p.name}`, (q) => ({ ...q, master: p.master })); }}>
@@ -158,45 +216,65 @@ export function ExportPanel() {
               </select>
             </label>
             <label>Loudness target
-              <select value={target} onChange={(e) => setTarget(e.target.value as Target)}>{TARGETS.map((t) => <option key={t.v} value={t.v}>{t.l}</option>)}</select>
+              <select value={target} disabled={!!parseAssistant(project.master.assistant)?.on} onChange={(e) => setTarget(e.target.value as Target)}>{TARGETS.map((t) => <option key={t.v} value={t.v}>{t.l}</option>)}</select>
             </label>
           </div>
-          <p className="muted">The master chain (EQ, glue compressor, limiter) is on the left and is heard during playback. On export, the whole mix is measured (ITU BS.1770 integrated loudness) and turned up or down to the target, never letting the estimated true peak pass the limiter ceiling.</p>
+          <p className="muted">The master chain (EQ, glue compressor, limiter) is on the left and is heard during playback. {parseAssistant(project.master.assistant)?.on ? 'The mastering assistant is on, so it sets the loudness of the export.' : 'On export, the whole mix is measured (ITU BS.1770 integrated loudness) and turned up or down to the target, never letting the true peak pass the limiter ceiling.'}</p>
         </section>
 
         <section className="st-card">
           <h3><Download size={16} /> Export</h3>
           <div className="st-form">
-            <label>WAV bit depth
-              <select value={bits} onChange={(e) => setBits(Number(e.target.value) as 16 | 24)}><option value={24}>24-bit (studio)</option><option value={16}>16-bit (CD, dithered)</option></select>
+            <label>Format
+              <select aria-label="Export format" value={fmtSel} onChange={(e) => { setFmtSel(e.target.value); if (e.target.value !== 'wav' && rate === 96000) setRate(48000); }}>
+                <option value="wav">WAV</option>
+                {MP3_KBPS.map((k) => <option key={k} value={`mp3-${k}`}>MP3 {k} kbps</option>)}
+              </select>
             </label>
+            {!mp3 && (
+              <label>WAV bit depth
+                <select aria-label="WAV bit depth" value={bits} onChange={(e) => setBits(Number(e.target.value) as 16 | 24 | 32)}><option value={24}>24-bit (studio)</option><option value={32}>32-bit float (no clipping)</option><option value={16}>16-bit (CD, dithered)</option></select>
+              </label>
+            )}
             <label>Sample rate
-              <select value={rate} onChange={(e) => setRate(Number(e.target.value) as 44100 | 48000)}><option value={44100}>44.1 kHz</option><option value={48000}>48 kHz (video)</option></select>
+              <select aria-label="Sample rate" value={rate} onChange={(e) => setRate(Number(e.target.value) as 44100 | 48000 | 96000)}><option value={44100}>44.1 kHz</option><option value={48000}>48 kHz (video)</option>{!mp3 && <option value={96000}>96 kHz</option>}</select>
+            </label>
+            <label>Range
+              <select aria-label="Export range" value={range} onChange={(e) => setRange(e.target.value as 'song' | 'loop' | 'region')}>
+                <option value="song">Whole song</option>
+                <option value="loop" disabled={!loopOk}>Loop range</option>
+                <option value="region" disabled={!regionSpan}>Selected region</option>
+              </select>
             </label>
           </div>
           <div className="st-row-btns">
-            <button className="btn primary small" disabled={!!busy || !hasNotes} onClick={() => void mixdown()}><Download size={15} /> Export mix (WAV)</button>
+            <button className="btn primary small" disabled={!!busy || !hasNotes} onClick={() => void mixdown()}><Download size={15} /> Export mix ({mp3 ? 'MP3' : 'WAV'})</button>
             <button className="btn small" disabled={!!busy || !hasNotes} onClick={() => void stems()} title="One WAV per track, without master processing, in a .zip"><Layers size={15} /> Export stems</button>
             <button className="btn small" disabled={!!busy || !hasNotes} onClick={() => void midi()} title="Standard MIDI File type 1: tempo, meter, markers, one track per instrument, drums on channel 10, gamakas as pitch bend. Strums, arpeggios, the pedal, note chance and drum patterns are written as they play."><FileMusic size={15} /> Export MIDI</button>
+            <button className="btn small" disabled={!!busy || !hasNotes} onClick={() => void musicXml()} title="MusicXML score for notation programs (MuseScore, Dorico, Sibelius): one staff per instrument track, notes as written, tempo and meter changes"><ScrollText size={15} /> Export score (MusicXML)</button>
             <label className="st-inline" title="Write the notes as they are stored, without strums, arpeggios, the pedal setting, note chance or drum patterns (for editing them again elsewhere)"><input type="checkbox" checked={midiWritten} onChange={(e) => setMidiWritten(e.target.checked)} /> MIDI as written</label>
             <button className="btn small" disabled={!!busy} onClick={() => void saveWithAudio()} title="Project file that also carries recorded / imported audio, for moving to another computer"><Save size={15} /> Save project + audio</button>
           </div>
           {busy && (
-            <div className="st-progress" role="progressbar" aria-valuenow={Math.round(busy.f * 100)} aria-valuemin={0} aria-valuemax={100}>
-              <span>{busy.what}… {Math.round(busy.f * 100)}%</span><i style={{ width: `${busy.f * 100}%` }} />
+            <div className="st-progress-row">
+              <div className="st-progress" role="progressbar" aria-valuenow={Math.round(busy.f * 100)} aria-valuemin={0} aria-valuemax={100}>
+                <span>{busy.what}… {Math.round(busy.f * 100)}%</span><i style={{ width: `${busy.f * 100}%` }} />
+              </div>
+              {abortable && <button className="btn small" aria-label="Cancel export" onClick={cancel}><X size={14} /> Cancel</button>}
             </div>
           )}
           {report && (
-            <table className="st-fit st-report">
-              <thead><tr><th /><th>Integrated</th><th>Sample peak</th><th>True peak (est.)</th><th>Range</th></tr></thead>
-              <tbody>
-                <tr><td>Rendered</td><td>{fmt(report.before.lufs)} LUFS</td><td>{fmt(report.before.peak)} dBFS</td><td>{fmt(report.before.truePeak)} dBTP</td><td>{report.before.range.toFixed(1)} LU</td></tr>
-                <tr><td>Exported ({report.gainDb >= 0 ? '+' : ''}{report.gainDb.toFixed(1)} dB)</td><td><b>{fmt(report.after.lufs)} LUFS</b></td><td>{fmt(report.after.peak)} dBFS</td><td>{fmt(report.after.truePeak)} dBTP</td><td>{report.after.range.toFixed(1)} LU</td></tr>
-              </tbody>
-            </table>
-          )}
-          {report && target !== 'off' && report.after.lufs < Number(target) - 0.6 && (
-            <p className="st-err">The target was not reached without passing the peak ceiling. Turn the limiter on and raise the master volume (it pushes the mix into the limiter), then export again.</p>
+            <div className="st-export-report" aria-label="Export report">
+              <table className="st-fit st-report">
+                <thead><tr><th /><th>Integrated</th><th>Loudest 3 s</th><th>Sample peak</th><th>True peak</th><th>Range</th></tr></thead>
+                <tbody>
+                  <tr><td>Rendered</td><td>{fmt(report.before.lufs)} LUFS</td><td>{fmt(report.before.shortMax)} LUFS</td><td>{fmt(report.before.peak)} dBFS</td><td>{fmt(report.before.truePeak)} dBTP</td><td>{report.before.range.toFixed(1)} LU</td></tr>
+                  <tr><td>Exported{report.mastered ? ' (mastered)' : ` (${report.gainDb >= 0 ? '+' : ''}${report.gainDb.toFixed(1)} dB)`}</td><td><b>{fmt(report.after.lufs)} LUFS</b></td><td>{fmt(report.after.shortMax)} LUFS</td><td>{fmt(report.after.peak)} dBFS</td><td>{fmt(report.after.truePeak)} dBTP</td><td>{report.after.range.toFixed(1)} LU</td></tr>
+                </tbody>
+              </table>
+              <p className="muted">{report.file}: {report.format}, {report.seconds.toFixed(1)} s, {(report.bytes / 1e6).toFixed(1)} MB, made in {(report.ms / 1000).toFixed(1)} s. <button className="st-linkbtn" onClick={() => void saveReport()}>Save report</button></p>
+              {report.note !== 'ok' && <p className="st-err">{report.note}</p>}
+            </div>
           )}
         </section>
 

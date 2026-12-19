@@ -1,9 +1,10 @@
 // Arrange view: ruler, markers, loop range, chord track, tracks with regions, automation lanes and the playhead.
 import { useEffect, useRef, useState, type PointerEvent as RPE } from 'react';
-import { Trash2, Plus, Drum, Music2, AudioLines, FileAudio, FileMusic, Activity, AlertTriangle } from 'lucide-react';
+import { Trash2, Plus, Drum, Music2, AudioLines, FileAudio, FileMusic, Activity, AlertTriangle, Snowflake } from 'lucide-react';
 import { useStore } from '../../state/store';
 import { unlockAudio } from '../../engine/context';
-import { studioEngine } from '../engine';
+import { freezeTrack, studioEngine } from '../engine';
+import { cannotFreeze, isFrozen } from '../freeze';
 import { projectEnd, autoValue } from '../compile';
 import { putClip, loadBuffer, peaksOf } from '../clips';
 import { importMidiInto } from '../exporter';
@@ -404,6 +405,40 @@ function useMissingSamples(t: Track): string[] | null {
   return patchSamples(t.patch).filter((id) => !have.has(id));
 }
 
+/**
+ * Freeze (3.0, Phase 11): render the track's instrument and inserts to a file so playback does not run them live.
+ * A frozen track whose notes or sound have changed since plays live again; the button then offers to refreeze.
+ */
+function FreezeButton({ t, project }: { t: Track; project: Project }) {
+  const { edit } = useStudio();
+  const toast = useStore((s) => s.toast);
+  const [busy, setBusy] = useState<number | null>(null);
+  const valid = isFrozen(project, t);
+  const stale = !!t.freeze && !valid;
+  const why = cannotFreeze(t);
+  const doFreeze = async () => {
+    setBusy(0);
+    try {
+      const fz = await freezeTrack(useStudio.getState().project, t.id, { onProgress: (f) => setBusy(f) });
+      edit('Freeze track', (p) => updateTrack(p, t.id, (tr) => ({ ...tr, freeze: fz })));
+    } catch (e) { toast(`Freeze failed: ${(e as Error).message}`, 'error'); }
+    setBusy(null);
+  };
+  const title = busy !== null ? `Freezing… ${Math.round(busy * 100)}%`
+    : valid ? 'Frozen: plays a rendered file of its instrument and inserts, which saves processing. Fader, pan and sends still work. Click to unfreeze.'
+      : stale ? 'Frozen file is out of date (the track changed), so it plays live. Click to freeze again.'
+        : why ?? 'Freeze: render this track\'s instrument and inserts to a file so playback uses less processing power';
+  return (
+    <button className={`st-ms ${valid ? 'on f' : stale ? 'st-warn' : ''}`} aria-pressed={valid} aria-label="Freeze track" title={title} disabled={busy !== null || (!t.freeze && !!why)}
+      onClick={() => {
+        if (valid) edit('Unfreeze track', (p) => updateTrack(p, t.id, (tr) => { const { freeze: _f, ...rest } = tr; return rest; }));
+        else void doFreeze();
+      }}>
+      {busy !== null ? `${Math.round(busy * 100)}` : <Snowflake size={12} />}
+    </button>
+  );
+}
+
 function TrackHeader({ t, project, onDelete }: { t: Track; project: Project; onDelete: () => void }) {
   const { edit, select, setView } = useStudio();
   const lookup = useUserLookup();
@@ -419,6 +454,7 @@ function TrackHeader({ t, project, onDelete }: { t: Track; project: Project; onD
           <button className={`st-ms ${t.mix.solo ? 'on s' : ''}`} aria-pressed={t.mix.solo} title="Solo" onClick={() => set('Solo', (tr) => ({ ...tr, mix: { ...tr.mix, solo: !tr.mix.solo } }))}>S</button>
           {t.kind === 'audio' && <button className={`st-ms ${t.armed ? 'on r' : ''}`} aria-pressed={!!t.armed} title="Arm for recording (several tracks can be armed; each records its own input)" onClick={() => set('Arm track', (tr) => ({ ...tr, armed: !tr.armed }))}>R</button>}
           {t.kind === 'audio' && t.armed && <InputPicker track={t} />}
+          <FreezeButton t={t} project={project} />
           {(t.kind === 'instrument' || t.kind === 'drums') && (
             <InstrumentPicker track={t} onPick={(v) => {
               const next = applyPick(t, v, lookup);

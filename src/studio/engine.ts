@@ -9,7 +9,7 @@ import { impulse, noiseBuffer } from '../engine/graph';
 import { unlockAudio } from '../engine/context';
 import { midiToHz } from '../theory/swaras';
 import { audibleTracks, autoValue, compileEvents, projectEnd, type StudioEv } from './compile';
-import { cachedBuffer, loadBuffer } from './clips';
+import { cacheBuffer, cachedBuffer, loadBuffer, putClip } from './clips';
 import { samples } from './instruments/cache';
 import { TrackHost, trackSpecs } from './instruments/host';
 import { patchSamples } from './instruments/sampler';
@@ -24,6 +24,11 @@ import { bendRange, CC_DEFAULT, trackLane } from './cc';
 import { meterOf, tempoOf } from './tempo';
 import { fadeCurve } from './audio/fades';
 import { latencyFor } from './recording';
+import { FREEZE_REGION, freezeKey, isFrozen } from './freeze';
+import { encodeWav } from './master/encode';
+import { partitionTracks } from './mix/partition';
+import { parseAssistant } from './master/dsp';
+import { createMasterNode, hasMasterModule, masterModuleReady, updateMasterNode, type MasterNode } from './master/node';
 
 export interface Strip {
   input: GainNode;
@@ -68,6 +73,10 @@ export interface StudioGraph {
   limiter: DynamicsCompressorNode;
   master: GainNode;
   masterMeter: AnalyserNode | null;
+  /** mastering assistant (3.0, Phase 11): an AudioWorklet after the master gain, when it is on */
+  assist: MasterNode | null;
+  /** tracks playing their frozen file (3.0, Phase 11) */
+  frozen: Set<string>;
   reverbIn: GainNode;
   verb: ConvolverNode;
   delayIn: GainNode;
@@ -144,7 +153,9 @@ function makeStrip(g: StudioGraph, t: Track | undefined, bpm: number): Strip {
   const { ctx } = g;
   const node = t ? g.plan.nodes[t.id] : undefined;
   const input = ctx.createGain();
-  const rack = node?.inserts.length ? buildRack(ctx, node.inserts, { bpm }) : null;
+  // a frozen track's file already carries its inserts, EQ, saturation and compressor: it enters at the pan
+  const frozen = !!t && g.frozen.has(t.id);
+  const rack = !frozen && node?.inserts.length ? buildRack(ctx, node.inserts, { bpm }) : null;
   const eq = eq3(ctx);
   const shaper = ctx.createWaveShaper();
   shaper.oversample = '2x';
@@ -155,11 +166,12 @@ function makeStrip(g: StudioGraph, t: Track | undefined, bpm: number): Strip {
   const vca = ctx.createGain();
   const rev = ctx.createGain();
   const dly = ctx.createGain();
-  if (rack) { input.connect(rack.input); rack.output.connect(eq[0]); } else input.connect(eq[0]);
+  if (rack) { input.connect(rack.input); rack.output.connect(eq[0]); } else if (!frozen) input.connect(eq[0]);
   eq[2].connect(shaper);
   shaper.connect(comp);
-  let pre: AudioNode = comp;
-  if (pan) { comp.connect(pan); pre = pan; }
+  const head: AudioNode = frozen ? input : comp;
+  let pre: AudioNode = head;
+  if (pan) { head.connect(pan); pre = pan; }
   if (width) { pre.connect(width.input); pre = width.output; }
   pre.connect(fader);
   fader.connect(vca);
@@ -190,13 +202,16 @@ export function graphShape(p: Project): string {
     const n = plan.nodes[id];
     const t = n.kind === 'track' ? p.tracks.find((x) => x.id === id) : undefined;
     return [id, n.kind, n.output, n.sends.map((s) => `${s.to}${s.pre ? '<' : ''}`).join('+'), n.inserts.map(slotShape).join('|'),
-      n.sidechains.map((s) => `${s.slot}<${s.from}`).join('+'), n.vca ?? '', t && hasWidth(t) ? 'w' : ''].join('/');
+      n.sidechains.map((s) => `${s.slot}<${s.from}`).join('+'), n.vca ?? '', t && hasWidth(t) ? 'w' : '', t && isFrozen(p, t) ? 'F' : ''].join('/');
   });
-  return parts.join(';');
+  return parts.join(';') + (parseAssistant(p.master.assistant)?.on ? ';A' : '');
 }
 
-export function buildGraph(ctx: BaseAudioContext, p: Project, dest: AudioNode, opts: { meters?: boolean; masterFx?: boolean } = {}): StudioGraph {
+export function buildGraph(ctx: BaseAudioContext, p: Project, dest: AudioNode, opts: { meters?: boolean; masterFx?: boolean; assistant?: boolean } = {}): StudioGraph {
   const masterFx = opts.masterFx ?? true;
+  // the mastering assistant (3.0, Phase 11) needs its worklet module loaded in this context (masterModuleReady)
+  const asSettings = masterFx && opts.assistant !== false ? parseAssistant(p.master.assistant) : null;
+  const assist = asSettings?.on && hasMasterModule(ctx) ? createMasterNode(ctx, asSettings) : null;
   const plan = buildPlan(p);
   const bpm = tempoOf(p).bpmAt(0);
   const bus = ctx.createGain();
@@ -210,9 +225,11 @@ export function buildGraph(ctx: BaseAudioContext, p: Project, dest: AudioNode, o
   masterEq[2].connect(masterComp);
   masterComp.connect(limiter);
   limiter.connect(master);
-  master.connect(dest);
+  const out: AudioNode = assist ?? master;
+  if (assist) master.connect(assist);
+  out.connect(dest);
   let masterMeter: AnalyserNode | null = null;
-  if (opts.meters) { masterMeter = ctx.createAnalyser(); masterMeter.fftSize = 1024; master.connect(masterMeter); }
+  if (opts.meters) { masterMeter = ctx.createAnalyser(); masterMeter.fftSize = 1024; out.connect(masterMeter); }
   // the built-in returns (Room and Echo), fed by the old reverb and echo sends
   const reverbIn = ctx.createGain();
   const verb = ctx.createConvolver();
@@ -228,14 +245,15 @@ export function buildGraph(ctx: BaseAudioContext, p: Project, dest: AudioNode, o
   const click = ctx.createGain(); click.gain.value = 0.5; click.connect(dest);
   const racks: Rack[] = masterRack ? [masterRack] : [];
   const g: StudioGraph = {
-    ctx, strips: new Map(), buses: new Map(), bus, masterRack, masterEq, masterComp, limiter, master, masterMeter, reverbIn, verb, delayIn, delay, feedback, click,
+    ctx, strips: new Map(), buses: new Map(), bus, masterRack, masterEq, masterComp, limiter, master, masterMeter, assist,
+    frozen: new Set(p.tracks.filter((t) => isFrozen(p, t)).map((t) => t.id)), reverbIn, verb, delayIn, delay, feedback, click,
     noise: noiseBuffer(ctx), meters: !!opts.meters, hosts: new Map(), hostKeys: new Map(), tonicHz: midiToHz(p.tonicMidi),
     plan, shape: graphShape(p), params: new Map(),
     dispose: () => {
       for (const h of g.hosts.values()) h.dispose();
       g.hosts.clear();
       for (const r of racks) r.dispose();
-      try { master.disconnect(); click.disconnect(); } catch { /* gone */ }
+      try { master.disconnect(); assist?.disconnect(); click.disconnect(); } catch { /* gone */ }
     },
   };
   rackParams(g, 'master', masterRack);
@@ -395,6 +413,7 @@ export function applyMixToGraph(g: StudioGraph, p: Project, opts: { masterFx?: b
     applyRackValues(g, 'master', M.inserts, M.automation, now, ramp);
   }
   if (!lane(M.automation, 'volume')) setP(g.master.gain, M.volume, now, ramp);
+  if (g.assist) updateMasterNode(g.assist, parseAssistant(M.assistant));
   setP(g.delay.delayTime, Math.min(3.9, (p.delay.beats * 60) / p.bpm), now, ramp);
   setP(g.feedback.gain, Math.min(0.85, p.delay.feedback), now, ramp);
 }
@@ -508,8 +527,11 @@ function playClick(g: StudioGraph, time: number, accent: boolean) {
   o.start(time); o.stop(time + 0.08);
 }
 
-/** Start a sound for one event at `time` seconds. `skipSec` starts audio regions part-way through. */
-export function scheduleStudioEvent(g: StudioGraph, p: Project, ev: StudioEv, time: number, skipSec = 0): void {
+/**
+ * Start a sound for one event at `time` seconds. `skipSec` starts audio regions part-way through; `limitSec` stops
+ * audio that many seconds after `time` (the loop end in live playback).
+ */
+export function scheduleStudioEvent(g: StudioGraph, p: Project, ev: StudioEv, time: number, skipSec = 0, limitSec = Infinity): void {
   if (ev.kind === 'click') { playClick(g, time, ev.accent); return; }
   const host = g.hosts.get(ev.track);
   const s = g.strips.get(ev.track);
@@ -521,6 +543,19 @@ export function scheduleStudioEvent(g: StudioGraph, p: Project, ev: StudioEv, ti
     host.note(ev.n, time, Math.max(0.03, T.dur(ev.t, ev.d)), ev.d, T.bpmAt(ev.t));
   } else if (ev.kind === 'hit') {
     host.hit(ev.h, time);
+  } else if (ev.kind === 'audio' && ev.region === FREEZE_REGION) {
+    // a frozen track's file starts `at` seconds into the song (leading silence is not stored)
+    const fz = p.tracks.find((t) => t.id === ev.track)?.freeze;
+    const buf = fz && cachedBuffer(fz.clipId);
+    if (!fz || !buf) return;
+    const wait = Math.max(0, fz.at - skipSec);
+    const off = Math.max(0, skipSec - fz.at);
+    const dur = Math.min(buf.duration - off, limitSec - wait);
+    if (dur <= 0.001) return;
+    const src = g.ctx.createBufferSource();
+    src.buffer = buf;
+    src.connect(s.input);
+    src.start(time + wait, off, dur);
   } else if (ev.kind === 'audio') {
     const tr = p.tracks.find((t) => t.id === ev.track);
     const r = tr?.regions.find((x) => x.id === ev.region);
@@ -529,7 +564,7 @@ export function scheduleStudioEvent(g: StudioGraph, p: Project, ev: StudioEv, ti
     const buf = cachedBuffer(a.clipId);
     if (!buf) return;
     const total = T.dur(ev.t, ev.d);
-    const dur = total - skipSec;
+    const dur = Math.min(total - skipSec, limitSec);
     if (dur <= 0.01) return;
     const src = g.ctx.createBufferSource();
     src.buffer = buf;
@@ -652,6 +687,17 @@ export class StudioEngine {
     this.emit();
   }
 
+  /** Mastering assistant listening: A (the unmastered mix at matched loudness) and the mono check. */
+  masterMonitor = { bypass: false, mono: false };
+  setMasterMonitor(m: Partial<{ bypass: boolean; mono: boolean }>): void {
+    this.masterMonitor = { ...this.masterMonitor, ...m };
+    this.applyMonitor();
+    this.emit();
+  }
+  private applyMonitor(): void {
+    this.graph?.assist?.port.postMessage({ bypass: this.masterMonitor.bypass, mono: this.masterMonitor.mono });
+  }
+
   private loopEnd(): number {
     const p = this.project!;
     return p.loop.on && p.loop.end > p.loop.start ? p.loop.end : Infinity;
@@ -690,6 +736,7 @@ export class StudioEngine {
     if (!this.project) return;
     const ctx = await unlockAudio();
     for (const t of this.project.tracks) for (const r of t.regions) if (r.audio) await loadBuffer(r.audio.clipId, ctx).catch(() => null);
+    for (const t of this.project.tracks) if (t.freeze) await loadBuffer(t.freeze.clipId, ctx).catch(() => null);
   }
 
   /** Start playback. `countInBars` plays clicks before `fromBeat` (used when recording). */
@@ -700,9 +747,11 @@ export class StudioEngine {
     await this.preloadClips();
     if (!(await this.prepare(p))) return; // a newer play() call took over
     if (this.project !== p && this.project) return void this.play(fromBeat, countInBars);
+    if (parseAssistant(p.master.assistant)?.on) await masterModuleReady(this.ctx);
     if (this.playing) this.halt();
     const start = Math.max(0, fromBeat ?? this.pausedBeat);
     this.graph = buildGraph(this.ctx, p, this.ctx.destination, { meters: true });
+    this.applyMonitor();
     const T = tempoOf(p);
     const spb = 60 / T.bpmAt(start);
     const bar = meterOf(p).barAt(start).beats;
@@ -717,8 +766,9 @@ export class StudioEngine {
     this.scheduledBeat = start;
     scheduleAutomation(this.graph, p, start, this.segTime, this.loopEnd());
     // audio regions already sounding at the start position
+    const lim0 = this.loopEnd() < Infinity && start < this.loopEnd() ? T.secAt(this.loopEnd()) - T.secAt(start) : Infinity;
     for (const ev of this.events) {
-      if (ev.kind === 'audio' && ev.t < start && ev.t + ev.d > start) scheduleStudioEvent(this.graph, p, ev, this.segTime, T.secAt(start) - T.secAt(ev.t));
+      if (ev.kind === 'audio' && ev.t < start && ev.t + ev.d > start) scheduleStudioEvent(this.graph, p, ev, this.segTime, T.secAt(start) - T.secAt(ev.t), lim0);
     }
     this.playing = true;
     this.tick();
@@ -738,7 +788,10 @@ export class StudioEngine {
         if (ev.t >= end - 1e-6) break;
         const time = this.beatToTime(ev.t);
         if (time > horizon) { this.scheduledBeat = ev.t; return; }
-        if (time >= this.ctx.currentTime - 0.05) scheduleStudioEvent(this.graph, p, ev, Math.max(time, this.ctx.currentTime));
+        if (time >= this.ctx.currentTime - 0.05) {
+          const at = Math.max(time, this.ctx.currentTime);
+          scheduleStudioEvent(this.graph, p, ev, at, 0, loopEnd < Infinity ? this.beatToTime(loopEnd) - at : Infinity);
+        }
         this.cursor++;
       }
       const endTime = this.beatToTime(end);
@@ -752,6 +805,12 @@ export class StudioEngine {
         this.cursor = this.events.findIndex((e) => e.t >= p.loop.start - 1e-6);
         if (this.cursor < 0) this.cursor = this.events.length;
         scheduleAutomation(this.graph, p, p.loop.start, this.segTime, loopEnd);
+        // audio that started before the loop start (a frozen track's file, long audio regions) joins in part-way
+        const T = tempoOf(p);
+        const span = T.secAt(loopEnd) - T.secAt(p.loop.start);
+        for (const ev of this.events) {
+          if (ev.kind === 'audio' && ev.t < p.loop.start && ev.t + ev.d > p.loop.start) scheduleStudioEvent(this.graph, p, ev, this.segTime, T.secAt(p.loop.start) - T.secAt(ev.t), span);
+        }
         continue;
       }
       if (!this.recording && this.ctx.currentTime > endTime + 2) this.stop();
@@ -972,6 +1031,16 @@ export interface RenderOpts {
   /** extra seconds after the last event for reverb/delay tails */
   tail?: number;
   onProgress?: (f: number) => void;
+  /** 3.0 (Phase 11): include the mastering assistant (default true; exports run it in the export worker instead) */
+  assistant?: boolean;
+  /** 3.0 (Phase 11): render only this beat range (the song before it still plays into it: tails, long notes) */
+  range?: { start: number; end: number };
+  /** 3.0 (Phase 11): stop the render; the promise rejects with an AbortError */
+  signal?: AbortSignal;
+  /** 3.0 (Phase 11): render these tracks only and take the sum at the master bus input (parallel rendering) */
+  part?: { tracks: Set<string>; length: number };
+  /** 3.0 (Phase 11): render this track before its pan and fader (freezing) */
+  freeze?: string;
 }
 
 /**
@@ -981,25 +1050,78 @@ export interface RenderOpts {
  */
 const PRE_ROLL = 0.5;
 
-export async function renderProject(p: Project, opts: RenderOpts = {}): Promise<AudioBuffer> {
-  const sr = opts.sampleRate ?? 44100;
+const abortError = () => new DOMException('The render was cancelled.', 'AbortError');
+
+/** Seconds a render of `p` lasts (song or range end plus the effect tails). */
+export function renderLength(p: Project, opts: Pick<RenderOpts, 'tail' | 'range' | 'onlyTrack' | 'freeze'> = {}): number {
   const T = tempoOf(p);
-  const endBeat = projectEnd(p);
-  // room for the instruments' own delay and reverb tails, beyond the default 3 s
+  const endBeat = opts.range ? opts.range.end : projectEnd(p);
   const bpm0 = T.bpmAt(0);
-  const buses = Math.max(0, rackTail(p.master.inserts, bpm0, fxTail), ...(p.buses ?? []).map((b) => rackTail(b.inserts, bpm0, fxTail)));
-  const fx = buses + Math.max(0, ...p.tracks.filter((t) => !opts.onlyTrack || t.id === opts.onlyTrack).map((t) => (t.patch ? fxTail(t.patch.params, bpm0) : 0) + rackTail(t.inserts, bpm0, fxTail)));
-  const total = T.secAt(endBeat) + (opts.tail ?? Math.min(20, Math.max(3, fx + 0.5)));
+  const only = opts.freeze ?? opts.onlyTrack;
+  // room for the instruments' own delay and reverb tails, beyond the default 3 s
+  const buses = opts.freeze ? 0 : Math.max(0, rackTail(p.master.inserts, bpm0, fxTail), ...(p.buses ?? []).map((b) => rackTail(b.inserts, bpm0, fxTail)));
+  const fx = buses + Math.max(0, ...p.tracks.filter((t) => !only || t.id === only).map((t) => (t.patch ? fxTail(t.patch.params, bpm0) : 0) + rackTail(t.inserts, bpm0, fxTail)));
+  return T.secAt(endBeat) + (opts.tail ?? Math.min(20, Math.max(3, fx + 0.5)));
+}
+
+async function loadClips(p: Project, ctx: BaseAudioContext): Promise<void> {
+  for (const t of p.tracks) {
+    for (const r of t.regions) if (r.audio) await loadBuffer(r.audio.clipId, ctx).catch(() => null);
+    if (t.freeze) await loadBuffer(t.freeze.clipId, ctx).catch(() => null);
+  }
+}
+
+/** Run an offline context to the end, or reject when the signal aborts (the context is then left suspended). */
+async function runOffline(ctx: OfflineAudioContext, signal?: AbortSignal): Promise<AudioBuffer> {
+  if (!signal) return ctx.startRendering();
+  if (signal.aborted) throw abortError();
+  const aborted = new Promise<never>((_, reject) => signal.addEventListener('abort', () => reject(abortError()), { once: true }));
+  return Promise.race([ctx.startRendering(), aborted]);
+}
+
+/** Drop the pre-roll (and, for a range, the song before it). */
+function cut(ctx: BaseAudioContext, rendered: AudioBuffer, fromSec: number): AudioBuffer {
+  const sr = rendered.sampleRate;
+  const skip = Math.min(rendered.length - 1, Math.round((PRE_ROLL + fromSec) * sr));
+  const buf = ctx.createBuffer(rendered.numberOfChannels, Math.max(1, rendered.length - skip), sr);
+  for (let c = 0; c < rendered.numberOfChannels; c++) buf.copyToChannel(rendered.getChannelData(c).subarray(skip), c);
+  return buf;
+}
+
+export async function renderProject(p0: Project, opts: RenderOpts = {}): Promise<AudioBuffer> {
+  const sr = opts.sampleRate ?? 44100;
+  // freezing renders the track as if it were not frozen, and on its own (the freeze point is before its pan, so no
+  // bus or other track is involved); a group of a parallel render builds only its own tracks (every bus stays)
+  const p: Project = opts.freeze
+    ? { ...p0, tracks: p0.tracks.filter((t) => t.id === opts.freeze).map((t) => ({ ...t, freeze: undefined })), buses: [] }
+    : opts.part ? { ...p0, tracks: p0.tracks.filter((t) => opts.part!.tracks.has(t.id)) } : p0;
+  const T = tempoOf(p);
+  const total = opts.part?.length ?? renderLength(p, opts);
   await prepareProject(p);
+  if (opts.signal?.aborted) throw abortError();
   const OAC: typeof OfflineAudioContext = (globalThis as unknown as { OfflineAudioContext: typeof OfflineAudioContext }).OfflineAudioContext;
   const ctx = new OAC(2, Math.ceil((total + PRE_ROLL) * sr), sr);
-  for (const t of p.tracks) for (const r of t.regions) if (r.audio) await loadBuffer(r.audio.clipId, ctx).catch(() => null);
-  const stem = !!opts.onlyTrack;
-  const g = buildGraph(ctx, p, ctx.destination, { masterFx: !stem });
-  const audible = stem ? new Set([opts.onlyTrack!]) : audibleTracks(p);
+  await loadClips(p, ctx);
+  const single = opts.freeze ?? opts.onlyTrack;
+  const stem = !!single || !!opts.part;
+  const assistant = !stem && opts.assistant !== false && !!parseAssistant(p.master.assistant)?.on && (await masterModuleReady(ctx));
+  const g = buildGraph(ctx, p, ctx.destination, { masterFx: !stem, assistant });
+  // mute and solo come from the whole project (a solo in another group silences this one)
+  const audible = single ? new Set([single]) : opts.part ? new Set([...audibleTracks(p0)].filter((id) => opts.part!.tracks.has(id))) : audibleTracks(p);
   if (stem) applyMixToGraph(g, p, { masterFx: false, ramp: 0, force: audible });
+  if (opts.part) {
+    // the group's share of the mix, taken where every track and bus meets: the master bus input (Room and Echo included)
+    g.bus.disconnect();
+    g.bus.connect(ctx.destination);
+  }
+  if (opts.freeze) {
+    // the signal before the pan: instrument, inserts, channel EQ, saturation and compressor
+    const s = g.strips.get(opts.freeze);
+    if (s) { s.comp.disconnect(); s.comp.connect(ctx.destination); s.lead = s.rack?.latency ?? 0; }
+  }
   scheduleAutomation(g, p, 0, PRE_ROLL, Infinity, audible);
-  const events = compileEvents(p, { onlyTrack: opts.onlyTrack }).filter((e) => e.kind !== 'click' && audible.has((e as { track: string }).track));
+  const endBeat = opts.range?.end ?? Infinity;
+  const events = compileEvents(p, { onlyTrack: single }).filter((e) => e.kind !== 'click' && e.t < endBeat && audible.has((e as { track: string }).track));
   const times = events.map((e) => PRE_ROLL + T.secAt(e.t));
   let cursor = 0;
   const until = (sec: number) => {
@@ -1009,6 +1131,7 @@ export async function renderProject(p: Project, opts: RenderOpts = {}): Promise<
   if (end > step * 2) {
     let at = step;
     const onSuspend = () => {
+      if (opts.signal?.aborted) return; // stays suspended; runOffline has rejected
       until(at + step + 1);
       opts.onProgress?.(Math.min(0.99, at / end));
       at += step;
@@ -1018,10 +1141,87 @@ export async function renderProject(p: Project, opts: RenderOpts = {}): Promise<
     ctx.suspend(at).then(onSuspend, () => until(Infinity));
     until(step + 1);
   } else until(Infinity);
-  const rendered = await ctx.startRendering();
-  const skip = Math.round(PRE_ROLL * sr);
-  const buf = ctx.createBuffer(rendered.numberOfChannels, Math.max(1, rendered.length - skip), sr);
-  for (let c = 0; c < rendered.numberOfChannels; c++) buf.copyToChannel(rendered.getChannelData(c).subarray(skip), c);
+  const rendered = await runOffline(ctx, opts.signal);
+  const buf = cut(ctx, rendered, opts.range && !opts.part ? T.secAt(opts.range.start) : 0);
   opts.onProgress?.(1);
   return buf;
+}
+
+/**
+ * The full mix, rendered in parallel where the routing allows (3.0, Phase 11): groups of tracks render in their own
+ * offline contexts (each on its own audio thread), their sums are added, and the master section runs once over the
+ * total. Falls back to one render for a range, a single group, or one processor.
+ */
+export async function renderMix(p: Project, opts: RenderOpts & { parallel?: number } = {}): Promise<AudioBuffer> {
+  const sr = opts.sampleRate ?? 44100;
+  const total = renderLength(p, opts);
+  const bytes = (total + PRE_ROLL) * sr * 2 * 4;
+  // each context holds its own stereo float buffer: keep the extra renders within about 400 MB
+  const cores = typeof navigator !== 'undefined' ? navigator.hardwareConcurrency || 2 : 2;
+  const max = opts.parallel ?? Math.max(1, Math.min(6, cores - 1, Math.floor(400e6 / bytes)));
+  const groups = opts.range ? null : partitionTracks(p, max);
+  if (!groups) return renderProject(p, opts);
+  const progress = groups.map(() => 0);
+  const parts = await Promise.all(groups.map((ids, i) => renderProject(p, {
+    ...opts, onProgress: (f) => { progress[i] = f; opts.onProgress?.(0.9 * progress.reduce((a, b) => a + b, 0) / groups.length); },
+    part: { tracks: new Set(ids), length: total },
+  })));
+  if (opts.signal?.aborted) throw abortError();
+  // the master pass: the summed groups through the master inserts, EQ, compressor, limiter, gain and the assistant
+  const OAC: typeof OfflineAudioContext = (globalThis as unknown as { OfflineAudioContext: typeof OfflineAudioContext }).OfflineAudioContext;
+  const len = parts[0].length;
+  const ctx = new OAC(2, Math.ceil(PRE_ROLL * sr) + len, sr);
+  const sum = ctx.createBuffer(2, len, sr);
+  for (let c = 0; c < 2; c++) {
+    const d = sum.getChannelData(c);
+    for (const part of parts) {
+      const x = part.getChannelData(Math.min(c, part.numberOfChannels - 1));
+      for (let i = 0; i < len; i++) d[i] += x[i];
+    }
+  }
+  const masterOnly: Project = { ...p, tracks: [], buses: [] };
+  const assistant = opts.assistant !== false && !!parseAssistant(p.master.assistant)?.on && (await masterModuleReady(ctx));
+  const g = buildGraph(ctx, masterOnly, ctx.destination, { assistant });
+  g.bus.gain.value = 1; // the groups already carry the master bus headroom
+  scheduleAutomation(g, masterOnly, 0, PRE_ROLL, Infinity, new Set());
+  const src = ctx.createBufferSource();
+  src.buffer = sum;
+  src.connect(g.bus);
+  src.start(PRE_ROLL);
+  const rendered = await runOffline(ctx, opts.signal);
+  opts.onProgress?.(1);
+  return cut(ctx, rendered, 0);
+}
+
+/** Trim leading and trailing silence (below -100 dBFS): first sample, and the kept channels. */
+function trimSilence(buf: AudioBuffer): { at: number; channels: Float32Array[] } {
+  const ch = [0, 1].map((c) => buf.getChannelData(Math.min(c, buf.numberOfChannels - 1)));
+  const quiet = 1e-5;
+  let a = 0, b = buf.length - 1;
+  while (a < buf.length && Math.abs(ch[0][a]) < quiet && Math.abs(ch[1][a]) < quiet) a++;
+  while (b > a && Math.abs(ch[0][b]) < quiet && Math.abs(ch[1][b]) < quiet) b--;
+  // keep a few ms before the first sound so nothing is cut short
+  a = Math.max(0, a - Math.round(buf.sampleRate * 0.005));
+  if (a >= buf.length) return { at: 0, channels: [new Float32Array(1), new Float32Array(1)] };
+  return { at: a / buf.sampleRate, channels: ch.map((c) => c.slice(a, b + 1)) };
+}
+
+/**
+ * Freeze a track (3.0, Phase 11): render its instrument, inserts and channel processing at the playback sample rate,
+ * store the file as a clip (32-bit float WAV, silence trimmed) and return the track's new freeze field.
+ */
+export async function freezeTrack(p: Project, trackId: string, opts: { onProgress?: (f: number) => void; signal?: AbortSignal; sampleRate?: number } = {}): Promise<NonNullable<Track['freeze']>> {
+  const t = p.tracks.find((x) => x.id === trackId);
+  if (!t) throw new Error('No such track.');
+  const sampleRate = opts.sampleRate ?? (await unlockAudio()).sampleRate;
+  const buf = await renderProject(p, { freeze: trackId, sampleRate, onProgress: opts.onProgress, signal: opts.signal });
+  const { at, channels } = trimSilence(buf);
+  const clipId = `frz_${trackId}_${freezeKey(p, t)}`;
+  const wav = new Blob([encodeWav(channels, sampleRate, 32)], { type: 'audio/wav' });
+  await putClip(clipId, wav);
+  const keep = new AudioBuffer({ numberOfChannels: 2, length: channels[0].length, sampleRate });
+  keep.copyToChannel(channels[0] as Float32Array<ArrayBuffer>, 0);
+  keep.copyToChannel(channels[1] as Float32Array<ArrayBuffer>, 1);
+  cacheBuffer(clipId, keep);
+  return { clipId, key: freezeKey(p, t), at, dur: channels[0].length / sampleRate };
 }

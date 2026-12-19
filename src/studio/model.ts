@@ -244,8 +244,6 @@ export interface Track {
   /** stereo width 0..2 (1 = unchanged) and mono switch */
   width?: number;
   mono?: boolean;
-  /** frozen: the track plays this rendered clip instead of its instrument */
-  frozen?: { clipId: string; duration: number };
   /** drum machine pattern bank */
   patterns?: DrumPattern[];
   /** audio input for recording */
@@ -258,6 +256,13 @@ export interface Track {
    * track fields), and the notes it wrote are stored in the regions as usual, so no new schema is needed.
    */
   player?: unknown;
+  /**
+   * 3.0 (Phase 11): a frozen track plays a rendered file of its instrument and inserts (before the fader) instead of
+   * running them live. `key` is a hash of everything that went into it (src/studio/freeze.ts): when the track changes
+   * the key no longer matches and the track plays live again until it is refrozen. `at` and `dur` (seconds) place the
+   * stored audio, which is trimmed of leading and trailing silence. Older builds ignore the field and play live.
+   */
+  freeze?: { clipId: string; key: string; at: number; dur: number };
 }
 
 export interface Marker { t: number; name: string; color: string }
@@ -269,6 +274,11 @@ export interface MasterMix {
   limiter: { on: boolean; ceiling: number }; // dBFS
   inserts?: FxSlot[];
   automation?: Record<string, AutoPoint[]>;
+  /**
+   * 3.0 (Phase 11): mastering assistant settings (src/studio/master/dsp.ts AssistantSettings), after the master chain.
+   * Raw data read with parseAssistant(); older builds pass it through and play without it.
+   */
+  assistant?: unknown;
 }
 
 /** What the composer used, so single parts can be regenerated in the same musical context. */
@@ -539,6 +549,9 @@ export function migrateProject(raw: unknown): Project {
     if (pats) out.patterns = pats; else delete out.patterns;
     if (typeof t.vca !== 'string') delete out.vca;
     if (typeof t.output !== 'string') delete out.output;
+    const fz = t.freeze as Track['freeze'] | undefined;
+    if (isObj(fz) && typeof fz.clipId === 'string' && typeof fz.key === 'string') out.freeze = { clipId: fz.clipId, key: fz.key, at: num(fz.at, 0), dur: Math.max(0, num(fz.dur, 0)) };
+    else delete out.freeze;
     return out;
   });
   const buses = Array.isArray(r.buses) ? r.buses.map(busOf).filter((b): b is Bus => !!b) : undefined;

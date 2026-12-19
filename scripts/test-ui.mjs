@@ -852,6 +852,68 @@ try {
   check('a harmony track is added under the voice, each note moved two raga notes up', h10.tracks.length === nTracks10 + 1 && /third above/.test(harm?.name ?? '') && shifts10.length >= 1 && shifts10.every((x) => x >= 2.5 && x <= 5.3),
     JSON.stringify({ name: harm?.name, shifts10 }));
 
+  // --- 3.0 (Phase 11): freeze, mastering assistant, export formats, cancel, report, MusicXML
+  await clearToasts();
+  await page.setInputFiles('.st-toolbar input[type=file]', 'tests/fixtures/project-3.0-mix.swarastudio.json');
+  await page.waitForTimeout(900);
+  await page.click('.st-tabs button:has-text("Mixer")').catch(() => {});
+  const freezeBtn = page.locator('.st-head button[aria-label="Freeze track"]').first();
+  await freezeBtn.click();
+  await page.waitForFunction(() => document.querySelector('.st-head button[aria-label="Freeze track"]')?.getAttribute('aria-pressed') === 'true', null, { timeout: 60000 }).catch(() => {});
+  await page.waitForTimeout(900);
+  const fz11 = (await studioSaved()).tracks[0].freeze;
+  check('Freeze renders a track to a file and marks it frozen', await freezeBtn.getAttribute('aria-pressed') === 'true' && !!fz11?.clipId && fz11.dur > 0, JSON.stringify(fz11));
+  await freezeBtn.click();
+  await page.waitForTimeout(900);
+  check('Clicking a frozen track unfreezes it', await freezeBtn.getAttribute('aria-pressed') === 'false' && !(await studioSaved()).tracks[0].freeze);
+  await page.click('.st-tabs button:has-text("Master & export")');
+  await page.selectOption('select[aria-label="Mastering character"]', 'punchy');
+  await page.click('.st-assistant button:has-text("Analyse and master")');
+  await page.waitForSelector('table[aria-label="Mastering analysis"]', { timeout: 180000 }).catch(() => {});
+  await page.waitForTimeout(900);
+  const as11 = (await studioSaved()).master.assistant;
+  const outL = as11?.analysis?.outLufs;
+  check('The mastering assistant analyses the mix and proposes settings', as11?.on === true && as11.character === 'punchy' && Math.abs(outL + 14) <= 0.5 && as11.analysis.outTruePeak <= -1 && [as11.eq.low, as11.eq.mid, as11.eq.high].every((x) => Math.abs(x) <= 6),
+    JSON.stringify({ eq: as11?.eq, out: [outL, as11?.analysis?.outTruePeak], glue: as11?.glue }));
+  await page.click('.st-ab button:has-text("A: original")');
+  const aOn = await page.locator('.st-ab button:has-text("A: original")').getAttribute('aria-pressed');
+  await page.click('.st-ab button:has-text("B: mastered")');
+  await page.click('.st-assistant button:has-text("Mono check")');
+  const monoOn = await page.locator('.st-assistant button:has-text("Mono check")').getAttribute('aria-pressed');
+  await page.click('.st-assistant button:has-text("Mono check")');
+  check('A/B and mono check switch', aOn === 'true' && monoOn === 'true');
+  await page.locator('input[aria-label="Mastering EQ low"]').fill('2');
+  await page.waitForTimeout(900);
+  check('Mastering EQ can be adjusted by hand', (await studioSaved()).master.assistant.eq.low === 2);
+  await page.selectOption('select[aria-label="Export format"]', 'mp3-192');
+  const [mp3dl] = await Promise.all([page.waitForEvent('download', { timeout: 240000 }), page.click('button:has-text("Export mix (MP3)")')]);
+  const mp3b = readFileSync(await mp3dl.path());
+  const sync = mp3b.findIndex((b, i) => b === 0xff && (mp3b[i + 1] & 0xe0) === 0xe0);
+  check('Export mix as MP3', mp3dl.suggestedFilename().endsWith('.mp3') && sync >= 0 && mp3b.length > 100000, `${mp3dl.suggestedFilename()} ${mp3b.length} bytes`);
+  await page.waitForSelector('[aria-label="Export report"]');
+  const rep11 = await page.locator('[aria-label="Export report"]').innerText();
+  check('The export report shows loudness and peak before and after', /Exported \(mastered\)/.test(rep11) && /-1[34]\.\d LUFS|−1[34]\.\d LUFS/.test(rep11.replace(/\u2212/g, '-')), rep11.split('\n').slice(0, 4).join(' | '));
+  await page.selectOption('select[aria-label="Export format"]', 'wav');
+  await page.selectOption('select[aria-label="WAV bit depth"]', '32');
+  await page.selectOption('select[aria-label="Sample rate"]', '96000');
+  await clearToasts();
+  let gotFile = false;
+  const onDl = () => { gotFile = true; };
+  page.on('download', onDl);
+  await page.click('button:has-text("Export mix (WAV)")');
+  await page.waitForSelector('button[aria-label="Cancel export"]');
+  await page.waitForTimeout(300);
+  await page.click('button[aria-label="Cancel export"]');
+  await page.waitForTimeout(3000);
+  page.off('download', onDl);
+  const cancelToast = await page.locator('.toast').last().innerText().catch(() => '');
+  check('Cancelling an export saves nothing', !gotFile && /cancelled/i.test(cancelToast) && await page.locator('button[aria-label="Cancel export"]').count() === 0, cancelToast);
+  await page.selectOption('select[aria-label="Sample rate"]', '44100');
+  const [xmldl] = await Promise.all([page.waitForEvent('download'), page.click('button:has-text("Export score (MusicXML)")')]);
+  const xml = readFileSync(await xmldl.path(), 'utf8');
+  check('Export score as MusicXML', xmldl.suggestedFilename().endsWith('.musicxml') && xml.includes('<score-partwise version="4.0">') && (xml.match(/<score-part /g) ?? []).length >= 3, `${xmldl.suggestedFilename()} ${xml.length} chars`);
+  await clearToasts();
+
   // --- Create: Cinema 2026 sounds, brief, melody feel, ideas mix, restyle, lyrics
   await clearToasts();
   await page.click('.nav-item:has-text("Create")');
