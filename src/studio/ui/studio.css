@@ -573,3 +573,37 @@
 .st-take rect.on { fill: var(--accent, #c66); opacity: 0.28; }
 .st-take rect.drag { fill: var(--s-ink2); opacity: 0.25; }
 .st-take polyline { fill: none; stroke: var(--s-ink2); stroke-width: 1; vector-effect: non-scaling-stroke; }
+
+/* 3.0 (Phase 10): routing, inserts, sends, bus strips, the effect editor, track stacks */
+.st-mixbar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; padding: 0 8px; font-size: 11.5px; }
+.st-strip-route { display: flex; flex-direction: column; gap: 2px; }
+.st-route { display: flex; align-items: center; gap: 4px; font-size: 10px; color: var(--s-ink3); }
+.st-route span { width: 24px; flex: none; }
+.st-route select { flex: 1; min-width: 0; font-size: 10.5px; padding: 1px 2px; }
+.st-ins { display: flex; flex-direction: column; gap: 2px; }
+.st-ins-row { display: flex; align-items: center; gap: 2px; background: #1b1c22; border: 1px solid var(--s-line); border-radius: 5px; padding: 1px 2px; }
+.st-ins-row.off .st-ins-name { color: var(--s-ink3); text-decoration: line-through; }
+.st-ins-row.open { border-color: var(--s-accent); }
+.st-ins-row input { margin: 0; }
+.st-ins-name { flex: 1; min-width: 0; text-align: left; background: none; border: 0; color: var(--s-ink); font-size: 10.5px; padding: 1px 2px; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.st-mini.icon { padding: 0 2px; min-width: 0; line-height: 1; }
+.st-ins-add { font-size: 10.5px; padding: 1px 2px; }
+.st-sends { gap: 2px; }
+.st-sends select { font-size: 10.5px; width: 100%; }
+.st-send-row { display: flex; align-items: center; gap: 3px; font-size: 10px; }
+.st-busstrip { background: #1e2027; }
+.st-busstrip.vca { border-top-style: dashed; }
+.st-bus-name { background: transparent; border: 0; color: var(--s-ink); padding: 0; width: 100%; }
+.st-ined { margin: 0 10px; background: var(--s-panel); border: 1px solid var(--s-accent); border-radius: 10px; padding: 6px 10px; }
+.st-ined-head { display: flex; align-items: center; gap: 8px; font-size: 12px; }
+.st-ined-head .muted { flex: 1; font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.st-ined-body { display: flex; flex-wrap: wrap; gap: 6px 14px; margin-top: 6px; align-items: flex-start; }
+.st-ined-grp { display: flex; flex-direction: column; gap: 2px; }
+.st-ined-grp.off { opacity: .55; }
+.st-ined-grp .st-dials { flex-wrap: wrap; align-items: center; gap: 6px; }
+.st-stackrow .st-stackhead { display: flex; align-items: center; gap: 6px; }
+.st-stacklane { background: repeating-linear-gradient(90deg, color-mix(in srgb, var(--c) 16%, transparent) 0 12px, transparent 12px 24px); }
+.st-stackchip { font-size: 10px; padding: 0 4px; border-color: var(--c, var(--s-line)); }
+.st-stackhead { align-items: center; padding: 0 8px; gap: 8px; }
+.st-ined-body { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); }
+.st-ined-body .st-inline select { max-width: 96px; }

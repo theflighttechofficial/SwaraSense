@@ -2,9 +2,11 @@
 // Covers the sound browser, instrument editor, effects pedalboard, guitar playing controls, articulations, step
 // modulation, sampler, project save with embedded samples, sound packs, reopening 2.0 projects (this build's and
 // 2.0.0-preview.2's) and the 1.4.0 fixture, and (preview.4) auto-tune, vocal sounds, quick mix, Cinema 2026 sounds,
-// idea mixing, restyle, the raga guide and the lyric helper.
+// idea mixing, restyle, the raga guide and the lyric helper; (3.0) buses, inserts, routing loops, automation of any
+// parameter, track stacks and automation writing.
 //   npm run test:ui              run the checks
-//   npm run test:ui -- --shots   also refresh the screenshots in docs/images
+//   npm run test:ui -- --shots   also refresh the screenshots in docs/images (the README's main set comes from
+//                                scripts/screenshots.mjs)
 import { readFileSync, writeFileSync } from 'node:fs';
 import { createServer } from 'vite';
 import { chromium } from 'playwright-core';
@@ -709,10 +711,12 @@ try {
   await page.mouse.down();
   await page.mouse.move(strip.x + 110, strip.y + strip.height / 2, { steps: 5 });
   await page.mouse.up();
-  if (!(await studioSaved()).loop?.on) await page.click('button[title^="Loop (L)"]');
+  // the button shows the live state (the autosave behind studioSaved() can lag while clips bake)
+  if (await page.locator('button[title^="Loop (L)"]').getAttribute('aria-pressed') !== 'true') await page.click('button[title^="Loop (L)"]');
   await page.selectOption('select[aria-label="Record mode"]', 'takes');
   await page.locator('button[title^="Arm for recording"]').last().click();
   await page.waitForTimeout(700);
+  await page.waitForFunction(() => JSON.parse(localStorage.getItem('swarasense-studio-project') || '{}').loop?.on, null, { timeout: 5000 }).catch(() => {});
   const lp9 = (await studioSaved()).loop;
   const pass9 = ((lp9.end - lp9.start) * 60) / 240;
   await page.click('button[title^="Go to start"]');
@@ -723,7 +727,9 @@ try {
   const takeRegion9 = (await studioSaved()).tracks.flatMap((t) => t.regions).find((r) => r.takes?.length >= 2);
   const offs9 = takeRegion9?.takes.map((t) => t.offset) ?? [];
   const gaps9 = offs9.slice(1).map((o, i) => o - offs9[i]);
-  check('loop recording keeps each pass as a take of one recording', offs9.length >= 3 && takeRegion9.takes.every((t) => t.clipId === takeRegion9.takes[0].clipId) && gaps9.every((g) => Math.abs(g - pass9) < 0.01),
+  // the first pass can start up to 50 ms before the recorder did (planTakes clamps it to the recording start)
+  check('loop recording keeps each pass as a take of one recording', offs9.length >= 3 && takeRegion9.takes.every((t) => t.clipId === takeRegion9.takes[0].clipId)
+    && gaps9.every((g, i) => Math.abs(g - pass9) < (i === 0 ? 0.05 : 0.01)),
     JSON.stringify({ loop: lp9, pass9, offs9, name: takeRegion9?.name }));
   if (takeRegion9) {
     await page.click('.st-tabs button:has-text("Editor")');
@@ -739,6 +745,112 @@ try {
     check('swiping across a take comps it in, baked into the region clip', !!first9 && first9.to - first9.from > 0.4 * (comped9.comp.at(-1).to) && comped9.comp.some((c) => c.take === offs9.length - 1) && comped9.audio.clipId !== takeRegion9.takes[0].clipId,
       JSON.stringify({ comp: comped9.comp, clip: comped9.audio.clipId }));
   }
+
+  // --- 3.0 (Phase 10): buses, inserts, routing loops, automation of any parameter, track stacks, automation writing
+  await clearToasts();
+  await page.setInputFiles('.st-toolbar input[type=file]', 'tests/fixtures/project-3.0-mix.swarastudio.json');
+  await page.waitForTimeout(900);
+  const open10 = await page.locator('.toast').last().innerText();
+  check('a 3.0 project with buses, inserts and automation opens', open10.startsWith('Opened') && await page.locator('.st-head .st-tname').count() === 5, open10.split('\n')[0]);
+  await page.click('.st-tabs button:has-text("Mixer")');
+  const busStrips = await page.locator('.st-busstrip').count();
+  const insRows = await page.locator('.st-ins-row').count();
+  check('the mixer shows the aux, stack and VCA strips and every insert', busStrips === 3 && insRows === 5, `${busStrips} bus strips, ${insRows} inserts`);
+  await page.click('.st-mixbar button:has-text("Aux bus")');
+  check('+ Aux bus adds a bus strip', await page.locator('.st-busstrip').count() === 4);
+  const padStrip = page.locator('.st-strip[data-strip="trk_mxnf8fjmfo"]');
+  await padStrip.locator('select[aria-label="Add insert effect"]').selectOption('deess');
+  await page.waitForSelector('.st-ined');
+  await page.locator('.st-ined .st-dial').first().focus();
+  for (let i = 0; i < 4; i++) await page.keyboard.press('ArrowUp');
+  await page.waitForTimeout(900);
+  const pad10 = (await studioSaved()).tracks.find((t) => t.id === 'trk_mxnf8fjmfo');
+  check('an insert is added, opened in the effect editor and its dial changes the setting', pad10.inserts?.[0]?.type === 'deess' && Object.keys(pad10.inserts[0].params).length > 0, JSON.stringify(pad10.inserts));
+  await padStrip.locator('select[aria-label="Add send"]').selectOption('bus_fx_plate');
+  await page.waitForTimeout(900);
+  check('a send to an aux bus is added', (await studioSaved()).tracks.find((t) => t.id === 'trk_mxnf8fjmfo').sends?.some((s) => s.bus === 'bus_fx_plate'));
+  // routing loop: the plate goes into the drum stack; then the drum stack into the plate is refused with a message
+  await page.locator('.st-busstrip[data-bus="bus_fx_plate"] select[aria-label="Output"]').selectOption('bus_fx_drums');
+  await clearToasts();
+  await page.locator('.st-busstrip[data-bus="bus_fx_drums"] select[aria-label="Output"]').selectOption('bus_fx_plate');
+  await page.waitForTimeout(400);
+  const loopMsg = await page.locator('.toast').last().innerText().catch(() => '');
+  const drums10 = (await studioSaved()).buses.find((b) => b.id === 'bus_fx_drums');
+  check('a routing loop is refused with a message', /Routing loop/.test(loopMsg) && drums10.output === 'master', `${loopMsg.split('\n')[0]}; drums → ${drums10.output}`);
+  await clearToasts();
+  // automation write (Latch): moving a dial while playing writes points at the playhead
+  await page.selectOption('select[aria-label="Automation write mode"]', 'latch');
+  await page.click('button[title^="Go to start"]');
+  await page.click('button.st-play');
+  await page.waitForTimeout(900);
+  const lowDial = page.locator('.st-strip[data-strip="trk_mxnf8fjmmvq"] .st-sec:has-text("EQ") .st-dial').first();
+  await lowDial.focus();
+  for (let i = 0; i < 6; i++) { await page.keyboard.press('ArrowUp'); await page.waitForTimeout(120); }
+  await page.waitForTimeout(300);
+  await page.click('button.st-play');
+  await page.waitForTimeout(900);
+  const bass10 = (await studioSaved()).tracks.find((t) => t.id === 'trk_mxnf8fjmmvq');
+  const lane10 = bass10.automation['eq.low'] ?? [];
+  check('Latch writes automation from a mixer dial while playing, and the setting stays put', lane10.length >= 3 && bass10.mix.eq.low === 0 && lane10.at(-1).v > 1, JSON.stringify(lane10.slice(0, 8)));
+  await page.selectOption('select[aria-label="Automation write mode"]', 'read');
+  // the arrange view: draw an EQ lane freehand, Shift-drag a ramp, fold the drum stack
+  if (!(await page.locator('.st-chipbtn:has-text("Automation")').getAttribute('aria-pressed') === 'true')) await page.click('.st-chipbtn:has-text("Automation")');
+  const padAuto = page.locator('.st-track').nth(2); // Pad / chords
+  await padAuto.locator('select[aria-label="Automation parameter"]').selectOption('eq.high');
+  await page.click('.st-chipbtn:has-text("Draw")');
+  // bring a lane into view vertically, scrolled to the song start (lanes are wider than the view)
+  const laneBox = async (loc) => {
+    await loc.evaluate((el) => { el.scrollIntoView({ block: 'center' }); for (let q = el.parentElement; q; q = q.parentElement) if (q.scrollWidth > q.clientWidth) q.scrollLeft = 0; });
+    await page.waitForTimeout(100);
+    return loc.boundingBox();
+  };
+  const lane = await laneBox(padAuto.locator('.st-autolane'));
+  await page.mouse.move(lane.x + 20, lane.y + lane.height * 0.8);
+  await page.mouse.down();
+  for (let k = 1; k <= 12; k++) await page.mouse.move(lane.x + 20 + k * 15, lane.y + lane.height * (0.8 - 0.05 * k));
+  await page.mouse.up();
+  await page.click('.st-chipbtn:has-text("Draw")');
+  await page.waitForTimeout(900);
+  const drawn = (await studioSaved()).tracks.find((t) => t.id === 'trk_mxnf8fjmfo').automation['eq.high'] ?? [];
+  check('the Draw tool writes an EQ automation lane freehand', drawn.length >= 4 && drawn.at(-1).v > drawn[0].v, `${drawn.length} points`);
+  const bassAuto = page.locator('.st-track').nth(3); // Bass
+  await bassAuto.locator('select[aria-label="Automation parameter"]').selectOption('pan');
+  const lane2 = await laneBox(bassAuto.locator('.st-autolane'));
+  await page.keyboard.down('Shift');
+  await page.mouse.move(lane2.x + 30, lane2.y + 6);
+  await page.mouse.down();
+  await page.mouse.move(lane2.x + 230, lane2.y + lane2.height - 6, { steps: 6 });
+  await page.mouse.up();
+  await page.keyboard.up('Shift');
+  await page.waitForTimeout(900);
+  const ramp10 = (await studioSaved()).tracks.find((t) => t.id === 'trk_mxnf8fjmmvq').automation.pan;
+  check('Shift-drag draws a straight automation ramp', ramp10.length === 2 && ramp10[0].v > 0.8 && ramp10[1].v < -0.8, JSON.stringify(ramp10));
+  await page.click('.st-stackchip');
+  await page.waitForSelector('.st-stackrow');
+  check('a track stack folds into one row', await page.locator('.st-stackrow').count() === 1 && await page.locator('.st-head .st-tname').count() === 4);
+  await page.click('.st-stackrow button[aria-expanded="false"]');
+  check('and opens again', await page.locator('.st-stackrow').count() === 0);
+  // vocal tools: the full vocal chain and a harmony track in the raga, from an imported voice
+  await page.setInputFiles('.st-toolbar ~ * input[accept^="audio"], input[accept^="audio/*"]', { name: 'lead-vocal.wav', mimeType: 'audio/wav', buffer: voiceWav(440, 1.6) });
+  await page.waitForTimeout(800);
+  await page.click('.st-tabs button:has-text("Editor")');
+  await page.waitForSelector('.st-vocaltools');
+  await page.click('.st-vocaltools button:has-text("Full vocal chain")');
+  await page.waitForTimeout(900);
+  const vc10 = await studioSaved();
+  const voice10 = vc10.tracks.find((t) => t.name === 'lead-vocal');
+  check('the full vocal chain adds EQ, de-esser and compressor inserts and plate and throw buses', voice10?.inserts?.map((x) => x.type).join() === 'eq8,deess,comp' && vc10.buses.some((b) => b.id === 'bus_vc_plate') && vc10.buses.some((b) => b.id === 'bus_vc_throw'),
+    JSON.stringify({ ins: voice10?.inserts?.map((x) => x.type), buses: vc10.buses.map((b) => b.id) }));
+  const nTracks10 = vc10.tracks.length;
+  await page.selectOption('select[aria-label="Harmony interval"]', '2');
+  await page.click('.st-vocaltools button:has-text("Add harmony track")');
+  await page.waitForFunction((n) => JSON.parse(localStorage.getItem('swarasense-studio-project') || '{}').tracks?.length === n + 1, nTracks10, { timeout: 30000 }).catch(() => {});
+  const h10 = await studioSaved();
+  const hi = h10.tracks.findIndex((t) => t.id === voice10?.id) + 1;
+  const harm = h10.tracks[hi];
+  const shifts10 = harm?.regions?.[0]?.audio?.flex?.notes?.map((x) => x.shift) ?? [];
+  check('a harmony track is added under the voice, each note moved two raga notes up', h10.tracks.length === nTracks10 + 1 && /third above/.test(harm?.name ?? '') && shifts10.length >= 1 && shifts10.every((x) => x >= 2.5 && x <= 5.3),
+    JSON.stringify({ name: harm?.name, shifts10 }));
 
   // --- Create: Cinema 2026 sounds, brief, melody feel, ideas mix, restyle, lyrics
   await clearToasts();

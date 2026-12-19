@@ -1,6 +1,7 @@
 // Synthesised instruments (no samples, so the apps work fully offline).
 // Each voice takes a start time, duration, base frequency and an optional gamaka pitch curve in cents.
 import { CURVE_RATE } from '../generate/gamaka';
+import { timeHash } from './seeded';
 
 export interface VoiceCtx {
   ctx: BaseAudioContext;
@@ -138,7 +139,7 @@ function noiseSrc(v: VoiceCtx, t: number, dur: number): AudioBufferSourceNode {
   const s = v.ctx.createBufferSource();
   s.buffer = v.noise;
   s.loop = true;
-  s.start(t, Math.random() * (v.noise.duration - 0.1));
+  s.start(t, timeHash(t) * (v.noise.duration - 0.1));
   s.stop(t + dur);
   return s;
 }

@@ -200,8 +200,11 @@ export interface Send { bus: string; level: number; pre?: boolean }
 export interface Bus {
   id: string;
   name: string;
-  /** aux: fed by sends; group: tracks route their output into it */
-  kind: 'aux' | 'group';
+  /**
+   * aux: fed by sends; group: tracks route their output into it (a track stack); vca (3.0, Phase 10): no audio, its
+   * fader scales the faders of the tracks that name it in `Track.vca` (older builds read it as an empty aux bus)
+   */
+  kind: 'aux' | 'group' | 'vca';
   color: string;
   volume: number;
   pan: number;
@@ -236,6 +239,8 @@ export interface Track {
   sends?: Send[];
   /** 'master' (default) or a group/aux bus id */
   output?: string;
+  /** 3.0 (Phase 10): the VCA bus whose fader scales this track's fader */
+  vca?: string;
   /** stereo width 0..2 (1 = unchanged) and mono switch */
   width?: number;
   mono?: boolean;
@@ -336,10 +341,10 @@ export function newTrack(kind: TrackKind, name: string, index: number, instrumen
   };
 }
 
-export function newBus(kind: 'aux' | 'group', name: string, index: number): Bus {
+export function newBus(kind: Bus['kind'], name: string, index: number): Bus {
   return {
     id: uid('bus'), name, kind, color: TRACK_COLORS[(index + 5) % TRACK_COLORS.length],
-    volume: 0.8, pan: 0, mute: false, solo: false, inserts: [], output: 'master', automation: {},
+    volume: kind === 'aux' ? 0.8 : 1, pan: 0, mute: false, solo: false, inserts: [], output: 'master', automation: {},
   };
 }
 
@@ -480,7 +485,7 @@ function clipRef(x: unknown): AudioClipRef | undefined {
 
 function busOf(x: unknown, i: number): Bus | null {
   if (!isObj(x)) return null;
-  const b = newBus(x.kind === 'group' ? 'group' : 'aux', String(x.name ?? `Bus ${i + 1}`), i);
+  const b = newBus(x.kind === 'group' || x.kind === 'vca' ? x.kind : 'aux', String(x.name ?? `Bus ${i + 1}`), i);
   return {
     ...b, id: String(x.id ?? b.id), color: typeof x.color === 'string' ? x.color : b.color,
     volume: num(x.volume, b.volume), pan: num(x.pan, 0), mute: !!x.mute, solo: !!x.solo,
@@ -532,6 +537,8 @@ export function migrateProject(raw: unknown): Project {
     if (Array.isArray(t.sends)) out.sends = t.sends.filter((s) => isObj(s) && typeof s.bus === 'string').map((s) => ({ bus: s.bus, level: num(s.level, 0), ...(s.pre ? { pre: true } : {}) }));
     const pats = patterns(t.patterns);
     if (pats) out.patterns = pats; else delete out.patterns;
+    if (typeof t.vca !== 'string') delete out.vca;
+    if (typeof t.output !== 'string') delete out.output;
     return out;
   });
   const buses = Array.isArray(r.buses) ? r.buses.map(busOf).filter((b): b is Bus => !!b) : undefined;

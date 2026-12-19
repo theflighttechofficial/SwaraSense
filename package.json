@@ -48,6 +48,7 @@
   },
   "description": "SwaraSense: identify Carnatic ragas in South Indian film songs, generate and compose tracks in any raga.",
   "author": "S. Varun Vaibhav (The Flight Tech Labs)",
+  "license": "AGPL-3.0-only",
   "homepage": "https://github.com/theflighttechofficial/swarasense",
   "main": "electron/main.cjs",
   "build": {

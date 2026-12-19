@@ -45,7 +45,7 @@ The goal is Logic Pro level composing and production, with raga, tala and gamaka
    - Style profiles describe general traits (tempo range, metre, instrumentation, hook shape). They are never "make it sound like song X".
    - Presets do not use real composers' names. Use descriptive names like "Folk-orchestral 80s", not a person's name.
 10. **Licences.**
-    - No GPL/AGPL code in the bundle.
+    - SwaraSense's own code is licensed AGPL-3.0 (see `LICENSE`). No *third-party* GPL/AGPL code in the bundle: dependencies stay permissive (MIT, BSD, Apache-2.0, ISC, OFL) so the project can keep choosing its own licence terms.
     - LGPL only loaded on demand (as already planned for `@breezystack/lamejs`).
     - CC BY-NC data (for example Saraga) only for local evaluation scripts in `tools/`. It is never shipped and never used to train shipped weights.
     - Record every new dependency, model or dataset in the roadmap's licence table.

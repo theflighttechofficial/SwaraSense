@@ -8,6 +8,7 @@ import { meterOf, tempoOf } from './tempo';
 import { sustainNotes } from './cc';
 import { notePlays } from './edit';
 import { patternHits } from './drummachine';
+import { audibleIds } from './mix/plan';
 
 export type StudioEv =
   | { t: number; kind: 'note'; track: string; n: StudioNote; d: number }
@@ -15,10 +16,12 @@ export type StudioEv =
   | { t: number; kind: 'audio'; track: string; region: string; d: number }
   | { t: number; kind: 'click'; accent: boolean };
 
-/** Which tracks are audible given mute/solo. */
+/**
+ * Which tracks (and buses) are audible given mute and solo. 3.0 (Phase 10): a soloed bus solos the tracks that reach
+ * it, and a muted VCA mutes its tracks (src/studio/mix/plan.ts); without buses this is the 2.0 rule.
+ */
 export function audibleTracks(p: Project): Set<string> {
-  const anySolo = p.tracks.some((t) => t.mix.solo);
-  return new Set(p.tracks.filter((t) => !t.mix.mute && (!anySolo || t.mix.solo)).map((t) => t.id));
+  return audibleIds(p);
 }
 
 function trackEvents(tr: Track, out: StudioEv[], bpmAt: (beat: number) => number, nextBar: (beat: number) => number) {

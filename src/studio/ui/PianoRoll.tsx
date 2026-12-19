@@ -24,13 +24,14 @@ import { splineAt, tempoDepth } from '../../generate/gamaka';
 import type { Gamaka, GamakaPoint } from '../../generate/types';
 import { tempoOf } from '../tempo';
 import { DrumMachine } from './DrumMachine';
-import { FlexPitch, Takes, TimePitch, Transients } from './AudioEdit';
+import { FlexPitch, Takes, TimePitch, Transients, VocalTools } from './AudioEdit';
 import { FADE_SHAPES } from '../audio/fades';
 import type { FadeShape } from '../model';
 import { applyScore, scoreOf } from '../score';
 import { TALAS } from '../../generate/rhythm';
 import { usePosition } from './hooks';
 import { TUNE_PRESETS, autotuneChannels, type TuneSettings } from '../tune';
+import { tuneAll } from '../audio/harmony';
 import { VOCAL_PRESETS } from '../mixpresets';
 import { loadBuffer, peaksOf, putClip } from '../clips';
 import { encodeWavPcm } from '../exporter';
@@ -812,6 +813,7 @@ function AudioEditor({ track, region, project }: { track: Track; region: Region;
       <FlexPitch track={track} region={region} project={project} />
       <Transients track={track} region={region} project={project} />
       <AutoTune track={track} region={region} project={project} />
+      <VocalTools track={track} project={project} />
       <div className="st-tune-row">
         <b>Vocal sound</b>
         {VOCAL_PRESETS.map((v) => (
@@ -902,6 +904,10 @@ function AutoTune({ track, region, project }: { track: Track; region: Region; pr
       <div className="st-tune-row">
         <button className="btn small primary" disabled={busy} onClick={() => void apply()}>{busy ? 'Tuning…' : a.src ? 'Re-tune with these settings' : 'Auto-tune this clip'}</button>
         {a.src && <button className="btn small" disabled={busy} onClick={remove}>Remove auto-tune</button>}
+        {project.tracks.filter((t) => t.kind === 'audio').length > 1 && (
+          <button className="btn small" disabled={busy} title="Auto-tune every clip on every audio track with these settings, each voice on its own track. They render in the background."
+            onClick={() => edit('Auto-tune all vocal tracks', (p) => tuneAll(p, s))}>Tune all vocal tracks</button>
+        )}
         {a.tune && !busy && <span className="muted">Tuned: {a.tune.scale === 'raga' ? `${getRaga(a.tune.ragaId).name} notes` : 'all 12 notes'}, {a.tune.speed} ms</span>}
         {report && <span className="muted">{report}</span>}
       </div>

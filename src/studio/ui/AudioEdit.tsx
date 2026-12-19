@@ -16,6 +16,8 @@ import { encodeWavPcm } from '../exporter';
 import { useStore } from '../../state/store';
 import { tempoOf } from '../tempo';
 import { useBaking } from './baker';
+import { HARMONY_INTERVALS, harmonyEdits, harmonyTrack } from '../audio/harmony';
+import { applyVocalChain } from '../mixpresets';
 import { bakeState, useFlexEdit } from './flexEdit';
 
 export function TimePitch({ track, region, project }: { track: Track; region: Region; project: Project }) {
@@ -369,6 +371,61 @@ export function Takes({ track, region, project }: { track: Track; region: Region
         );
       })}
       <span className="muted" data-playing-take={takeAt(segs, takes.length, 0)} />
+    </div>
+  );
+}
+
+/**
+ * Vocal tools (3.0, Phase 10): the full vocal chain (EQ, de-esser, compressor, plate and throw buses) and harmony
+ * voices made from this track's recordings, every harmony note a note of the song's raga.
+ */
+export function VocalTools({ track, project }: { track: Track; project: Project }) {
+  const { edit, select } = useStudio();
+  const toast = useStore((s) => s.toast);
+  const [steps, setSteps] = useState(HARMONY_INTERVALS[0].steps);
+  const [busy, setBusy] = useState<string | null>(null);
+  const raga = getRaga(project.ragaId);
+  const pcs = [...new Set(raga.notes.map((n) => ((n % 12) + 12) % 12))];
+  const makeHarmony = async () => {
+    const regions = track.regions.filter((r) => r.audio);
+    if (!regions.length) return;
+    setBusy('Finding the sung notes…');
+    try {
+      const ctx = await unlockAudio();
+      const edits: Record<string, FlexEdit[]> = {};
+      for (const [k, r] of regions.entries()) {
+        setBusy(`Finding the sung notes (${k + 1} of ${regions.length})…`);
+        const buf = await loadBuffer(r.audio!.clipId, ctx);
+        if (!buf) continue;
+        const n = buf.length;
+        const mono = new Float32Array(n);
+        for (let c = 0; c < buf.numberOfChannels; c++) { const d = buf.getChannelData(c); for (let i = 0; i < n; i++) mono[i] += d[i] / buf.numberOfChannels; }
+        const notes = segmentNotes(await detectPitch(mono, buf.sampleRate, yieldUi));
+        if (notes.length) edits[r.id] = harmonyEdits(notes, project.tonicMidi, pcs, steps);
+      }
+      if (!Object.keys(edits).length) { toast('No sung notes found in this track, so there is nothing to harmonise', 'error'); return; }
+      const label = HARMONY_INTERVALS.find((h) => h.steps === steps)?.name.split(' (')[0] ?? 'Harmony';
+      let id = '';
+      edit(`Harmony: ${label}`, (p) => { const r = harmonyTrack(p, track.id, edits, `${track.name} ${label.toLowerCase()}`); id = r.id; return r.project; });
+      if (id) select(id, null);
+      toast(`Harmony track added: ${label.toLowerCase()}, in ${raga.name}. It renders in the background.`, 'ok');
+    } catch (e) {
+      toast(`Harmony failed: ${e instanceof Error ? e.message : String(e)}`, 'error');
+    } finally {
+      setBusy(null);
+    }
+  };
+  return (
+    <div className="st-tune-row st-vocaltools">
+      <b>Vocal chain</b>
+      <button className="st-mini" title="Adds an 8-band EQ, de-esser and compressor to this track, a plate reverb bus and a throw delay bus with sends, and throws on the last beat of each phrase. Undo removes it all."
+        onClick={() => edit('Full vocal chain', (p) => applyVocalChain(p, track.id))}>Full vocal chain</button>
+      <b>Harmony</b>
+      <select aria-label="Harmony interval" value={steps} onChange={(e) => setSteps(Number(e.target.value))}>
+        {HARMONY_INTERVALS.map((h) => <option key={h.steps} value={h.steps}>{h.name}</option>)}
+      </select>
+      <button className="st-mini" disabled={!!busy} title={`Copies this track and moves each sung note to the ${raga.name} note that many steps away (formants kept)`} onClick={() => void makeHarmony()}>{busy ? 'Working…' : 'Add harmony track'}</button>
+      {busy && <span className="muted">{busy}</span>}
     </div>
   );
 }

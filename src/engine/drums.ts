@@ -1,5 +1,6 @@
 // Synthesised percussion: mridangam, tabla, ghatam, kanjira, thavil, parai, drum kit, manjira, bells.
 import type { VoiceCtx } from './voices';
+import { timeHash } from './seeded';
 
 export interface DrumCtx extends VoiceCtx {
   tonicHz: number; // right-head tuning follows Sa
@@ -37,7 +38,7 @@ function noise(v: VoiceCtx, t: number, type: BiquadFilterType, freq: number, q: 
   s.connect(f);
   f.connect(g);
   g.connect(v.out);
-  s.start(t, Math.random() * (v.noise.duration - 0.2));
+  s.start(t, timeHash(t) * (v.noise.duration - 0.2));
   s.stop(t + decay + 0.05);
 }
 
@@ -110,7 +111,7 @@ const STROKES: Record<string, Stroke> = {
     const gg = ctx.createGain();
     gg.gain.setValueAtTime(0.0001, t); gg.gain.exponentialRampToValueAtTime(0.32 * g, t + dur * 0.95); gg.gain.linearRampToValueAtTime(0, t + dur);
     s.connect(f); f.connect(gg); gg.connect(v.out);
-    s.start(t, Math.random() * Math.max(0, v.noise.duration - 0.2)); s.stop(t + dur + 0.05);
+    s.start(t, timeHash(t) * Math.max(0, v.noise.duration - 0.2)); s.stop(t + dur + 0.05);
   },
   impact: (v, t, g) => { tone(v, t, 110, 38, 0.3, 1.6, 1.0 * g); noise(v, t, 'lowpass', 900, 0.7, 0.5, 0.5 * g); noise(v, t, 'highpass', 4800, 0.6, 1.4, 0.22 * g); },
   // bhajan / temple

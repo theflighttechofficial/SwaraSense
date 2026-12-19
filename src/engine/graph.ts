@@ -6,15 +6,17 @@ import { getInstrument, type VoiceCtx } from './voices';
 import { playStroke, type DrumCtx } from './drums';
 import { tanpuraPluck } from './tanpura';
 import { midiToHz } from '../theory/swaras';
+import { seededRandom } from './seeded';
 
 const noiseCache = new WeakMap<BaseAudioContext, AudioBuffer>();
-export function noiseBuffer(ctx: BaseAudioContext): AudioBuffer {
-  let b = noiseCache.get(ctx);
+export function noiseBuffer(ctx: BaseAudioContext, seed = 0x5eed): AudioBuffer {
+  let b = seed === 0x5eed ? noiseCache.get(ctx) : undefined;
   if (!b) {
     b = ctx.createBuffer(1, Math.floor(ctx.sampleRate * 2), ctx.sampleRate);
     const d = b.getChannelData(0);
-    for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
-    noiseCache.set(ctx, b);
+    const rnd = seededRandom(seed);
+    for (let i = 0; i < d.length; i++) d[i] = rnd() * 2 - 1;
+    if (seed === 0x5eed) noiseCache.set(ctx, b);
   }
   return b;
 }
@@ -25,11 +27,12 @@ export function impulse(ctx: BaseAudioContext, seconds: number): AudioBuffer {
   const pre = Math.floor(ctx.sampleRate * 0.018);
   for (let c = 0; c < 2; c++) {
     const d = buf.getChannelData(c);
+    const rnd = seededRandom(0x1a7e + c);
     let lp = 0;
     for (let i = pre; i < len; i++) {
       const x = (i - pre) / (len - pre);
       const k = 0.15 + 0.8 * x; // darker as it decays
-      lp = lp + (1 - k) * ((Math.random() * 2 - 1) - lp);
+      lp = lp + (1 - k) * ((rnd() * 2 - 1) - lp);
       d[i] = lp * Math.pow(1 - x, 2.2) * (c ? 0.95 : 1);
     }
   }

@@ -16,6 +16,7 @@ import { samplerChecks } from './selftestSampler';
 import { fxChecks } from './selftestFx';
 import { playChecks } from './selftestPlay';
 import { audioEditChecks } from './selftestAudio';
+import { mixChecks, type MixRef } from './selftestMix';
 
 export interface Check { name: string; ok: boolean; detail: string }
 
@@ -84,12 +85,12 @@ function powerRms(buf: AudioBuffer, from: number, to: number): number {
   return n ? Math.sqrt(s / n) : 0;
 }
 
-async function patchNote(patch: Patch, midi: number, vel = 0.7, hold = 1.2, tail = 0.5): Promise<AudioBuffer> {
+async function patchNote(patch: Patch, midi: number, vel = 0.7, hold = 1.2, tail = 0.5, noiseSeed?: number): Promise<AudioBuffer> {
   const sr = 44100;
   const ctx = new OfflineAudioContext(2, Math.ceil((hold + tail) * sr), sr);
   const tr: Track = { ...newTrack('instrument', 'probe', 0), patch, regions: [{ id: 'r', name: '', start: 0, length: 4, notes: [{ t: 0, d: 2, p: midi, v: vel }] }] };
   await samples.ensure(trackSpecs(tr, 261.63));
-  const host = new TrackHost(tr, { ctx, noise: noiseBuffer(ctx), dest: ctx.destination, tonicHz: 261.63 });
+  const host = new TrackHost(tr, { ctx, noise: noiseBuffer(ctx, noiseSeed), dest: ctx.destination, tonicHz: 261.63 });
   host.note({ t: 0, d: 2, p: midi, v: vel }, 0, hold, 2, 120);
   return ctx.startRendering();
 }
@@ -127,7 +128,9 @@ export async function checkPresets(verbose = false): Promise<Check[]> {
     const midi = Math.max(p.range[0], Math.min(p.range[1], Math.round((p.range[0] + p.range[1]) / 24) * 12));
     const att = attackOf(p);
     const hold = Math.max(1.2, att + 1);
-    const buf = await patchNote(presetPatch(p), midi, 0.7, hold);
+    // each preset gets its own noise (seeded from its id), as two live instruments would, so the comparison below
+    // measures the presets and not one shared noise buffer (Phase 10 made the engine noise seeded)
+    const buf = await patchNote(presetPatch(p), midi, 0.7, hold, 0.5, [...p.id].reduce((h, c) => Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0, 2166136261));
     const x = mono(buf);
     const s = stats(x);
     // momentary loudness (400 ms, as in EBU R128) from the end of the attack: the body of the note, for short plucks and long pads alike
@@ -163,11 +166,12 @@ export async function checkPresets(verbose = false): Promise<Check[]> {
  * Run the checks. `only` limits them to one group: "sampler" (the sampler and sound library), "fx" (instrument
  * effects), "play" (articulations, guitar, keyboard and synth performance features) or "presets" (every factory preset).
  */
-export async function run(fixture?: unknown, only?: string): Promise<Check[]> {
+export async function run(fixture?: unknown, only?: string, extras?: { mixRef?: MixRef; preview2?: unknown }): Promise<Check[]> {
   if (only === 'sampler') return samplerChecks();
   if (only === 'fx') return fxChecks();
   if (only === 'play') return playChecks();
   if (only === 'audio') return audioEditChecks();
+  if (only === 'mix') return mixChecks({ ...extras, fixture });
   if (only === 'presets') return checkPresets(true);
   const out: Check[] = [];
   const add = (name: string, ok: boolean, detail: string) => out.push({ name, ok, detail });
@@ -277,5 +281,6 @@ export async function run(fixture?: unknown, only?: string): Promise<Check[]> {
   out.push(...await fxChecks());
   out.push(...await playChecks());
   out.push(...await audioEditChecks());
+  out.push(...await mixChecks({ ...extras, fixture }));
   return out;
 }

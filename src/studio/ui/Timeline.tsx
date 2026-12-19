@@ -11,6 +11,9 @@ import { beatsFor, beatsPerBar, newTrack, secondsBetween, uid, type AutoPoint, t
 import { useStudio, updateTrack, updateRegion, snapBeat } from '../store';
 import { meterOf } from '../tempo';
 import { shiftFlexStart } from '../audio/warp';
+import { automatable, type AutoParam } from '../mix/registry';
+import { drawStroke, ramp } from '../mix/autorec';
+import { updateBus } from '../mix/ops';
 import { usePosition } from './hooks';
 import { InstrumentPicker } from './InstrumentPicker';
 import { applyPick, auditionOf } from '../instruments/pick';
@@ -26,7 +29,10 @@ const HEAD = 212;
 type Drag =
   | { kind: 'move' | 'resize' | 'trim'; region: Region; track: string; x0: number; moved: boolean }
   | { kind: 'loop'; b0: number }
-  | { kind: 'auto'; track: string; param: 'volume' | 'pan'; index: number; lane: DOMRect };
+  | { kind: 'auto'; track: string; param: string; index: number; lane: DOMRect }
+  /** 3.0 (Phase 10): a freehand stroke, or a straight ramp (Shift-drag), over the lane as it was before */
+  | { kind: 'draw'; track: string; param: string; lane: DOMRect; orig: AutoPoint[]; pts: AutoPoint[]; key: string }
+  | { kind: 'ramp'; track: string; param: string; lane: DOMRect; orig: AutoPoint[]; b0: number; v0: number; key: string };
 
 
 export function Timeline() {
@@ -38,7 +44,8 @@ export function Timeline() {
   const drag = useRef<Drag | null>(null);
   const audioIn = useRef<HTMLInputElement>(null);
   const midiIn = useRef<HTMLInputElement>(null);
-  const [autoParam, setAutoParam] = useState<Record<string, 'volume' | 'pan'>>({});
+  const [autoParam, setAutoParam] = useState<Record<string, string>>({});
+  const [autoTool, setAutoTool] = useState<'points' | 'draw'>('points');
   const [renaming, setRenaming] = useState<number | null>(null);
 
   const bpb = beatsPerBar(project);
@@ -82,11 +89,23 @@ export function Timeline() {
       if (en > s) edit('Set loop', (p) => ({ ...p, loop: { on: true, start: s, end: en } }), 'loop-drag');
       return;
     }
+    if (d.kind === 'draw' || d.kind === 'ramp') {
+      const tr0 = project.tracks.find((x) => x.id === d.track);
+      if (!tr0) return;
+      const b = d.kind === 'ramp' ? snapBeat(project, beatAt(e.clientX), snap) : beatAt(e.clientX);
+      const v = valueFromY(tr0, d.param, e.clientY, d.lane);
+      let lane: AutoPoint[];
+      if (d.kind === 'draw') { d.pts.push({ t: b, v }); lane = drawStroke(d.orig, d.pts); } else lane = ramp(d.orig, d.b0, d.v0, b, v);
+      edit(d.kind === 'draw' ? 'Draw automation' : 'Automation ramp', (p) => updateTrack(p, d.track, (tr) => ({ ...tr, automation: { ...tr.automation, [d.param]: lane } })), d.key);
+      return;
+    }
     if (d.kind === 'auto') {
+      const tr0 = project.tracks.find((x) => x.id === d.track);
+      if (!tr0) return;
       const t = snapBeat(project, beatAt(e.clientX), snap);
-      const v = valueFromY(d.param, e.clientY, d.lane);
+      const v = valueFromY(tr0, d.param, e.clientY, d.lane);
       edit('Move automation point', (p) => updateTrack(p, d.track, (tr) => {
-        const pts = [...tr.automation[d.param]];
+        const pts = [...(tr.automation[d.param] ?? [])];
         pts[d.index] = { t, v };
         return { ...tr, automation: { ...tr.automation, [d.param]: pts } };
       }), `auto-${d.track}-${d.index}`);
@@ -134,7 +153,7 @@ export function Timeline() {
     drag.current = null;
     if (d?.kind === 'auto') {
       // keep lanes time-ordered (merged into the drag's undo step)
-      edit('Move automation point', (p) => updateTrack(p, d.track, (tr) => ({ ...tr, automation: { ...tr.automation, [d.param]: [...tr.automation[d.param]].sort((x, y) => x.t - y.t) } })), `auto-${d.track}-${d.index}`);
+      edit('Move automation point', (p) => updateTrack(p, d.track, (tr) => ({ ...tr, automation: { ...tr.automation, [d.param]: [...(tr.automation[d.param] ?? [])].sort((x, y) => x.t - y.t) } })), `auto-${d.track}-${d.index}`);
     }
   };
 
@@ -189,24 +208,40 @@ export function Timeline() {
   };
 
   // ---------------------------------------------------------------- automation
-  const range = (param: 'volume' | 'pan'): [number, number] => (param === 'volume' ? [0, 1.5] : [-1, 1]);
-  const valueFromY = (param: 'volume' | 'pan', clientY: number, lane: DOMRect) => {
-    const [lo, hi] = range(param);
+  // 3.0 (Phase 10): any parameter in the registry (src/studio/mix/registry.ts), not only volume and pan
+  const paramOf = (t: Track, param: string): AutoParam => automatable(project, { kind: 'track', t }).find((a) => a.id === param)
+    ?? { id: param, label: param, group: '', min: 0, max: 1, value: 0 };
+  const valueFromY = (t: Track, param: string, clientY: number, lane: DOMRect) => {
+    const a = paramOf(t, param);
     const f = 1 - Math.max(0, Math.min(1, (clientY - lane.top - 4) / (lane.height - 8)));
-    return Math.round((lo + f * (hi - lo)) * 100) / 100;
+    const step = (a.max - a.min) / 300;
+    return Math.round((a.min + f * (a.max - a.min)) / step) * step;
   };
-  const addPoint = (e: RPE, t: Track, param: 'volume' | 'pan') => {
+  const addPoint = (e: RPE, t: Track, param: string) => {
     const lane = (e.currentTarget as HTMLElement).getBoundingClientRect();
+    const orig = t.automation[param] ?? [];
+    (e.currentTarget as Element).setPointerCapture(e.pointerId);
+    if (e.shiftKey || autoTool === 'draw') {
+      const b = e.shiftKey ? snapBeat(project, beatAt(e.clientX), snap) : beatAt(e.clientX);
+      const v = valueFromY(t, param, e.clientY, lane);
+      const key = `${e.shiftKey ? 'ramp' : 'draw'}-${t.id}-${Date.now()}`;
+      drag.current = e.shiftKey ? { kind: 'ramp', track: t.id, param, lane, orig, b0: b, v0: v, key } : { kind: 'draw', track: t.id, param, lane, orig, pts: [{ t: b, v }], key };
+      return;
+    }
     const beat = snapBeat(project, beatAt(e.clientX), snap);
-    const v = valueFromY(param, e.clientY, lane);
-    const pts = [...t.automation[param].filter((x) => Math.abs(x.t - beat) > 1e-6), { t: beat, v }].sort((a, b) => a.t - b.t);
+    const v = valueFromY(t, param, e.clientY, lane);
+    const pts = [...orig.filter((x) => Math.abs(x.t - beat) > 1e-6), { t: beat, v }].sort((a, b) => a.t - b.t);
     edit('Add automation point', (p) => updateTrack(p, t.id, (tr) => ({ ...tr, automation: { ...tr.automation, [param]: pts } })));
     const index = pts.findIndex((x) => x.t === beat);
-    (e.currentTarget as Element).setPointerCapture(e.pointerId);
     drag.current = { kind: 'auto', track: t.id, param, index, lane };
   };
-  const removePoint = (t: Track, param: 'volume' | 'pan', i: number) =>
-    edit('Delete automation point', (p) => updateTrack(p, t.id, (tr) => ({ ...tr, automation: { ...tr.automation, [param]: tr.automation[param].filter((_, k) => k !== i) } })));
+  const removePoint = (t: Track, param: string, i: number) =>
+    edit('Delete automation point', (p) => updateTrack(p, t.id, (tr) => ({ ...tr, automation: { ...tr.automation, [param]: (tr.automation[param] ?? []).filter((_, k) => k !== i) } })));
+
+  // track stacks: the tracks of a collapsed group bus are folded under one row (3.0, Phase 10)
+  const stacks = new Map((project.buses ?? []).filter((b) => b.kind === 'group').map((b) => [b.id, b]));
+  const folded = (t: Track) => !!t.output && !!stacks.get(t.output)?.collapsed;
+  const firstOf = new Set(project.buses?.filter((b) => b.kind === 'group').map((b) => project.tracks.find((t) => t.output === b.id)?.id).filter((x): x is string => !!x));
 
   // ---------------------------------------------------------------- render
   const meter = meterOf(project);
@@ -218,7 +253,11 @@ export function Timeline() {
       <div className="st-inner" style={{ width: width + HEAD }}>
         <div className="st-ruler-row">
           <div className="st-corner">
-            <button className={`st-chipbtn ${showAutomation ? 'on' : ''}`} aria-pressed={showAutomation} onClick={() => setView({ showAutomation: !showAutomation })} title="Show volume / pan automation lanes"><Activity size={14} /> Automation</button>
+            <button className={`st-chipbtn ${showAutomation ? 'on' : ''}`} aria-pressed={showAutomation} onClick={() => setView({ showAutomation: !showAutomation })} title="Show automation lanes (any mixer, effect or synth parameter)"><Activity size={14} /> Automation</button>
+            {showAutomation && (
+              <button className={`st-chipbtn ${autoTool === 'draw' ? 'on' : ''}`} aria-pressed={autoTool === 'draw'} onClick={() => setAutoTool(autoTool === 'draw' ? 'points' : 'draw')}
+                title="Draw automation freehand. Off: click to add points. Shift-drag draws a straight ramp either way">Draw</button>
+            )}
           </div>
           <div className="st-ruler" style={{ width }}>
             <div
@@ -261,6 +300,25 @@ export function Timeline() {
 
         {project.tracks.map((t) => {
           const param = autoParam[t.id] ?? 'volume';
+          const pa = paramOf(t, param);
+          const lanePts = t.automation[param] ?? [];
+          const stack = t.output ? stacks.get(t.output) : undefined;
+          if (folded(t)) {
+            if (!firstOf.has(t.id)) return null;
+            const n = project.tracks.filter((x) => x.output === stack!.id).length;
+            return (
+              <div key={t.id} className="st-track st-stackrow" style={{ ['--c' as string]: stack!.color }}>
+                <div className="st-row" style={{ height: 30 }}>
+                  <div className="st-head st-stackhead">
+                    <i className="st-color" />
+                    <button className="st-mini" aria-expanded={false} title="Show the tracks of this stack" onClick={() => edit('Open stack', (p) => updateBus(p, stack!.id, (b) => ({ ...b, collapsed: false })))}>▸ {stack!.name}</button>
+                    <span className="muted">{n} track{n === 1 ? '' : 's'}</span>
+                  </div>
+                  <div className="st-lane st-stacklane" style={{ width }} />
+                </div>
+              </div>
+            );
+          }
           return (
             <div key={t.id} className={`st-track ${selTrack === t.id ? 'sel' : ''}`}>
               <div className="st-row" style={{ height: ROW }}>
@@ -284,14 +342,19 @@ export function Timeline() {
               {showAutomation && (
                 <div className="st-row st-autorow" style={{ height: AUTO_ROW }}>
                   <div className="st-head st-autohead">
-                    <select value={param} onChange={(e) => setAutoParam({ ...autoParam, [t.id]: e.target.value as 'volume' | 'pan' })} aria-label="Automation parameter">
-                      <option value="volume">Volume</option><option value="pan">Pan</option>
+                    <select value={param} onChange={(e) => setAutoParam({ ...autoParam, [t.id]: e.target.value })} aria-label="Automation parameter">
+                      {[...new Set(automatable(project, { kind: 'track', t }).map((a) => a.group))].map((g) => (
+                        <optgroup key={g} label={g}>
+                          {automatable(project, { kind: 'track', t }).filter((a) => a.group === g).map((a) => <option key={a.id} value={a.id}>{(t.automation[a.id]?.length ? '● ' : '') + a.label}</option>)}
+                        </optgroup>
+                      ))}
                     </select>
-                    {t.automation[param].length > 0 && <button className="st-mini" title="Clear this lane" onClick={() => edit('Clear automation', (p) => updateTrack(p, t.id, (tr) => ({ ...tr, automation: { ...tr.automation, [param]: [] } })))}>Clear</button>}
+                    {lanePts.length > 0 && <button className="st-mini" title="Clear this lane" onClick={() => edit('Clear automation', (p) => updateTrack(p, t.id, (tr) => ({ ...tr, automation: { ...tr.automation, [param]: [] } })))}>Clear</button>}
                   </div>
-                  <div className="st-lane st-autolane" style={{ width }} onPointerDown={(e) => addPoint(e, t, param)} title="Click to add a point, drag to move, double-click a point to delete">
-                    <AutoLine pts={t.automation[param]} fallback={param === 'volume' ? t.mix.volume : t.mix.pan} range={range(param)} zoom={zoom} width={width} height={AUTO_ROW}
-                      onGrab={(i, e) => { e.stopPropagation(); (e.target as Element).setPointerCapture(e.pointerId); drag.current = { kind: 'auto', track: t.id, param, index: i, lane: (e.currentTarget.parentElement!.parentElement as HTMLElement).getBoundingClientRect() }; }}
+                  <div className="st-lane st-autolane" data-autolane={`${t.id}:${param}`} style={{ width }} onPointerDown={(e) => addPoint(e, t, param)}
+                    title={autoTool === 'draw' ? 'Drag to draw; Shift-drag for a straight ramp' : 'Click to add a point, drag to move, double-click a point to delete; Shift-drag for a straight ramp'}>
+                    <AutoLine pts={lanePts} fallback={pa.value} range={[pa.min, pa.max]} zoom={zoom} width={width} height={AUTO_ROW}
+                      onGrab={(i, e) => { if (autoTool === 'draw' || e.shiftKey) return; e.stopPropagation(); (e.target as Element).setPointerCapture(e.pointerId); drag.current = { kind: 'auto', track: t.id, param, index: i, lane: (e.currentTarget.parentElement!.parentElement as HTMLElement).getBoundingClientRect() }; }}
                       onRemove={(i) => removePoint(t, param, i)} />
                   </div>
                 </div>
@@ -370,6 +433,11 @@ function TrackHeader({ t, project, onDelete }: { t: Track; project: Project; onD
               onClick={() => { select(t.id, null); setView({ panel: 'instrument' }); }}><AlertTriangle size={13} /></button>
           )}
           {t.kind === 'audio' && <span className="st-kind">Audio</span>}
+          {t.output && project.buses?.find((b) => b.id === t.output && b.kind === 'group') && (
+            <button className="st-mini st-stackchip" title="This track plays through a track stack. Click to fold the stack" onClick={(e) => { e.stopPropagation(); edit('Fold stack', (p) => updateBus(p, t.output!, (b) => ({ ...b, collapsed: true }))); }}>
+              ▾ {project.buses.find((b) => b.id === t.output)!.name}
+            </button>
+          )}
           <input className="st-vol" type="range" min={0} max={1.5} step={0.01} value={t.mix.volume} aria-label="Volume" title={`Volume ${Math.round(t.mix.volume * 100)}%`}
             onChange={(e) => set('Volume', (tr) => ({ ...tr, mix: { ...tr.mix, volume: Number(e.target.value) } }), `vol-${t.id}`)} />
           <button className="st-mini icon" title="Delete track" onClick={onDelete}><Trash2 size={13} /></button>

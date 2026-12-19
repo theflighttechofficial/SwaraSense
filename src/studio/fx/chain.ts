@@ -89,7 +89,7 @@ type Unit = { input: AudioNode; output: AudioNode };
 const REF_RMS = 0.08;
 
 /** Static output level (dB) of a compressor for a steady input level `x` (dB): soft knee of width `knee` around the threshold. */
-function compCurve(x: number, threshold: number, ratio: number, knee: number): number {
+export function compCurve(x: number, threshold: number, ratio: number, knee: number): number {
   if (x <= threshold - knee / 2) return x;
   if (x >= threshold + knee / 2) return threshold + (x - threshold) / ratio;
   const d = x - threshold + knee / 2;
@@ -380,4 +380,11 @@ export function buildFxChain(ctx: BaseAudioContext, P: Params, opts: { bpm: numb
   const parts = units.map((u) => BUILD[u](b));
   for (let i = 1; i < parts.length; i++) parts[i - 1].output.connect(parts[i].input);
   return { input: parts[0].input, output: parts[parts.length - 1].output, nodes: b.nodes, sources: b.sources, latency: b.latency, tail: fxTail(P, opts.bpm), units };
+}
+
+/** One pedalboard unit on its own (3.0, Phase 10: the pedals are also insert effects in the mixer's rack). */
+export function buildFxUnit(ctx: BaseAudioContext, unit: FxUnit, P: Params, opts: { bpm: number }): FxChain {
+  const b: Build = { ctx, P, bpm: opts.bpm, nodes: [], sources: [], latency: 0 };
+  const u = BUILD[unit](b);
+  return { input: u.input, output: u.output, nodes: b.nodes, sources: b.sources, latency: b.latency, tail: fxTail(P, opts.bpm), units: [unit] };
 }

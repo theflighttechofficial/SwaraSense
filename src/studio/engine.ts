@@ -1,7 +1,9 @@
 // SwaraSense Studio audio engine.
 // One graph builder serves live playback and offline rendering, so exports sound like playback.
-// Per track: instrument host -> 3-band EQ -> saturation -> compressor -> pan -> fader -> (meter) -> master bus, plus
-// post-fader reverb and delay sends. Master: EQ -> compressor -> limiter -> gain -> (meter) -> output.
+// Per track: instrument host -> inserts -> 3-band EQ -> saturation -> compressor -> pan -> fader -> VCA -> (meter) ->
+// the master bus or a group bus, plus post-fader reverb and delay sends to the Room and Echo returns and sends to aux
+// buses. Buses: inserts -> pan -> fader. Master: inserts -> EQ -> compressor -> limiter -> gain -> (meter) -> output.
+// The routing comes from an AudioGraphPlan (src/studio/mix/plan.ts), the same for live playback and offline render.
 // All beat <-> second conversions go through the project's tempo map (tempo changes and ramps).
 import { impulse, noiseBuffer } from '../engine/graph';
 import { unlockAudio } from '../engine/context';
@@ -13,7 +15,11 @@ import { TrackHost, trackSpecs } from './instruments/host';
 import { patchSamples } from './instruments/sampler';
 import { fxTail } from './fx/specs';
 import { loadSample } from './library/sampleStore';
-import type { CcLane, Project, StudioHit, StudioNote, Track } from './model';
+import type { AutoPoint, CcLane, FxSlot, Project, StudioHit, StudioNote, Track } from './model';
+import { buildPlan, ECHO, ROOM, type AudioGraphPlan } from './mix/plan';
+import { buildRack, buildWidth, type ParamTarget, type Rack } from './mix/rack';
+import { autoParams, rackTail, slotNum, slotShape } from './mix/rackspecs';
+import { activeLanes, type Owner } from './mix/registry';
 import { bendRange, CC_DEFAULT, trackLane } from './cc';
 import { meterOf, tempoOf } from './tempo';
 import { fadeCurve } from './audio/fades';
@@ -21,21 +27,42 @@ import { latencyFor } from './recording';
 
 export interface Strip {
   input: GainNode;
+  /** insert effects (3.0, Phase 10), before the channel EQ */
+  rack: Rack | null;
   eq: [BiquadFilterNode, BiquadFilterNode, BiquadFilterNode];
   shaper: WaveShaperNode;
   comp: DynamicsCompressorNode;
   pan: StereoPannerNode | null;
+  /** stereo width (only when the track sets or automates it) */
+  width: { input: AudioNode; output: AudioNode; side: GainNode } | null;
   fader: GainNode;
+  /** the VCA's share of the fader (1 without a VCA); post-fader sends and the output come after it */
+  vca: GainNode;
   meter: AnalyserNode | null;
   rev: GainNode;
   dly: GainNode;
+  /** sends to aux buses, by bus id */
+  sends: Map<string, GainNode>;
   drive: number;
+  /** insert latency on the way to the master (its own and its group buses'), made up by starting events earlier */
+  lead: number;
+}
+
+export interface BusStrip {
+  input: GainNode;
+  rack: Rack | null;
+  pan: StereoPannerNode | null;
+  fader: GainNode;
+  meter: AnalyserNode | null;
 }
 
 export interface StudioGraph {
   ctx: BaseAudioContext;
   strips: Map<string, Strip>;
+  /** aux and group buses (3.0, Phase 10); VCA buses have no audio */
+  buses: Map<string, BusStrip>;
   bus: GainNode;
+  masterRack: Rack | null;
   masterEq: [BiquadFilterNode, BiquadFilterNode, BiquadFilterNode];
   masterComp: DynamicsCompressorNode;
   limiter: DynamicsCompressorNode;
@@ -53,6 +80,11 @@ export interface StudioGraph {
   hosts: Map<string, TrackHost>;
   hostKeys: Map<string, unknown[]>;
   tonicHz: number;
+  /** the routing it was built from, and its shape (a different shape needs a new graph) */
+  plan: AudioGraphPlan;
+  shape: string;
+  /** automatable insert parameters by owner ('master', a track or a bus id), keyed fx:<slot>:<param> */
+  params: Map<string, Map<string, ParamTarget[]>>;
   dispose: () => void;
 }
 
@@ -78,45 +110,110 @@ function eq3(ctx: BaseAudioContext): [BiquadFilterNode, BiquadFilterNode, Biquad
   return [lo, mid, hi];
 }
 
-function makeStrip(g: StudioGraph): Strip {
+const hasWidth = (t: Track) => t.width !== undefined || !!t.mono || (t.automation.width?.length ?? 0) > 0;
+const widthOf = (t: Track) => (t.mono ? 0 : t.width ?? 1);
+
+/** Where a node's audio goes: the master bus or a bus strip's input. */
+function targetOf(g: StudioGraph, id: string | null): AudioNode {
+  return (id && id !== 'master' && g.buses.get(id)?.input) || g.bus;
+}
+
+/** Insert latency of a bus and the buses after it. */
+function busLatency(g: StudioGraph, id: string | null | undefined): number {
+  let lat = 0;
+  for (let guard = 0; id && id !== 'master' && guard < 64; guard++) {
+    lat += g.buses.get(id)?.rack?.latency ?? 0;
+    id = g.plan.nodes[id]?.output;
+  }
+  return lat;
+}
+
+function rackParams(g: StudioGraph, owner: string, rack: Rack | null) {
+  if (!rack) return;
+  const m = new Map<string, ParamTarget[]>();
+  for (const u of rack.units) for (const [k, t] of Object.entries(u.params)) m.set(`fx:${u.slot.id}:${k}`, t);
+  g.params.set(owner, m);
+}
+
+/**
+ * A track's channel strip: (instrument) -> inserts -> 3-band EQ -> saturation -> compressor -> pan -> (width) -> fader
+ * -> VCA -> output (the master or a group bus), with post-fader sends to the Room and Echo returns and to aux buses,
+ * and pre-fader sends taken before the fader. A track with no inserts, width, VCA or buses has exactly the 2.0 strip.
+ */
+function makeStrip(g: StudioGraph, t: Track | undefined, bpm: number): Strip {
   const { ctx } = g;
+  const node = t ? g.plan.nodes[t.id] : undefined;
   const input = ctx.createGain();
+  const rack = node?.inserts.length ? buildRack(ctx, node.inserts, { bpm }) : null;
   const eq = eq3(ctx);
   const shaper = ctx.createWaveShaper();
   shaper.oversample = '2x';
   const comp = ctx.createDynamicsCompressor();
   const pan = typeof ctx.createStereoPanner === 'function' ? ctx.createStereoPanner() : null;
+  const width = t && hasWidth(t) ? buildWidth(ctx, widthOf(t)) : null;
   const fader = ctx.createGain();
+  const vca = ctx.createGain();
   const rev = ctx.createGain();
   const dly = ctx.createGain();
-  input.connect(eq[0]);
+  if (rack) { input.connect(rack.input); rack.output.connect(eq[0]); } else input.connect(eq[0]);
   eq[2].connect(shaper);
   shaper.connect(comp);
-  if (pan) { comp.connect(pan); pan.connect(fader); } else comp.connect(fader);
-  fader.connect(g.bus);
-  fader.connect(rev); rev.connect(g.reverbIn);
-  fader.connect(dly); dly.connect(g.delayIn);
+  let pre: AudioNode = comp;
+  if (pan) { comp.connect(pan); pre = pan; }
+  if (width) { pre.connect(width.input); pre = width.output; }
+  pre.connect(fader);
+  fader.connect(vca);
+  vca.connect(targetOf(g, node?.output ?? 'master'));
+  vca.connect(rev); rev.connect(g.reverbIn);
+  vca.connect(dly); dly.connect(g.delayIn);
+  const sends = new Map<string, GainNode>();
+  for (const s of node?.sends ?? []) {
+    const bus = g.buses.get(s.to);
+    if (!bus) continue;
+    const sg = ctx.createGain();
+    sg.gain.value = s.level;
+    (s.pre ? pre : vca).connect(sg);
+    sg.connect(bus.input);
+    sends.set(s.to, sg);
+  }
   let meter: AnalyserNode | null = null;
-  if (g.meters) { meter = ctx.createAnalyser(); meter.fftSize = 512; fader.connect(meter); }
-  return { input, eq, shaper, comp, pan, fader, meter, rev, dly, drive: -1 };
+  if (g.meters) { meter = ctx.createAnalyser(); meter.fftSize = 512; vca.connect(meter); }
+  if (t) rackParams(g, t.id, rack);
+  const lead = (rack?.latency ?? 0) + busLatency(g, node?.output);
+  return { input, rack, eq, shaper, comp, pan, width, fader, vca, meter, rev, dly, sends, drive: -1, lead };
+}
+
+/** The routing shape of a project: what the graph is built from, apart from levels and automatable values. */
+export function graphShape(p: Project): string {
+  const plan = buildPlan(p);
+  const parts = plan.order.map((id) => {
+    const n = plan.nodes[id];
+    const t = n.kind === 'track' ? p.tracks.find((x) => x.id === id) : undefined;
+    return [id, n.kind, n.output, n.sends.map((s) => `${s.to}${s.pre ? '<' : ''}`).join('+'), n.inserts.map(slotShape).join('|'),
+      n.sidechains.map((s) => `${s.slot}<${s.from}`).join('+'), n.vca ?? '', t && hasWidth(t) ? 'w' : ''].join('/');
+  });
+  return parts.join(';');
 }
 
 export function buildGraph(ctx: BaseAudioContext, p: Project, dest: AudioNode, opts: { meters?: boolean; masterFx?: boolean } = {}): StudioGraph {
   const masterFx = opts.masterFx ?? true;
+  const plan = buildPlan(p);
+  const bpm = tempoOf(p).bpmAt(0);
   const bus = ctx.createGain();
   bus.gain.value = 0.8; // same headroom as the song player graph
+  const masterRack = masterFx && plan.nodes.master.inserts.length ? buildRack(ctx, plan.nodes.master.inserts, { bpm }) : null;
   const masterEq = eq3(ctx);
   const masterComp = ctx.createDynamicsCompressor();
   const limiter = ctx.createDynamicsCompressor();
   const master = ctx.createGain();
-  bus.connect(masterEq[0]);
+  if (masterRack) { bus.connect(masterRack.input); masterRack.output.connect(masterEq[0]); } else bus.connect(masterEq[0]);
   masterEq[2].connect(masterComp);
   masterComp.connect(limiter);
   limiter.connect(master);
   master.connect(dest);
   let masterMeter: AnalyserNode | null = null;
   if (opts.meters) { masterMeter = ctx.createAnalyser(); masterMeter.fftSize = 1024; master.connect(masterMeter); }
-  // aux buses
+  // the built-in returns (Room and Echo), fed by the old reverb and echo sends
   const reverbIn = ctx.createGain();
   const verb = ctx.createConvolver();
   verb.buffer = impulse(ctx, Math.max(0.6, p.reverbSize));
@@ -129,22 +226,58 @@ export function buildGraph(ctx: BaseAudioContext, p: Project, dest: AudioNode, o
   const delayOut = ctx.createGain(); delayOut.gain.value = 0.5;
   delayIn.connect(delay); delay.connect(damp); damp.connect(feedback); feedback.connect(delay); damp.connect(delayOut); delayOut.connect(bus);
   const click = ctx.createGain(); click.gain.value = 0.5; click.connect(dest);
+  const racks: Rack[] = masterRack ? [masterRack] : [];
   const g: StudioGraph = {
-    ctx, strips: new Map(), bus, masterEq, masterComp, limiter, master, masterMeter, reverbIn, verb, delayIn, delay, feedback, click,
+    ctx, strips: new Map(), buses: new Map(), bus, masterRack, masterEq, masterComp, limiter, master, masterMeter, reverbIn, verb, delayIn, delay, feedback, click,
     noise: noiseBuffer(ctx), meters: !!opts.meters, hosts: new Map(), hostKeys: new Map(), tonicHz: midiToHz(p.tonicMidi),
+    plan, shape: graphShape(p), params: new Map(),
     dispose: () => {
       for (const h of g.hosts.values()) h.dispose();
       g.hosts.clear();
+      for (const r of racks) r.dispose();
       try { master.disconnect(); click.disconnect(); } catch { /* gone */ }
     },
   };
+  rackParams(g, 'master', masterRack);
   if (!masterFx) {
     // stems: flat master (no EQ/compression/limiting) so stems sum back to the mix before mastering
     for (const f of masterEq) f.gain.value = 0;
     masterComp.threshold.value = 0; masterComp.ratio.value = 1;
     limiter.threshold.value = 0; limiter.ratio.value = 1;
   }
-  for (const t of p.tracks) g.strips.set(t.id, makeStrip(g));
+  // buses: input -> inserts -> pan -> fader -> (meter) -> output; outputs are connected once every bus exists
+  for (const id of plan.order) {
+    const n = plan.nodes[id];
+    if (n.kind !== 'aux' && n.kind !== 'group') continue;
+    const input = ctx.createGain();
+    const rack = n.inserts.length ? buildRack(ctx, n.inserts, { bpm }) : null;
+    if (rack) racks.push(rack);
+    const pan = typeof ctx.createStereoPanner === 'function' ? ctx.createStereoPanner() : null;
+    const fader = ctx.createGain();
+    let tail: AudioNode = input;
+    if (rack) { input.connect(rack.input); tail = rack.output; }
+    if (pan) { tail.connect(pan); tail = pan; }
+    tail.connect(fader);
+    let meter: AnalyserNode | null = null;
+    if (g.meters) { meter = ctx.createAnalyser(); meter.fftSize = 512; fader.connect(meter); }
+    g.buses.set(id, { input, rack, pan, fader, meter });
+    rackParams(g, id, rack);
+  }
+  for (const [id, b] of g.buses) b.fader.connect(targetOf(g, plan.nodes[id].output));
+  for (const t of p.tracks) {
+    const s = makeStrip(g, t, bpm);
+    if (s.rack) racks.push(s.rack);
+    g.strips.set(t.id, s);
+  }
+  // sidechains: a compressor or gate listens to another track's or bus's output
+  for (const id of plan.order) {
+    for (const sc of plan.nodes[id].sidechains) {
+      const rack = id === 'master' ? masterRack : g.strips.get(id)?.rack ?? g.buses.get(id)?.rack;
+      const u = rack?.units.find((x) => x.slot.id === sc.slot);
+      const src = g.strips.get(sc.from)?.vca ?? g.buses.get(sc.from)?.fader;
+      if (u?.sc && src) src.connect(u.sc);
+    }
+  }
   applyMixToGraph(g, p, { masterFx, ramp: 0 });
   return g;
 }
@@ -155,7 +288,8 @@ function setP(param: AudioParam, v: number, now: number, ramp: number) {
 }
 
 export function ensureStrips(g: StudioGraph, p: Project): void {
-  for (const t of p.tracks) if (!g.strips.has(t.id)) g.strips.set(t.id, makeStrip(g));
+  // a track added since the graph was built plays through a plain strip to the master until the graph is rebuilt
+  for (const t of p.tracks) if (!g.strips.has(t.id)) g.strips.set(t.id, makeStrip(g, undefined, tempoOf(p).bpmAt(0)));
   ensureHosts(g, p);
 }
 
@@ -191,48 +325,127 @@ export async function prepareProject(p: Project, onProgress?: (done: number, tot
   return samples.ensure(specs, onProgress, signal);
 }
 
-/** Push mixer settings into the graph. Automated volume/pan are left to the automation scheduler. */
+const lane = (a: Record<string, AutoPoint[]> | undefined, key: string) => (a?.[key]?.length ?? 0) > 0;
+
+/** Insert parameters that follow the mixer (and not automation): set on the running nodes. */
+function applyRackValues(g: StudioGraph, owner: string, slots: FxSlot[] | undefined, auto: Record<string, AutoPoint[]> | undefined, now: number, ramp: number) {
+  const m = g.params.get(owner);
+  if (!m) return;
+  for (const s of slots ?? []) {
+    for (const q of autoParams(s.type)) {
+      const key = `fx:${s.id}:${q.key}`;
+      const targets = m.get(key);
+      if (!targets || lane(auto, key)) continue;
+      const v = slotNum(s, q.key);
+      for (const [param, map] of targets) setP(param, map(v), now, ramp);
+    }
+  }
+}
+
+/** Push mixer settings into the graph. Automated parameters are left to the automation scheduler. */
 export function applyMixToGraph(g: StudioGraph, p: Project, opts: { masterFx?: boolean; ramp?: number; force?: Set<string> } = {}): void {
   const ramp = opts.ramp ?? 0.03;
   const now = 'currentTime' in g.ctx ? g.ctx.currentTime : 0;
-  const audible = opts.force ?? audibleTracks(p);
+  const plan = buildPlan(p);
+  const audible = opts.force ?? plan.audible;
+  const busById = new Map((p.buses ?? []).map((b) => [b.id, b]));
   ensureStrips(g, p);
   for (const t of p.tracks) {
     const s = g.strips.get(t.id)!;
     const m = t.mix;
+    const A = t.automation;
     const on = audible.has(t.id);
-    setP(s.eq[0].gain, m.eq.low, now, ramp);
-    setP(s.eq[1].gain, m.eq.mid, now, ramp);
-    setP(s.eq[2].gain, m.eq.high, now, ramp);
+    if (!lane(A, 'eq.low')) setP(s.eq[0].gain, m.eq.low, now, ramp);
+    if (!lane(A, 'eq.mid')) setP(s.eq[1].gain, m.eq.mid, now, ramp);
+    if (!lane(A, 'eq.high')) setP(s.eq[2].gain, m.eq.high, now, ramp);
     if (s.drive !== m.drive) { s.shaper.curve = driveCurve(m.drive); s.drive = m.drive; }
-    setP(s.comp.threshold, m.comp.on ? m.comp.threshold : 0, now, ramp);
+    if (!lane(A, 'comp.threshold')) setP(s.comp.threshold, m.comp.on ? m.comp.threshold : 0, now, ramp);
     setP(s.comp.ratio, m.comp.on ? m.comp.ratio : 1, now, ramp);
     // fader carries mute/solo; when volume automation exists it is scheduled separately (scheduleAutomation)
     if (!on) setP(s.fader.gain, 0, now, ramp);
     else if (!t.automation.volume.length) setP(s.fader.gain, m.volume, now, ramp);
     if (s.pan && !t.automation.pan.length) setP(s.pan.pan, m.pan, now, ramp);
-    setP(s.rev.gain, m.reverb, now, ramp);
-    setP(s.dly.gain, m.delay, now, ramp);
+    if (s.width && !lane(A, 'width')) setP(s.width.side.gain, widthOf(t), now, ramp);
+    const vca = t.vca ? busById.get(t.vca) : undefined;
+    if (!(vca?.kind === 'vca' && lane(vca.automation, 'volume'))) setP(s.vca.gain, vca?.kind === 'vca' ? vca.volume : 1, now, ramp);
+    if (!lane(A, `send:${ROOM}`)) setP(s.rev.gain, m.reverb, now, ramp);
+    if (!lane(A, `send:${ECHO}`)) setP(s.dly.gain, m.delay, now, ramp);
+    for (const snd of t.sends ?? []) { const sg = s.sends.get(snd.bus); if (sg && !lane(A, `send:${snd.bus}`)) setP(sg.gain, snd.level, now, ramp); }
+    applyRackValues(g, t.id, t.inserts, A, now, ramp);
+  }
+  for (const b of p.buses ?? []) {
+    const s = g.buses.get(b.id);
+    if (!s) continue;
+    if (b.mute) setP(s.fader.gain, 0, now, ramp);
+    else if (!lane(b.automation, 'volume')) setP(s.fader.gain, b.volume, now, ramp);
+    if (s.pan && !lane(b.automation, 'pan')) setP(s.pan.pan, b.pan, now, ramp);
+    applyRackValues(g, b.id, b.inserts, b.automation, now, ramp);
   }
   const M = p.master;
   if (opts.masterFx !== false) {
-    setP(g.masterEq[0].gain, M.eq.low, now, ramp);
-    setP(g.masterEq[1].gain, M.eq.mid, now, ramp);
-    setP(g.masterEq[2].gain, M.eq.high, now, ramp);
+    if (!lane(M.automation, 'eq.low')) setP(g.masterEq[0].gain, M.eq.low, now, ramp);
+    if (!lane(M.automation, 'eq.mid')) setP(g.masterEq[1].gain, M.eq.mid, now, ramp);
+    if (!lane(M.automation, 'eq.high')) setP(g.masterEq[2].gain, M.eq.high, now, ramp);
     setP(g.masterComp.threshold, M.comp.on ? M.comp.threshold : 0, now, ramp);
     setP(g.masterComp.ratio, M.comp.on ? M.comp.ratio : 1, now, ramp);
     g.masterComp.attack.value = 0.01; g.masterComp.release.value = 0.2; g.masterComp.knee.value = 6;
     setP(g.limiter.threshold, M.limiter.on ? M.limiter.ceiling : 0, now, ramp);
     setP(g.limiter.ratio, M.limiter.on ? 20 : 1, now, ramp);
     g.limiter.knee.value = 0; g.limiter.attack.value = 0.001; g.limiter.release.value = 0.06;
+    applyRackValues(g, 'master', M.inserts, M.automation, now, ramp);
   }
-  setP(g.master.gain, M.volume, now, ramp);
+  if (!lane(M.automation, 'volume')) setP(g.master.gain, M.volume, now, ramp);
   setP(g.delay.delayTime, Math.min(3.9, (p.delay.beats * 60) / p.bpm), now, ramp);
   setP(g.feedback.gain, Math.min(0.85, p.delay.feedback), now, ramp);
 }
 
+const INST_MOD: Record<string, 'cut' | 'res' | 'wt' | 'fm'> = { 'inst:cut': 'cut', 'inst:res': 'res', 'inst:wt': 'wt', 'inst:fm': 'fm' };
+const ident = (v: number) => v;
+
+/** The AudioParams an automation lane drives, for a track, a bus or the master. */
+function laneTargets(g: StudioGraph, p: Project, owner: Owner, key: string): ParamTarget[] {
+  if (key.startsWith('fx:')) return g.params.get(owner.kind === 'master' ? 'master' : owner.kind === 'bus' ? owner.b.id : owner.t.id)?.get(key) ?? [];
+  if (owner.kind === 'master') {
+    if (key === 'volume') return [[g.master.gain, ident]];
+    const i = ['eq.low', 'eq.mid', 'eq.high'].indexOf(key);
+    return i >= 0 ? [[g.masterEq[i].gain, ident]] : [];
+  }
+  if (owner.kind === 'bus') {
+    const b = owner.b;
+    if (b.kind === 'vca') return key === 'volume' ? p.tracks.filter((t) => g.plan.nodes[t.id]?.vca === b.id).map((t) => [g.strips.get(t.id)!.vca.gain, ident] as ParamTarget) : [];
+    const s = g.buses.get(b.id);
+    if (!s) return [];
+    if (key === 'volume') return b.mute ? [] : [[s.fader.gain, ident]];
+    if (key === 'pan' && s.pan) return [[s.pan.pan, ident]];
+    return [];
+  }
+  const t = owner.t, s = g.strips.get(t.id);
+  if (!s) return [];
+  if (key === `send:${ROOM}`) return [[s.rev.gain, ident]];
+  if (key === `send:${ECHO}`) return [[s.dly.gain, ident]];
+  if (key.startsWith('send:')) { const sg = s.sends.get(key.slice(5)); return sg ? [[sg.gain, ident]] : []; }
+  const i = ['eq.low', 'eq.mid', 'eq.high'].indexOf(key);
+  if (i >= 0) return [[s.eq[i].gain, ident]];
+  if (key === 'comp.threshold') return [[s.comp.threshold, ident]];
+  if (key === 'width' && s.width) return [[s.width.side.gain, ident]];
+  const mod = INST_MOD[key];
+  if (mod) { const param = g.hosts.get(t.id)?.modParam(mod); return param ? [[param, ident]] : []; }
+  return [];
+}
+
+/** Schedule one lane from `fromBeat` (heard at `atTime`) up to `untilBeat`. */
+function scheduleLane(targets: ParamTarget[], pts: AutoPoint[], fallback: number, fromBeat: number, atTime: number, untilBeat: number, at: (beat: number) => number) {
+  for (const [param, map] of targets) {
+    param.cancelScheduledValues(atTime);
+    param.setValueAtTime(map(autoValue(pts, fromBeat, fallback)), atTime);
+    for (const pt of pts) if (pt.t > fromBeat && pt.t <= untilBeat) param.linearRampToValueAtTime(map(pt.v), at(pt.t));
+    if (untilBeat < Infinity) param.linearRampToValueAtTime(map(autoValue(pts, untilBeat, fallback)), at(untilBeat));
+  }
+}
+
 /**
- * Schedule volume/pan automation from `fromBeat` (heard at `atTime`) up to `untilBeat`.
+ * Schedule automation from `fromBeat` (heard at `atTime`) up to `untilBeat`: volume and pan, every other parameter
+ * in the registry (src/studio/mix/registry.ts) on tracks, buses and the master, and MIDI controller lanes.
  * Called at play start and at every loop wrap.
  */
 export function scheduleAutomation(g: StudioGraph, p: Project, fromBeat: number, atTime: number, untilBeat: number, audible = audibleTracks(p)): void {
@@ -253,6 +466,12 @@ export function scheduleAutomation(g: StudioGraph, p: Project, fromBeat: number,
       for (const pt of pts) if (pt.t > fromBeat && pt.t <= untilBeat) param.linearRampToValueAtTime(pt.v, at(pt.t));
       if (untilBeat < Infinity) param.linearRampToValueAtTime(autoValue(pts, untilBeat, fallback), at(untilBeat));
     }
+    // 3.0 (Phase 10): every other automatable parameter of the track
+    const owner: Owner = { kind: 'track', t };
+    for (const [a, pts] of activeLanes(p, owner)) {
+      if (a.id === 'volume' || a.id === 'pan') continue;
+      scheduleLane(laneTargets(g, p, owner, a.id), pts, a.value, fromBeat, atTime, untilBeat, at);
+    }
     // MIDI controller lanes (pitch bend in cents over the patch's bend range, mod wheel, aftertouch, expression as an
     // offset from full level) drive the host's modulation sources; the sustain pedal is applied to the notes (compile.ts)
     const host = g.hosts.get(t.id);
@@ -270,6 +489,10 @@ export function scheduleAutomation(g: StudioGraph, p: Project, fromBeat: number,
       for (const pt of pts) if (pt.t > fromBeat && pt.t <= untilBeat) param.linearRampToValueAtTime(map(pt.v), at(pt.t));
       if (untilBeat < Infinity) param.linearRampToValueAtTime(map(autoValue(pts, untilBeat, CC_DEFAULT[lane])), at(untilBeat));
     }
+  }
+  const owners: Owner[] = [...(p.buses ?? []).map((b): Owner => ({ kind: 'bus', b })), { kind: 'master' }];
+  for (const owner of owners) {
+    for (const [a, pts] of activeLanes(p, owner)) scheduleLane(laneTargets(g, p, owner, a.id), pts, a.value, fromBeat, atTime, untilBeat, at);
   }
 }
 
@@ -291,6 +514,8 @@ export function scheduleStudioEvent(g: StudioGraph, p: Project, ev: StudioEv, ti
   const host = g.hosts.get(ev.track);
   const s = g.strips.get(ev.track);
   if (!host || !s) return;
+  // insert latency on the track's way to the master: start earlier by that much so it stays in time
+  if (s.lead > 0) time = Math.max(0, time - s.lead);
   const T = tempoOf(p);
   if (ev.kind === 'note') {
     host.note(ev.n, time, Math.max(0.03, T.dur(ev.t, ev.d)), ev.d, T.bpmAt(ev.t));
@@ -405,6 +630,12 @@ export class StudioEngine {
     if (structural) this.events = compileEvents(p, { metronome: p.metronome.on, until: Math.max(projectEnd(p), p.loop.on ? p.loop.end : 0) + 64 });
     // render instrument samples for new or changed notes in the background (notes fall back to neighbours meanwhile)
     if (this.playing && prev && prev.tracks !== p.tracks) void prepareProject(p);
+    if (this.graph && this.playing && graphShape(p) !== this.graph.shape) {
+      // routing or insert effects changed: the graph is rebuilt from the new plan (playback goes on from here)
+      void this.play(this.position);
+      this.emit();
+      return;
+    }
     if (this.graph) {
       if (prev && prev.reverbSize !== p.reverbSize) this.graph.verb.buffer = impulse(this.graph.ctx, Math.max(0.6, p.reverbSize));
       applyMixToGraph(this.graph, p);
@@ -578,6 +809,7 @@ export class StudioEngine {
       return m;
     };
     for (const [id, s] of g.strips) if (s.meter) out[id] = peak(s.meter);
+    for (const [id, b] of g.buses) if (b.meter) out[id] = peak(b.meter);
     if (g.masterMeter) out.master = peak(g.masterMeter);
     return out;
   }
@@ -754,7 +986,9 @@ export async function renderProject(p: Project, opts: RenderOpts = {}): Promise<
   const T = tempoOf(p);
   const endBeat = projectEnd(p);
   // room for the instruments' own delay and reverb tails, beyond the default 3 s
-  const fx = Math.max(0, ...p.tracks.filter((t) => !opts.onlyTrack || t.id === opts.onlyTrack).map((t) => (t.patch ? fxTail(t.patch.params, T.bpmAt(0)) : 0)));
+  const bpm0 = T.bpmAt(0);
+  const buses = Math.max(0, rackTail(p.master.inserts, bpm0, fxTail), ...(p.buses ?? []).map((b) => rackTail(b.inserts, bpm0, fxTail)));
+  const fx = buses + Math.max(0, ...p.tracks.filter((t) => !opts.onlyTrack || t.id === opts.onlyTrack).map((t) => (t.patch ? fxTail(t.patch.params, bpm0) : 0) + rackTail(t.inserts, bpm0, fxTail)));
   const total = T.secAt(endBeat) + (opts.tail ?? Math.min(20, Math.max(3, fx + 0.5)));
   await prepareProject(p);
   const OAC: typeof OfflineAudioContext = (globalThis as unknown as { OfflineAudioContext: typeof OfflineAudioContext }).OfflineAudioContext;

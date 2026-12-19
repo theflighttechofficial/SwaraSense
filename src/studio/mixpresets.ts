@@ -4,8 +4,10 @@
 //     pan, EQ, compressor and reverb/echo sends per role. All of it lands on the normal mixer controls, so
 //     every value can be changed afterwards, and one undo puts the old mix back.
 //   - vocal presets set the same controls on one audio track.
+//   - 3.0 (Phase 10): quick mixes also put the drums in a stack bus with gentle glue compression, and dance mixes duck
+//     the bass under it (a sidechain compressor); the vocal chain adds inserts, a plate bus and delay throws.
 import { parsePlayer } from '../compose/part';
-import type { MasterMix, Project, Track, TrackMix } from './model';
+import { newBus, type AutoPoint, type Bus, type FxSlot, type MasterMix, type Project, type Track, type TrackMix } from './model';
 
 export type MixRole = 'lead' | 'vocal' | 'counter' | 'pad' | 'bass' | 'arp' | 'drums' | 'drone' | 'other';
 
@@ -35,6 +37,8 @@ export interface MixStyle {
   hint: string;
   roles: Record<MixRole, RoleMix>;
   master?: Partial<Pick<MasterMix, 'eq' | 'comp' | 'limiter'>>;
+  /** duck the bass under the drum stack (a sidechain compressor on bass tracks) */
+  duck?: boolean;
 }
 
 const COMP_VOCAL = { on: true, threshold: -20, ratio: 4 };
@@ -63,7 +67,7 @@ export const MIX_STYLES: MixStyle[] = [
     master: { comp: { on: true, threshold: -16, ratio: 2 }, limiter: { on: true, ceiling: -1 } },
   },
   {
-    id: 'club', name: 'Bass and beat', hint: 'Drums and bass lead the mix: kuthu, mass and dance numbers',
+    id: 'club', name: 'Bass and beat', hint: 'Drums and bass lead the mix: kuthu, mass and dance numbers. The bass ducks under the drums', duck: true,
     roles: {
       lead: { db: -2, pan: 0, reverb: 0.15, delay: 0.1 }, vocal: { db: -1, pan: 0, eq: { low: -5, mid: 2, high: 3 }, comp: { on: true, threshold: -20, ratio: 6 }, reverb: 0.12, delay: 0.1 },
       counter: { db: -8, pan: -0.35, reverb: 0.18 }, pad: { db: -13, pan: 0, reverb: 0.2, eq: { low: -6 } }, bass: { db: 0, pan: 0, eq: { low: 3 }, comp: { on: true, threshold: -16, ratio: 4 }, drive: 0.12 },
@@ -134,7 +138,85 @@ export function applyMixStyle(p: Project, style: MixStyle, measured?: Measured):
     return { ...t, mix };
   });
   const master = { ...p.master, ...(style.master?.eq ? { eq: style.master.eq } : { eq: { low: 0, mid: 0, high: 0 } }), ...(style.master?.comp ? { comp: style.master.comp } : {}), ...(style.master?.limiter ? { limiter: style.master.limiter } : {}) };
-  return { ...p, tracks, master, updatedAt: Date.now() };
+  return withMixBuses({ ...p, tracks, master, updatedAt: Date.now() }, style);
+}
+
+/** The drum stack bus a quick mix makes (a fixed id, so mixing again reuses it). */
+export const QM_DRUMS = 'bus_qm_drums';
+const QM_GLUE = 'fx_qm_glue';
+const duckId = (trackId: string) => `fx_qm_duck_${trackId}`;
+
+/**
+ * Buses for a quick mix: drum tracks that go straight to the master are stacked in one group bus with gentle glue
+ * compression, and a style with `duck` puts a sidechain compressor on the bass that listens to that stack. Running it
+ * again changes nothing more; a style without `duck` takes the ducking off.
+ */
+export function withMixBuses(p: Project, style: MixStyle): Project {
+  const hasDrums = p.tracks.some((t) => roleOf(t) === 'drums');
+  let buses = p.buses ?? [];
+  const glue: FxSlot = { id: QM_GLUE, type: 'comp', on: true, params: { threshold: -12, ratio: 2, attack: 0.02, release: 0.2, knee: 6, makeup: 1 } };
+  if (hasDrums) {
+    const old = buses.find((b) => b.id === QM_DRUMS);
+    const bus: Bus = old ? { ...old, inserts: [...old.inserts.filter((x) => x.id !== QM_GLUE), glue] } : { ...newBus('group', 'Drum stack', buses.length), id: QM_DRUMS, inserts: [glue] };
+    buses = old ? buses.map((b) => (b.id === QM_DRUMS ? bus : b)) : [...buses, bus];
+  }
+  const tracks = p.tracks.map((t) => {
+    let o: Track = t;
+    if (hasDrums && roleOf(t) === 'drums' && (!t.output || t.output === 'master')) o = { ...o, output: QM_DRUMS };
+    const ins = (o.inserts ?? []).filter((x) => x.id !== duckId(t.id));
+    if (style.duck && hasDrums && roleOf(t) === 'bass') ins.push({ id: duckId(t.id), type: 'comp', on: true, params: { threshold: -32, ratio: 4, attack: 0.003, release: 0.12, knee: 6, makeup: 0, sc: QM_DRUMS } });
+    if (ins.length || o.inserts) { o = { ...o, inserts: ins }; if (!ins.length) delete o.inserts; }
+    return o;
+  });
+  const out: Project = { ...p, tracks };
+  if (buses.length) out.buses = buses;
+  return out;
+}
+
+// ---------------------------------------------------------------- 3.0 (Phase 10): the vocal chain
+
+export const VC_PLATE = 'bus_vc_plate';
+export const VC_THROW = 'bus_vc_throw';
+
+/** Delay throws: the echo send opens on the last beat of each region (the end of a phrase) and closes after it. */
+export function throwPoints(t: Track): AutoPoint[] {
+  const pts: AutoPoint[] = [];
+  for (const r of [...t.regions].sort((a, b) => a.start - b.start)) {
+    const end = r.start + r.length;
+    pts.push({ t: Math.max(r.start, end - 1), v: 0 }, { t: Math.max(r.start, end - 0.75), v: 0.7 }, { t: end, v: 0.7 }, { t: end + 0.25, v: 0 });
+  }
+  return pts.filter((x, i, a) => !a.slice(i + 1).some((y) => Math.abs(y.t - x.t) < 1e-6)).sort((a, b) => a.t - b.t);
+}
+
+/**
+ * A full vocal chain on one track: parametric EQ (low cut, less mud, more presence and air), de-esser and compressor
+ * as inserts; a send to a shared plate-reverb bus; and delay throws on phrase ends through a shared tempo-delay bus.
+ * The channel's own compressor and the old room and echo sends are turned down, as the chain replaces them.
+ */
+export function applyVocalChain(p: Project, trackId: string): Project {
+  const buses = [...(p.buses ?? [])];
+  const ensure = (id: string, name: string, slot: FxSlot) => {
+    const i = buses.findIndex((b) => b.id === id);
+    if (i < 0) buses.push({ ...newBus('aux', name, buses.length), id, volume: 0.8, inserts: [slot] });
+  };
+  ensure(VC_PLATE, 'Vocal plate', { id: 'fx_vc_plate', type: 'convrev', on: true, params: { type: 'plate', decay: 1.8, predelay: 0.03, tone: 0.6, mix: 1, width: 1.2 } });
+  ensure(VC_THROW, 'Delay throw', { id: 'fx_vc_throw', type: 'echo', on: true, params: { sync: 0.75, feedback: 0.35, tone: 5000, pingpong: 1, mix: 1 } });
+  const chain: FxSlot[] = [
+    { id: 'fx_vc_eq', type: 'eq8', on: true, params: { 'b1.on': 1, 'b1.freq': 90, 'b2.on': 0, 'b3.freq': 300, 'b3.gain': -2, 'b6.freq': 3500, 'b6.gain': 3, 'b6.q': 0.8, 'b7.freq': 10000, 'b7.gain': 2 } },
+    { id: 'fx_vc_deess', type: 'deess', on: true, params: { freq: 6500, threshold: -32, ratio: 6 } },
+    { id: 'fx_vc_comp', type: 'comp', on: true, params: { threshold: -22, ratio: 3.5, attack: 0.005, release: 0.12, knee: 6, makeup: 4 } },
+  ];
+  const tracks = p.tracks.map((t) => {
+    if (t.id !== trackId) return t;
+    const ins = [...(t.inserts ?? []).filter((x) => !x.id.startsWith('fx_vc_')), ...chain];
+    const sends = [...(t.sends ?? []).filter((x) => x.bus !== VC_PLATE && x.bus !== VC_THROW), { bus: VC_PLATE, level: 0.25 }, { bus: VC_THROW, level: 0 }];
+    return {
+      ...t, inserts: ins, sends,
+      mix: { ...t.mix, comp: { ...t.mix.comp, on: false }, eq: { low: 0, mid: 0, high: 0 }, drive: 0, reverb: 0.05, delay: 0 },
+      automation: { ...t.automation, [`send:${VC_THROW}`]: throwPoints(t) },
+    };
+  });
+  return { ...p, buses, tracks };
 }
 
 /** Vocal sounds for one audio track. They only set the track's EQ, compressor, drive, pan and sends. */
