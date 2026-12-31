@@ -415,8 +415,8 @@ describe('library store', () => {
 describe('sound browser', () => {
   const items = factoryItems();
 
-  it('lists all 163 factory presets with a subcategory, genres and moods from the shared vocabulary', () => {
-    expect(items).toHaveLength(163); // the 133 of 2.0 preview 2, 29 added in Phase 5, the log drum of 3.0 Phase 7d
+  it('lists all 174 factory presets with a subcategory, genres and moods from the shared vocabulary', () => {
+    expect(items).toHaveLength(174); // the 133 of 2.0 preview 2, 29 added in Phase 5, the log drum of 3.0 Phase 7d, 9 for the world packs of Phase 15, 2 guide voices of Phase 16
     expect(items).toHaveLength(PRESETS.length);
     for (const p of PRESETS) {
       const m = FACTORY_META[p.id];
@@ -436,7 +436,7 @@ describe('sound browser', () => {
     expect(searchSounds(items, { q: 'carnatic violin' })[0].id).toBe('ind.violin');
     expect(searchSounds(items, { q: 'zzzz' })).toEqual([]);
     const drums = searchSounds(items, { kind: 'drums' });
-    expect(drums).toHaveLength(16);
+    expect(drums).toHaveLength(18);
     expect(drums.every((d) => d.engine === 'drumkit')).toBe(true);
   });
 

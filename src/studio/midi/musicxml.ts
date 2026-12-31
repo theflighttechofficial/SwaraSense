@@ -2,15 +2,19 @@
 // Dorico, Sibelius, Finale). One part per instrument track, the notes as stored (not strummed or arpeggiated),
 // quantised to a 1/24-beat grid, split at bar lines with ties, chords for notes that start together. Meter changes
 // and the starting tempo are written; key signatures are not (Carnatic ragas do not map onto them), so every note
-// carries its own accidental. Drums and audio tracks are left out.
+// carries its own accidental. In a song tuned off equal temperament (Phase 15) a note about a quarter tone away gets a
+// quarter-tone accidental; smaller differences are left to the ear, as in printed music. Drums and audio tracks are
+// left out.
 import { tempoOf, meterOf } from '../tempo';
 import { trackKeyOf } from '../exporter';
+import { syllableOf } from '../lyrics';
+import { centsOf } from '../tuning';
 import type { Project, Track } from '../model';
 
 /** Divisions per quarter note. */
 export const DIV = 24;
 
-interface QNote { s: number; e: number; keys: number[] }
+interface QNote { s: number; e: number; keys: number[]; /** lyric element (3.0, Phase 13) */ ly?: string }
 
 /** Representable durations (in divisions), longest first: [length, type, dots, triplet]. */
 const VALUES: [number, string, number, boolean][] = [
@@ -34,30 +38,61 @@ export function splitDuration(len: number): [number, string, number, boolean][] 
 const STEPS: [string, number][] = [['C', 0], ['C', 1], ['D', 0], ['D', 1], ['E', 0], ['F', 0], ['F', 1], ['G', 0], ['G', 1], ['A', 0], ['A', 1], ['B', 0]];
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
-function pitchXml(key: number): string {
+/** A key as [semitone, quarter tone]: whole keys, or just under half a semitone up or down (see voiceOf). */
+function splitKey(key: number): [number, number] {
   const k = Math.max(0, Math.min(127, Math.round(key)));
-  const [step, alter] = STEPS[k % 12];
+  return [k, Math.round((key - k) * 2) / 2];
+}
+
+function pitchXml(key: number): string {
+  const [k, q] = splitKey(key);
+  const [step, sharp] = STEPS[k % 12];
+  const alter = sharp + q;
   return `<pitch><step>${step}</step>${alter ? `<alter>${alter}</alter>` : ''}<octave>${Math.floor(k / 12) - 1}</octave></pitch>`;
 }
 
+/** The printed accidental of a quarter tone (whole keys leave it to the reading program). */
+function accidentalXml(key: number): string {
+  const [k, q] = splitKey(key);
+  if (!q) return '';
+  const alter = STEPS[k % 12][1] + q;
+  return `<accidental>${alter === -0.5 ? 'quarter-flat' : alter === 0.5 ? 'quarter-sharp' : 'three-quarters-sharp'}</accidental>`;
+}
+
+/** Cents from which a note counts as a quarter tone away. */
+const QUARTER = 35;
+
 /** The track's notes on the grid as one voice: notes that start together form a chord, each cut at the next onset. */
-function voiceOf(tr: Track): QNote[] {
-  const key = trackKeyOf(tr);
-  const raw: { s: number; e: number; k: number }[] = [];
+function voiceOf(p: Project, tr: Track): QNote[] {
+  const keyOf = trackKeyOf(tr);
+  const key = (m: number) => { const c = centsOf(p, m); return keyOf(m) + (c >= QUARTER ? 0.49 : c <= -QUARTER ? -0.49 : 0); };
+  const raw: { s: number; e: number; k: number; ly?: string }[] = [];
   for (const r of tr.regions) for (const n of r.notes ?? []) {
     if (n.t < 0 || n.t >= r.length) continue;
     const s = Math.round((r.start + n.t) * DIV), e = Math.round((r.start + Math.min(n.t + n.d, r.length)) * DIV);
-    if (e > s) raw.push({ s, e, k: key(n.p) });
+    if (e > s) raw.push({ s, e, k: key(n.p), ...(n.ly ? { ly: n.ly } : {}) });
   }
   raw.sort((a, b) => a.s - b.s || a.k - b.k);
   const out: QNote[] = [];
   for (const n of raw) {
     const last = out[out.length - 1];
-    if (last && last.s === n.s) { if (!last.keys.includes(n.k)) last.keys.push(n.k); last.e = Math.min(last.e, n.e); continue; }
+    if (last && last.s === n.s) { if (!last.keys.includes(n.k)) last.keys.push(n.k); last.e = Math.min(last.e, n.e); if (n.ly && !last.ly) last.ly = n.ly; continue; }
     if (last && last.e > n.s) last.e = n.s;
-    out.push({ s: n.s, e: n.e, keys: [n.k] });
+    out.push({ s: n.s, e: n.e, keys: [n.k], ...(n.ly ? { ly: n.ly } : {}) });
   }
-  return out.filter((n) => n.e > n.s);
+  const voice = out.filter((n) => n.e > n.s);
+  // syllables to lyric elements: where in its word each one is, and a line under the notes that hold it
+  const syl = voice.map((n) => syllableOf(n.ly));
+  let open = false;
+  voice.forEach((n, i) => {
+    const s = syl[i];
+    delete n.ly;
+    if (!s || s.hold) return;
+    const place = open ? (s.more ? 'middle' : 'end') : s.more ? 'begin' : 'single';
+    open = s.more;
+    n.ly = `<lyric number="1"><syllabic>${place}</syllabic><text>${esc(s.text)}</text>${syl[i + 1]?.hold ? '<extend/>' : ''}</lyric>`;
+  });
+  return voice;
 }
 
 const TRIPLET = '<time-modification><actual-notes>3</actual-notes><normal-notes>2</normal-notes></time-modification>';
@@ -66,7 +101,7 @@ const TRIPLET = '<time-modification><actual-notes>3</actual-notes><normal-notes>
  * A note (or chord, or rest) of `len` divisions: written as one or more note values, tied together, and tied to the
  * bar before (`tieIn`) or after (`tieOut`) when it crosses a bar line.
  */
-function noteXml(keys: number[] | null, len: number, tieIn: boolean, tieOut: boolean): string {
+function noteXml(keys: number[] | null, len: number, tieIn: boolean, tieOut: boolean, lyric = ''): string {
   const pieces = splitDuration(len);
   let x = '';
   pieces.forEach(([d, type, dots, trip], pi) => {
@@ -75,7 +110,7 @@ function noteXml(keys: number[] | null, len: number, tieIn: boolean, tieOut: boo
     const ties = `${stop ? '<tie type="stop"/>' : ''}${start ? '<tie type="start"/>' : ''}`;
     const tied = stop || start ? `<notations>${stop ? '<tied type="stop"/>' : ''}${start ? '<tied type="start"/>' : ''}</notations>` : '';
     (keys ?? [null]).forEach((k, i) => {
-      x += `<note>${i > 0 ? '<chord/>' : ''}${k === null ? '<rest/>' : pitchXml(k)}<duration>${d}</duration>${ties}<voice>1</voice><type>${type}</type>${'<dot/>'.repeat(dots)}${trip ? TRIPLET : ''}${tied}</note>`;
+      x += `<note>${i > 0 ? '<chord/>' : ''}${k === null ? '<rest/>' : pitchXml(k)}<duration>${d}</duration>${ties}<voice>1</voice><type>${type}</type>${'<dot/>'.repeat(dots)}${k === null ? '' : accidentalXml(k)}${trip ? TRIPLET : ''}${tied}${pi === 0 && i === 0 && !tieIn ? lyric : ''}</note>`;
     });
   });
   return x;
@@ -90,7 +125,7 @@ export function projectToMusicXml(p: Project): string {
   const bpm = Math.round(tempoOf(p).bpmAt(0));
   const parts = tracks.map((t, i) => `<score-part id="P${i + 1}"><part-name>${esc(t.name)}</part-name></score-part>`).join('');
   const body = tracks.map((t, i) => {
-    const notes = voiceOf(t);
+    const notes = voiceOf(p, t);
     const keys = notes.flatMap((n) => n.keys);
     const avg = keys.length ? keys.reduce((a, b) => a + b, 0) / keys.length : 60;
     const clef = avg < 55 ? '<clef><sign>F</sign><line>4</line></clef>' : '<clef><sign>G</sign><line>2</line></clef>';
@@ -111,7 +146,7 @@ export function projectToMusicXml(p: Project): string {
         const n = notes[k];
         const s = Math.max(n.s, bs), e = Math.min(n.e, be);
         if (s > pos) x += noteXml(null, s - pos, false, false);
-        x += noteXml(n.keys, e - s, n.s < bs, n.e > be);
+        x += noteXml(n.keys, e - s, n.s < bs, n.e > be, n.ly);
         pos = e;
       }
       if (be > pos) x += noteXml(null, be - pos, false, false);

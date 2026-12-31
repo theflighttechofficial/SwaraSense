@@ -99,7 +99,8 @@ async function recordCompressed(): Promise<{ bytes: Uint8Array; type: string } |
   rec.ondataavailable = (e) => { if (e.data.size) chunks.push(e.data); };
   const stopped = new Promise<void>((r) => { rec.onstop = () => r(); });
   rec.start();
-  await new Promise((r) => setTimeout(r, 1300));
+  // timed on the audio clock, not the wall clock: on a busy machine the stream starts late
+  for (const t0 = ctx.currentTime; ctx.currentTime < t0 + 2;) await new Promise((r) => setTimeout(r, 50));
   rec.stop();
   await stopped;
   osc.stop();

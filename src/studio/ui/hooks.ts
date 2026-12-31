@@ -3,6 +3,7 @@ import { useEffect, useState, useSyncExternalStore } from 'react';
 import { player } from '../../engine/player';
 import { studioEngine } from '../engine';
 import { useStudio } from '../store';
+import { liveSongChanged } from './liveStore';
 
 let wired = false;
 /** Keep the engine on the latest project, and never let the song player and the Studio play at once. */
@@ -10,7 +11,8 @@ export function wireEngine(): void {
   if (wired) return;
   wired = true;
   studioEngine.setProject(useStudio.getState().project);
-  useStudio.subscribe((s, prev) => { if (s.project !== prev.project) studioEngine.setProject(s.project); });
+  // (while live loops play, the engine plays a project made from the song)
+  useStudio.subscribe((s, prev) => { if (s.project !== prev.project && !liveSongChanged(s.project, prev.project)) studioEngine.setProject(s.project); });
   player.onChange(() => { if (player.playing && studioEngine.playing) studioEngine.pause(); });
   studioEngine.onChange(() => { if (studioEngine.playing && player.playing) player.pause(); });
 }
@@ -36,6 +38,22 @@ export function usePosition(): number {
     return () => { off(); cancelAnimationFrame(raf); };
   }, []);
   return pos;
+}
+
+/** The beat of the live loops that play, in steps of half a beat: views that show what plays need no more. -1 when none do. */
+export function useLiveBeat(): number {
+  const [beat, setBeat] = useState(-1);
+  useEffect(() => {
+    let raf = 0;
+    const loop = () => {
+      setBeat(studioEngine.live && studioEngine.playing ? Math.floor(studioEngine.beat * 2 + 1e-6) / 2 : -1);
+      if (studioEngine.live) raf = requestAnimationFrame(loop);
+    };
+    const off = studioEngine.onChange(() => { cancelAnimationFrame(raf); loop(); });
+    loop();
+    return () => { off(); cancelAnimationFrame(raf); };
+  }, []);
+  return beat;
 }
 
 /** Meter levels (peak, linear) per track id and 'master', ~30 fps while playing. */

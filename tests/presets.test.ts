@@ -25,7 +25,7 @@ describe('factory presets', () => {
     // and they keep their relative order
     const order = PRESETS.map((p) => p.id).filter((id) => before.some((b) => b.id === id));
     expect(order).toEqual(before.map((b) => b.id));
-    expect(KITS).toHaveLength(16);
+    expect(KITS).toHaveLength(18);
   });
 
   test('ids are unique and no preset duplicates another', () => {

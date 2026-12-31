@@ -24,6 +24,15 @@ export const TALAS: Record<string, Tala> = {
   // 3.0 (Phase 7d): Hindustani talas. Claps are tali, a wave is khali (the open vibhag).
   teentaal: { id: 'teentaal', name: 'Teentaal (Hindustani)', beats: 16, groups: [4, 4, 4, 4], angas: ['clap', '-', '-', '-', 'clap', '-', '-', '-', 'wave', '-', '-', '-', 'clap', '-', '-', '-'], bar: 4, note: '16 counts · 4+4+4+4 · khali on 9' },
   rupak: { id: 'rupak', name: 'Rupak (Hindustani)', beats: 7, groups: [3, 2, 2], angas: ['wave', '-', '-', 'clap', '-', 'clap', '-'], bar: 7, note: '7 counts · 3+2+2 · starts on khali' },
+  // 3.0 (Phase 15): Arabic iqa'at. A clap is a dum (the low stroke), a wave a tek (the high one); strokes between the
+  // counts belong to the percussion player (src/compose/composers/world.ts).
+  maqsum: { id: 'maqsum', name: 'Maqsum (Arabic)', beats: 4, groups: [2, 2], angas: ['clap', '-', 'clap', 'wave'], bar: 4, note: '4 counts · dum tek - tek dum - tek' },
+  baladi: { id: 'baladi', name: 'Baladi (Arabic)', beats: 4, groups: [2, 2], angas: ['clap', '-', 'clap', 'wave'], bar: 4, note: '4 counts · dum dum - tek dum - tek' },
+  saidi: { id: 'saidi', name: "Sa'idi (Arabic)", beats: 4, groups: [2, 2], angas: ['clap', '-', 'clap', 'wave'], bar: 4, note: '4 counts · dum tek - dum dum - tek · dance' },
+  samai: { id: 'samai', name: "Sama'i thaqil (Arabic)", beats: 10, groups: [3, 2, 2, 3], angas: ['clap', '-', '-', 'wave', '-', 'clap', 'clap', 'wave', '-', '-'], bar: 10, note: '10 counts · 3+2+2+3' },
+  // Javanese gong cycles, counted from the gong. A clap is the gong or a kenong, a wave a kempul.
+  lancaran: { id: 'lancaran', name: 'Lancaran (gamelan)', beats: 16, groups: [4, 4, 4, 4], angas: ['clap', '-', '-', '-', 'clap', '-', 'wave', '-', 'clap', '-', 'wave', '-', 'clap', '-', 'wave', '-'], bar: 4, note: '16 counts · gong on 1, a kenong every 4' },
+  ketawang: { id: 'ketawang', name: 'Ketawang (gamelan)', beats: 16, groups: [8, 8], angas: ['clap', '-', '-', '-', '-', '-', '-', '-', 'clap', '-', '-', '-', 'wave', '-', '-', '-'], bar: 4, note: '16 counts · gong on 1, kenong on 9 · calm' },
 };
 
 export function lineBeatsFor(tala: Tala): number {

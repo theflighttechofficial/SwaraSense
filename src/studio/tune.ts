@@ -108,15 +108,19 @@ export async function detectPitch(x: Float32Array, sr: number, yieldFn: Yield = 
 
 const midiOf = (f: number) => 69 + 12 * Math.log2(f / 440);
 
-/** Nearest allowed MIDI note. `pcs` are pitch classes relative to `tonicMidi`. */
+/**
+ * Nearest allowed pitch (MIDI). `pcs` are pitch classes relative to `tonicMidi`; they may be fractions, for a scale tuned
+ * off equal temperament (3.0, Phase 15).
+ */
 export function nearestAllowed(m: number, tonicMidi: number, pcs: number[] | null): number {
   if (!pcs || !pcs.length) return Math.round(m);
   let best = Math.round(m), dist = Infinity;
-  for (let c = Math.floor(m) - 6; c <= Math.ceil(m) + 6; c++) {
-    const pc = (((c - tonicMidi) % 12) + 12) % 12;
-    if (!pcs.includes(pc)) continue;
-    const dd = Math.abs(m - c);
-    if (dd < dist) { dist = dd; best = c; }
+  for (const pc of pcs) {
+    const low = tonicMidi + pc + 12 * Math.floor((m - tonicMidi - pc) / 12);
+    for (const c of [low, low + 12]) {
+      const dd = Math.abs(m - c);
+      if (dd < dist - 1e-9 || (dd < dist + 1e-9 && c < best)) { dist = dd; best = c; }
+    }
   }
   return best;
 }

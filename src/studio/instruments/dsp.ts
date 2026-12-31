@@ -344,6 +344,9 @@ export const BODIES: Record<string, BodyDef> = {
   sarod: { modes: [['peaking', 240, 3, 4], ['peaking', 900, 2, 5], ['peaking', 2600, 2, 3]], hp: 80, decay: 1.2 },
   banjo: { modes: [['peaking', 310, 3, 6], ['peaking', 2200, 2, 5]], hp: 120, decay: 0.55 },
   koto: { modes: [['peaking', 180, 3, 4], ['peaking', 700, 2, 3]], hp: 70, decay: 1.2 },
+  // 3.0 (Phase 15): a deep bowl back and gut or nylon courses, warm and short; and a skin-bridged zither, bright
+  oud: { modes: [['peaking', 118, 4, 7], ['peaking', 235, 3, 5], ['peaking', 640, 2, 3], ['peaking', 1900, 1.5, 2]], lp: 5200, hp: 60, decay: 0.8 },
+  qanun: { modes: [['peaking', 260, 3, 4], ['peaking', 980, 2, 4], ['peaking', 3400, 2, 4]], hp: 110, decay: 1 },
   synth: { modes: [], decay: 1 },
 };
 
@@ -449,6 +452,12 @@ export const MALLETS: Record<string, MalletDef> = {
   bowl: { r: [1, 2.71, 5.15], a: [1, 0.5, 0.25], d: [1, 0.7, 0.5], T: 9, beat: 1.1, click: 0.1 },
   crotales: { r: [1, 2.32, 4.25, 6.63], a: [1, 0.5, 0.3, 0.15], d: [1, 0.7, 0.5, 0.4], T: 4, click: 0.4 },
   jaltarang: { r: [1, 2.02, 3.1], a: [1, 0.3, 0.12], d: [1, 0.4, 0.2], T: 1.6, beat: 0.9, click: 0.35 },
+  // 3.0 (Phase 15): Javanese gamelan metals. Bronze bars (saron: bare and bright; gender: thin, over resonators, long),
+  // kettles (bonang, with its strong partial a fifth or so up) and a great gong that beats slowly (ombak).
+  saron: { r: [1, 2.39, 2.78, 4.75, 5.96], a: [1, 0.32, 0.4, 0.2, 0.12], d: [1, 0.55, 0.45, 0.3, 0.2], T: 1.7, beat: 0.5, click: 0.6 },
+  gender: { r: [1, 2.01, 2.57, 4.05], a: [1, 0.16, 0.12, 0.05], d: [1, 0.45, 0.35, 0.2], T: 5, beat: 0.9, click: 0.12 },
+  bonang: { r: [1, 1.52, 3.46, 3.92], a: [1, 0.42, 0.24, 0.16], d: [1, 0.6, 0.35, 0.3], T: 1.9, beat: 0.7, click: 0.35 },
+  gong: { r: [1, 1.49, 1.67, 2, 2.67, 2.98, 3.98], a: [1, 0.3, 0.22, 0.42, 0.14, 0.1, 0.06], d: [1, 0.7, 0.55, 0.65, 0.4, 0.35, 0.25], T: 7, beat: 1.8, click: 0.15 },
 };
 
 export interface MalletParams { model: string; hard: number; decay: number; tone: number }

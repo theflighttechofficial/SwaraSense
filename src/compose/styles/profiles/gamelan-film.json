@@ -1,0 +1,187 @@
+{
+  "schema": 1,
+  "id": "gamelanFilm",
+  "name": "Gamelan film score",
+  "group": "World: Gamelan",
+  "blurb": "Gamelan metals over film drums and low strings: a build from a single line to a full, driving cue.",
+  "feel": "Hypnotic and growing: interlocking metals first, then big drums, with the gong on every cycle.",
+  "tempo": {
+    "min": 84,
+    "max": 116,
+    "default": 100
+  },
+  "meter": {
+    "talas": [
+      "lancaran",
+      "keherwa"
+    ],
+    "nadai": [
+      4
+    ],
+    "swing": 0,
+    "groove": "straight"
+  },
+  "forms": [
+    {
+      "id": "cue",
+      "name": "Cue (builds to the end)",
+      "sections": [
+        {
+          "kind": "intro",
+          "name": "Metals alone",
+          "lines": 2,
+          "energy": 0.35,
+          "players": [
+            "melody",
+            "keys"
+          ]
+        },
+        {
+          "kind": "composed",
+          "name": "Gongs and strings",
+          "lines": 2,
+          "energy": 0.55,
+          "players": [
+            "melody",
+            "keys",
+            "bass",
+            "strings"
+          ]
+        },
+        {
+          "kind": "pallavi",
+          "name": "Drums enter",
+          "lines": 3,
+          "energy": 0.75
+        },
+        {
+          "kind": "interlude",
+          "name": "Breath",
+          "lines": 1,
+          "energy": 0.4,
+          "players": [
+            "keys",
+            "strings"
+          ]
+        },
+        {
+          "kind": "drop",
+          "name": "Full cue",
+          "lines": 3,
+          "energy": 1
+        }
+      ]
+    },
+    {
+      "id": "loop",
+      "name": "Loop",
+      "sections": [
+        {
+          "kind": "pallavi",
+          "name": "Full cue",
+          "lines": 2,
+          "energy": 0.9
+        }
+      ]
+    }
+  ],
+  "players": {
+    "melody": {
+      "style": "balungan",
+      "complexity": [
+        0.4,
+        0.7
+      ],
+      "intensity": [
+        0.5,
+        0.8
+      ],
+      "instrument": "world.gender"
+    },
+    "keys": {
+      "style": "bonang",
+      "complexity": [
+        0.55,
+        0.9
+      ],
+      "intensity": [
+        0.5,
+        0.75
+      ],
+      "instrument": "world.bonang"
+    },
+    "strings": {
+      "style": "section",
+      "complexity": [
+        0.1,
+        0.4
+      ],
+      "intensity": [
+        0.45,
+        0.75
+      ],
+      "instrument": "str.section"
+    },
+    "bass": {
+      "style": "gongan",
+      "complexity": [
+        0.4,
+        0.7
+      ],
+      "intensity": [
+        0.6,
+        0.9
+      ],
+      "instrument": "world.gong"
+    },
+    "drums": {
+      "style": "epic",
+      "complexity": [
+        0.4,
+        0.7
+      ],
+      "intensity": [
+        0.6,
+        0.9
+      ],
+      "instrument": "kit.cinematic"
+    },
+    "fills": {
+      "style": "epic",
+      "complexity": [
+        0.3,
+        0.6
+      ],
+      "intensity": [
+        0.5,
+        0.8
+      ],
+      "instrument": "kit.cinematic"
+    }
+  },
+  "chords": {
+    "mode": "drone"
+  },
+  "gamaka": {
+    "style": "western",
+    "depth": 0
+  },
+  "melody": {
+    "feel": "heroic",
+    "hook": "loop4",
+    "register": "mid"
+  },
+  "mix": {
+    "reverb": 0.4,
+    "drone": false
+  },
+  "scales": [
+    "gamelan-slendro",
+    "gamelan-pelog-lima"
+  ],
+  "notes": [
+    "Assumption to check: the slendro and pelog tunings (in cents) and the gong cycle are common textbook ones (docs/WORLD_PACKS.md); every gamelan has its own tuning, and RESEARCH.md has no source for them.",
+    "The skeleton melody, the bonang and the drum follow simple rules of this program, not the repertoire.",
+    "The strings hold Sa and Pa only: chords in equal temperament would beat against the metals."
+  ]
+}

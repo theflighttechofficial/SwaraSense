@@ -110,10 +110,11 @@ function rise(x: Float32Array, t: number): number {
   return e(t, t + 0.04) / Math.max(1e-12, e(t - 0.04, t));
 }
 
+const f1 = (v: number) => v.toFixed(1), f2 = (v: number) => v.toFixed(2);
+
 export async function playChecks(): Promise<Check[]> {
   const out: Check[] = [];
   const add = (name: string, ok: boolean, detail: string) => out.push({ name, ok, detail });
-  const f1 = (v: number) => v.toFixed(1), f2 = (v: number) => v.toFixed(2);
 
   // articulations on a realtime synth: staccato length, accent and ghost level
   {
@@ -360,9 +361,18 @@ export async function playChecks(): Promise<Check[]> {
     add('Parts written by the 3.0 players render cleanly', bad === 0 && level > 1e-3 && peak <= 1, `${p.tracks.length} tracks (${jobs.map((j) => j.settings.composer).join(', ')}): rms ${dB(level).toFixed(1)} dBFS, peak ${f2(peak)}, ${bad} bad samples`);
   }
 
-  // Phase 7b/7d: each player-built profile (South Indian, Kannada and Hindi film, the world packs), built as a Studio
-  // project, renders 16 beats from its biggest section on its own presets, through the normal master chain
-  for (const prof of PROFILES.filter((x) => !x.legacy)) {
+  return out;
+}
+
+/**
+ * Phase 7b/7d: each player-built profile (South Indian, Kannada and Hindi film, the world packs), built as a Studio
+ * project, renders 16 beats from its biggest section on its own presets, through the normal master chain. `part` of
+ * `parts` runs a share of them, so several pages can do the work side by side.
+ */
+export async function styleChecks(part = 0, parts = 1): Promise<Check[]> {
+  const out: Check[] = [];
+  const add = (name: string, ok: boolean, detail: string) => out.push({ name, ok, detail });
+  for (const prof of PROFILES.filter((x) => !x.legacy).filter((_, i) => i % parts === part)) {
     const src = projectFromProfile(prof, { seed: 11, raga: 'mohanam' });
     const ctx = contextFor(src);
     const big = [...ctx.sections].sort((a, c) => c.energy - a.energy || a.start - c.start)[0];

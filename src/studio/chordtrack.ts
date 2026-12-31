@@ -3,8 +3,9 @@
 import { contextFromProject, parseContext, type ChordEvent, type MusicalContext } from '../compose/context';
 import { blockVoicing, progressionIdeas, rankChords, suggestProgressions, type HarmonyMode } from '../compose/chords';
 import { parsePlayer } from '../compose/part';
+import type { PersonalPrior } from '../compose/personal';
 import type { NoteEv } from '../generate/types';
-import type { Project, StudioNote, Track } from './model';
+import { isGuide, type Project, type StudioNote, type Track } from './model';
 
 /** The chord track, in time order (empty when the project has none). */
 export function chordsOf(p: Project): ChordEvent[] {
@@ -23,7 +24,7 @@ export function withChords(p: Project, chords: readonly ChordEvent[]): Project {
 
 /** The track that carries the tune: the lead (generator role 'lead'), else the instrument track with most notes. */
 export function leadTrackOf(p: Project): Track | undefined {
-  const inst = p.tracks.filter((t) => t.kind === 'instrument' && t.role !== 'drone' && t.role !== 'pad' && t.role !== 'bass');
+  const inst = p.tracks.filter((t) => t.kind === 'instrument' && t.role !== 'drone' && t.role !== 'pad' && t.role !== 'bass' && !isGuide(p, t));
   const count = (t: Track) => t.regions.reduce((a, r) => a + (r.notes?.length ?? 0), 0);
   // the generator's lead, else the track a melody player writes (projects from a style profile), else the busiest
   return inst.find((t) => t.role === 'lead') ?? inst.find((t) => parsePlayer(t.player)?.composer === 'melody') ?? [...inst].sort((a, b) => count(b) - count(a))[0];
@@ -50,8 +51,8 @@ export function suggestFor(p: Project, mode: HarmonyMode, seed: number, count = 
 }
 
 /** The same progressions as suggestFor, one harmoniser run per step (see progressionIdeas), for the UI thread. */
-export function suggestSteps(p: Project, mode: HarmonyMode, seed: number, count = 5): Generator<ChordEvent[] | null, void, void> {
-  return progressionIdeas(harmonyContext(p), { mode }, seed, count);
+export function suggestSteps(p: Project, mode: HarmonyMode, seed: number, count = 5, prior?: PersonalPrior): Generator<ChordEvent[] | null, void, void> {
+  return progressionIdeas(harmonyContext(p), { mode, ...(prior ? { prior } : {}) }, seed, count);
 }
 
 /** Raga-safe chords for a span, best fit to the melody first. */

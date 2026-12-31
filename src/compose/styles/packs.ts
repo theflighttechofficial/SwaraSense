@@ -61,6 +61,23 @@ export const PACKS: readonly StylePack[] = [
     sounds: ['ind.sitar', 'ind.sarangi', 'ind.bansuri', 'ind.santoor', 'ind.harmonium', 'kit.hindustani'],
     notes: ['Assumption to check: the thaat-to-melakarta mapping, the teentaal and rupak shapes; RESEARCH.md has no Hindustani source.', 'Meend (Hindustani glides) use the Carnatic gamaka style for now.'],
   },
+  // Phase 15: scales with their own cents (src/theory/scales.ts)
+  {
+    id: 'maqam', name: 'Arabic maqam', group: 'World: Arabic maqam',
+    blurb: "Rast, Bayati and Hijaz with their quarter tones, the maqsum, baladi, sa'idi and sama'i rhythms, and oud, ney, qanun and darbuka.",
+    ragas: ['maqam-bayati', 'maqam-hijaz', 'maqam-rast'],
+    talas: ['maqsum', 'baladi', 'saidi', 'samai'], tempo: [84, 140],
+    sounds: ['world.oud', 'world.ney', 'world.qanun', 'kit.arabic'],
+    notes: ["Assumption to check: the maqam intervals and the iqa' strokes (docs/WORLD_PACKS.md); RESEARCH.md has no source for them.", 'Not done: moving to a related maqam in the middle of a piece (a section cannot change scale yet).'],
+  },
+  {
+    id: 'gamelan', name: 'Javanese gamelan', group: 'World: Gamelan',
+    blurb: 'Slendro and pelog in cents, the lancaran and ketawang gong cycles, and saron, gender, bonang, gong and kendang.',
+    ragas: ['gamelan-slendro', 'gamelan-pelog-lima', 'gamelan-pelog'],
+    talas: ['lancaran', 'ketawang', 'keherwa'], tempo: [50, 132],
+    sounds: ['world.saron', 'world.gender', 'world.bonang', 'world.gong', 'kit.gamelan'],
+    notes: ['Assumption to check: the tunings in cents and the gong cycles (docs/WORLD_PACKS.md); every gamelan has a tuning of its own.', 'Not done: irama (the tempo levels at which the inner parts double).'],
+  },
 ];
 
 export const PACK_BY_ID: Record<string, StylePack> = Object.fromEntries(PACKS.map((p) => [p.id, p]));

@@ -1,0 +1,177 @@
+{
+  "schema": 1,
+  "id": "gamelanKetawang",
+  "name": "Ketawang (soft style, pelog)",
+  "group": "World: Gamelan",
+  "blurb": "A slow, floating gamelan piece in five-note pelog: soft bronze keys, a bamboo flute line above, and one gong every sixteen counts.",
+  "feel": "Still and spacious: long notes that overlap, a flute that drifts over them, very light drumming.",
+  "tempo": {
+    "min": 50,
+    "max": 76,
+    "default": 60
+  },
+  "meter": {
+    "talas": [
+      "ketawang"
+    ],
+    "nadai": [
+      4
+    ],
+    "swing": 0,
+    "groove": "straight"
+  },
+  "forms": [
+    {
+      "id": "full",
+      "name": "Full piece",
+      "sections": [
+        {
+          "kind": "intro",
+          "name": "Buka (opening)",
+          "lines": 1,
+          "energy": 0.25,
+          "players": [
+            "melody"
+          ]
+        },
+        {
+          "kind": "pallavi",
+          "name": "Main part",
+          "lines": 2,
+          "energy": 0.4
+        },
+        {
+          "kind": "charanam",
+          "name": "High part",
+          "lines": 2,
+          "energy": 0.5
+        },
+        {
+          "kind": "pallavi",
+          "name": "Main part",
+          "lines": 2,
+          "energy": 0.55
+        },
+        {
+          "kind": "charanam",
+          "name": "High part",
+          "lines": 2,
+          "energy": 0.6
+        },
+        {
+          "kind": "pallavi",
+          "name": "Main part",
+          "lines": 1,
+          "energy": 0.5
+        },
+        {
+          "kind": "outro",
+          "name": "Slowing to the gong",
+          "lines": 1,
+          "energy": 0.35,
+          "tempo": 0.75
+        }
+      ]
+    },
+    {
+      "id": "loop",
+      "name": "Two cycles",
+      "sections": [
+        {
+          "kind": "pallavi",
+          "name": "Main part",
+          "lines": 2,
+          "energy": 0.5
+        }
+      ]
+    }
+  ],
+  "players": {
+    "melody": {
+      "style": "balungan",
+      "complexity": [
+        0.1,
+        0.25
+      ],
+      "intensity": [
+        0.35,
+        0.6
+      ],
+      "instrument": "world.gender"
+    },
+    "counter": {
+      "style": "heterophony",
+      "complexity": [
+        0.3,
+        0.6
+      ],
+      "intensity": [
+        0.35,
+        0.55
+      ],
+      "instrument": "ind.bansuri"
+    },
+    "keys": {
+      "style": "bonang",
+      "complexity": [
+        0.2,
+        0.45
+      ],
+      "intensity": [
+        0.3,
+        0.5
+      ],
+      "instrument": "world.bonang"
+    },
+    "bass": {
+      "style": "gongan",
+      "complexity": [
+        0.3,
+        0.6
+      ],
+      "intensity": [
+        0.5,
+        0.75
+      ],
+      "instrument": "world.gong"
+    },
+    "perc": {
+      "style": "kendang",
+      "complexity": [
+        0.1,
+        0.35
+      ],
+      "intensity": [
+        0.3,
+        0.5
+      ],
+      "instrument": "kit.gamelan"
+    }
+  },
+  "chords": {
+    "mode": "drone"
+  },
+  "gamaka": {
+    "style": "western",
+    "depth": 0.1
+  },
+  "melody": {
+    "feel": "calm",
+    "hook": "loop4",
+    "register": "mid"
+  },
+  "mix": {
+    "reverb": 0.45,
+    "drone": false
+  },
+  "scales": [
+    "gamelan-pelog-lima",
+    "gamelan-pelog",
+    "gamelan-slendro"
+  ],
+  "notes": [
+    "Assumption to check: the slendro and pelog tunings (in cents) and the gong cycle are common textbook ones (docs/WORLD_PACKS.md); every gamelan has its own tuning, and RESEARCH.md has no source for them.",
+    "The skeleton melody, the bonang and the drum follow simple rules of this program, not the repertoire.",
+    "No suling (gamelan flute) preset: the bansuri, also a bamboo flute, stands in."
+  ]
+}

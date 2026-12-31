@@ -1,0 +1,65 @@
+/* Live loops (Phase 17): a grid of tracks by sections. */
+.st-live { display: flex; flex-direction: column; height: 100%; min-height: 0; }
+.st-lv-bar { display: flex; align-items: center; gap: 8px 12px; padding: 7px 10px; flex-wrap: wrap; border-bottom: 1px solid var(--s-line); background: var(--s-panel); flex: none; }
+.st-lv-says { margin: 0; color: var(--s-ink2); font-size: 12px; line-height: 1.4; flex: 1 1 260px; min-width: 0; }
+.st-live > .st-lv-says { padding: 26px; text-align: center; flex: none; }
+.st-lv-counts { display: flex; gap: 7px; }
+.st-lv-counts span { display: flex; gap: 2px; }
+.st-lv-counts b { width: 19px; height: 19px; display: grid; place-items: center; border-radius: 5px; font: 600 10.5px var(--mono); color: var(--s-ink3); background: var(--s-raise); }
+.st-lv-counts b.sam { box-shadow: inset 0 0 0 1px var(--s-accent); color: var(--s-accent); }
+.st-lv-counts b.now { background: var(--s-accent); color: #1b1300; }
+
+.st-lv-scroll { flex: 1; min-height: 0; overflow: auto; overscroll-behavior-x: contain; }
+.st-lv-grid { border-collapse: separate; border-spacing: 4px; padding: 0 4px 6px 0; }
+.st-lv-grid th, .st-lv-grid td { padding: 0; font-weight: 500; }
+.st-lv-grid thead th, .st-lv-grid thead td { position: sticky; top: 0; z-index: 3; background: var(--s-bg); padding-top: 5px; }
+.st-lv-grid tbody th, .st-lv-grid .st-lv-corner { position: sticky; left: 0; z-index: 2; background: var(--s-bg); min-width: 148px; max-width: 148px; text-align: left; padding-left: 8px; }
+.st-lv-grid thead .st-lv-corner { z-index: 4; text-align: right; vertical-align: bottom; }
+.st-lv-grid tbody th { font-size: 12px; }
+.st-lv-grid tbody th { display: table-cell; }
+.st-lv-grid tbody th span { display: inline-block; vertical-align: middle; width: 116px; box-sizing: border-box; padding-left: 8px; border-left: 3px solid var(--c); line-height: 32px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.st-lv-pats { font-size: 11px; color: var(--s-ink3); text-align: left; vertical-align: bottom; }
+.st-lv-grid .st-lv-pats { padding: 0 4px 6px; }
+
+.st-lv-stop, .st-lv-stopall { width: 24px; height: 24px; display: inline-grid; place-items: center; vertical-align: middle; border: 0; border-radius: 6px; background: transparent; color: var(--s-ink2); cursor: pointer; }
+.st-lv-stop:hover:not(:disabled), .st-lv-stopall:hover:not(:disabled) { background: var(--s-raise); color: var(--s-ink); }
+.st-lv-stop:disabled, .st-lv-stopall:disabled { opacity: .3; cursor: default; }
+
+.st-lv-scene, .st-lv-cell { position: relative; box-sizing: border-box; width: 100%; min-width: 112px; border-radius: 7px; cursor: pointer; overflow: hidden; touch-action: manipulation; color: var(--s-ink); }
+.st-lv-scene { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 0 6px; height: 38px; padding: 3px 8px; text-align: left; font-size: 12px;
+  border: 1px solid color-mix(in srgb, var(--c) 70%, var(--s-line2)); background: color-mix(in srgb, var(--c) 34%, var(--s-bg)); }
+.st-lv-scene:hover:not(:disabled) { background: color-mix(in srgb, var(--c) 52%, var(--s-bg)); }
+.st-lv-scene:disabled { opacity: .4; cursor: default; }
+.st-lv-scene.on { background: color-mix(in srgb, var(--c) 82%, var(--s-bg)); border-color: #fff; }
+.st-lv-scene.part { border-color: rgb(255 255 255 / 62%); }
+.st-lv-scene b { grid-column: 2 / 4; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 600; }
+.st-lv-scene small { grid-column: 2; font-size: 10.5px; color: rgb(255 255 255 / 72%); }
+.st-lv-scene svg { grid-row: 1 / 3; }
+.st-lv-scene kbd { grid-column: 3; font: 600 9.5px/12px var(--mono); padding: 0 4px; border-radius: 4px; background: rgb(0 0 0 / 32%); color: rgb(255 255 255 / 80%); }
+
+.st-lv-cell { display: block; height: 32px; padding: 4px 5px; border: 1px solid color-mix(in srgb, var(--c) 42%, var(--s-line)); background: color-mix(in srgb, var(--c) 15%, var(--s-bg)); }
+.st-lv-cell:hover { background: color-mix(in srgb, var(--c) 27%, var(--s-bg)); }
+.st-lv-cell svg { display: block; width: 100%; height: 100%; }
+.st-lv-cell path { fill: none; stroke: color-mix(in srgb, var(--c) 72%, #fff); stroke-width: 2; vector-effect: non-scaling-stroke; }
+.st-lv-cell.none { border-color: transparent; background: rgb(255 255 255 / 2.5%); color: transparent; }
+.st-lv-cell.none svg { width: 9px; margin: auto; }
+.st-lv-cell.none:hover, .st-lv-cell.none:focus-visible { color: var(--s-ink3); }
+.st-lv-cell.on { background: color-mix(in srgb, var(--c) 62%, var(--s-bg)); border-color: #fff; }
+.st-lv-cell.on path { stroke: #fff; }
+.st-lv-cell i { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: #fff; transform-origin: left; transform: scaleX(0); }
+.st-lv-cell em { position: absolute; right: 4px; top: 3px; min-width: 15px; padding: 0 3px; box-sizing: border-box; border-radius: 4px; text-align: center; font: 700 10.5px/15px var(--mono); background: #fff; color: #17181c; }
+.st-lv-cell.waits, .st-lv-scene.waits, .st-lv-stop.waits { animation: st-lv-wait .7s steps(1) infinite; }
+@keyframes st-lv-wait { 0%, 100% { outline: 2px solid #fff; outline-offset: -2px; } 50% { outline: 2px solid transparent; outline-offset: -2px; } }
+.studio .st-lv-cell:focus-visible, .studio .st-lv-scene:focus-visible { outline: 2px solid var(--s-sel); outline-offset: 1px; animation: none; }
+@media (prefers-reduced-motion: reduce) { .st-lv-cell.waits, .st-lv-scene.waits, .st-lv-stop.waits { animation: none; outline: 2px dashed #fff; outline-offset: -2px; } }
+
+.st-lcd .st-liveflag { border: 0; background: #1f8f4e; font-family: var(--mono); font-weight: 700; cursor: pointer; }
+
+@media (max-width: 760px) {
+  .st-lv-grid tbody th, .st-lv-grid .st-lv-corner { min-width: 104px; max-width: 104px; padding-left: 4px; }
+  .st-lv-grid tbody th span { width: 72px; padding-left: 5px; }
+  .st-lv-cell { height: 40px; }
+  .st-lv-grid tbody th span { line-height: 40px; }
+  .st-lv-scene, .st-lv-cell { min-width: 92px; }
+  .st-lv-scene kbd { display: none; }
+}

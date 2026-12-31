@@ -120,6 +120,8 @@ choir.aah|Ensemble|cinematic,devotional|epic,devotional
 choir.ooh|Ensemble|cinematic,ambient|calm,mysterious
 choir.hum|Ensemble|ambient,film|calm,sad
 choir.solo|Solo voice|film,ambient|romantic,mysterious
+vox.guide.high|Solo voice|film,carnatic,pop|romantic,calm,happy
+vox.guide.low|Solo voice|film,carnatic,pop|romantic,calm,sad
 ind.veena|Plucked|carnatic,devotional,film|devotional,calm
 ind.sitar|Plucked|hindustani,film,retro|romantic,mysterious
 ind.sarod|Plucked|hindustani|mysterious,sad
@@ -134,6 +136,13 @@ ind.sarangi|Bowed|hindustani,film|sad
 ind.jaltarang|Struck|carnatic|happy,calm
 ind.tanpura|Reed & drone|carnatic,hindustani,devotional|calm,devotional
 world.koto|East Asian|world,ambient|calm,mysterious
+world.oud|Arabic|world,film|romantic,mysterious
+world.ney|Arabic|world,ambient,film|sad,devotional,calm
+world.qanun|Arabic|world,film|happy,romantic
+world.saron|Gamelan|world,cinematic|energetic,mysterious
+world.gender|Gamelan|world,ambient,cinematic|calm,mysterious
+world.bonang|Gamelan|world,cinematic|happy,mysterious
+world.gong|Gamelan|world,cinematic,ambient|epic,mysterious
 piano.studio|Grand|pop,film,rnb|happy,romantic
 piano.parlour|Upright|folk,indie,retro|calm,happy
 piano.digital|Digital|pop,rnb,edm|happy,calm
@@ -174,6 +183,8 @@ kit.house|Electronic|edm|energetic,happy
 kit.cinematic|Cinematic|cinematic,film|epic
 kit.orchestral|Cinematic|classical,cinematic|epic
 kit.latin|World|world,pop|happy,energetic
+kit.arabic|World|world,folk|energetic,happy
+kit.gamelan|World|world,cinematic|mysterious,calm
 kit.carnatic|Indian|carnatic,devotional,film|devotional,energetic
 kit.hindustani|Indian|hindustani,devotional|devotional,calm
 kit.tamilfolk|Indian|folk,film|energetic,happy

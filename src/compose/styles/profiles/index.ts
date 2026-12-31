@@ -62,6 +62,13 @@ import kpopHipHop from './kpop-hip-hop.json';
 import hindustaniAlapJorJhala from './hindustani-alap-jor-jhala.json';
 import hindustaniKhayal from './hindustani-khayal.json';
 import hindustaniLight from './hindustani-light.json';
+// Phase 15: the maqam and gamelan packs, on scales with their own cents (src/theory/scales.ts).
+import maqamTarab from './maqam-tarab.json';
+import maqamDance from './maqam-dance.json';
+import maqamSamai from './maqam-samai.json';
+import gamelanLancaran from './gamelan-lancaran.json';
+import gamelanKetawang from './gamelan-ketawang.json';
+import gamelanFilm from './gamelan-film.json';
 
 /** Every shipped profile (validated by tests/styles.test.ts). */
 export const PROFILES: readonly StyleProfile[] = [
@@ -73,4 +80,5 @@ export const PROFILES: readonly StyleProfile[] = [
   malayalamRap, devotionalBhajan, carnaticKriti, heroOrchestral,
   kannadaMelody, kannadaMass, kannadaFolk, hindiRomantic, hindiDholDance, hindiGhazalLight,
   amapianoLogDrum, amapianoJazzy, amapianoVocal, kpopDance, kpopBallad, kpopHipHop, hindustaniAlapJorJhala, hindustaniKhayal, hindustaniLight,
+  maqamTarab, maqamDance, maqamSamai, gamelanLancaran, gamelanKetawang, gamelanFilm,
 ] as StyleProfile[];

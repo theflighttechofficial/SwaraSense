@@ -32,6 +32,7 @@ import { TALAS } from '../../generate/rhythm';
 import { usePosition } from './hooks';
 import { TUNE_PRESETS, autotuneChannels, type TuneSettings } from '../tune';
 import { tuneAll } from '../audio/harmony';
+import { tunedPcs } from '../tuning';
 import { VOCAL_PRESETS } from '../mixpresets';
 import { loadBuffer, peaksOf, putClip } from '../clips';
 import { encodeWavPcm } from '../exporter';
@@ -396,6 +397,10 @@ function PianoRoll({ track, region, project }: { track: Track; region: Region; p
         <label className="st-inline" title="Humanize seed: the same seed always gives the same small changes">
           seed <input type="number" min={1} max={9999} value={hSeed} aria-label="Humanize seed" style={{ width: 56 }} onChange={(e) => setHSeed(Math.max(1, Math.round(Number(e.target.value) || 1)))} />
         </label>
+        {selNotes.length === 1 && notes[selNotes[0]] && <label className="st-inline" title="The syllable sung on this note: end it with - when the word goes on, _ holds the syllable before">
+          Word <input aria-label="Syllable" value={notes[selNotes[0]].ly ?? ''} style={{ width: 72 }} onKeyDown={(e) => e.stopPropagation()}
+            onChange={(e) => { const v = e.target.value.trim(); setNotes('Word', (ns) => ns.map((n, i) => { if (i !== selNotes[0]) return n; const m = { ...n }; if (v) m.ly = v; else delete m.ly; return m; }), `word-${region.id}-${selNotes[0]}`); }} />
+        </label>}
         {midiInputSupported() && <button className={`st-mini ${stepRec ? 'on rec' : ''}`} aria-pressed={stepRec} title="Step record: each key on your MIDI keyboard writes a note one grid step long and moves on (keys pressed together make a chord)" onClick={() => setStepRec(!stepRec)}>Step record</button>}
         <span className="muted st-count" title="Click empty grid = add note · drag = select · Shift = add to selection · arrows = move / transpose · double-click a note = delete">{selNotes.length ? `${selNotes.length} selected` : `${notes.length} notes`}</span>
         <label className="st-inline" title="Horizontal zoom">zoom <input type="range" min={16} max={200} value={zoomX} onChange={(e) => setZoomX(Number(e.target.value))} /></label>
@@ -461,6 +466,7 @@ function PianoRoll({ track, region, project }: { track: Track; region: Region; p
                 title={`${labelFor(raga, ((n.p - project.tonicMidi) % 12 + 12) % 12)} · ${NOTE_NAMES[n.p % 12]}${Math.floor(n.p / 12) - 1} · vel ${Math.round(n.v * 127)}${n.pr !== undefined && n.pr < 1 ? ` · plays ${Math.round(n.pr * 100)}% of the time` : ''}${n.g && n.g.kind !== 'plain' ? ` · gamaka: ${n.g.kind}` : ''}${n.a ? ` · ${ARTICULATIONS[n.a]?.label ?? n.a}` : ''}`}>
                 {n.g && n.g.kind !== 'plain' && <b className="st-gam">~</b>}
                 {n.a && <b className="st-art" data-art={n.a}>{ARTICULATIONS[n.a]?.mark ?? n.a}</b>}
+                {n.ly && <span className="st-ly">{n.ly}</span>}
                 <i className="st-nedge" onPointerDown={(e) => onNoteDown(e, i, true)} />
               </div>
             ))}
@@ -840,7 +846,7 @@ function AutoTune({ track, region, project }: { track: Track; region: Region; pr
   const apply = async () => {
     if (a.flex) {
       // other processing on this clip: the baker re-makes it from the original with the tune first
-      edit('Auto-tune clip', (p) => updateRegion(p, track.id, region.id, (r) => ({ ...r, audio: { ...r.audio!, tune: { ...s, ragaId: project.ragaId, tonicMidi: project.tonicMidi } } })));
+      edit('Auto-tune clip', (p) => updateRegion(p, track.id, region.id, (r) => ({ ...r, audio: { ...r.audio!, tune: { ...s, ragaId: project.ragaId, tonicMidi: project.tonicMidi, ...(project.tuning ? { tuning: project.tuning } : {}) } } })));
       setReport('Tuning with the clip\'s other changes…');
       return;
     }
@@ -851,14 +857,14 @@ function AutoTune({ track, region, project }: { track: Track; region: Region; pr
       const buf = await loadBuffer(srcId, ctx);
       if (!buf) { toast('The original recording is missing, so it cannot be tuned', 'error'); return; }
       const chans = Array.from({ length: buf.numberOfChannels }, (_, c) => buf.getChannelData(c));
-      const { out, report: rep } = await autotuneChannels(chans, buf.sampleRate, s, project.tonicMidi, raga.notes, yieldUi);
+      const { out, report: rep } = await autotuneChannels(chans, buf.sampleRate, s, project.tonicMidi, tunedPcs(project), yieldUi);
       const id = uid('clip');
       await putClip(id, encodeWavPcm(out, buf.sampleRate, { bits: 24 }));
       const tuned = ctx.createBuffer(out.length, out[0].length, buf.sampleRate);
       out.forEach((d, c) => tuned.getChannelData(c).set(d));
       edit('Auto-tune clip', (p) => updateRegion(p, track.id, region.id, (r) => ({
         ...r,
-        audio: { ...r.audio!, clipId: id, peaks: peaksOf(tuned, 800), src: { clipId: srcId, ratio: 1, semis: 0 }, tune: { ...s, ragaId: project.ragaId, tonicMidi: project.tonicMidi } },
+        audio: { ...r.audio!, clipId: id, peaks: peaksOf(tuned, 800), src: { clipId: srcId, ratio: 1, semis: 0 }, tune: { ...s, ragaId: project.ragaId, tonicMidi: project.tonicMidi, ...(project.tuning ? { tuning: project.tuning } : {}) } },
       })));
       setReport(rep.voiced < 0.05 ? 'No clear sung pitch found: is this a single voice?' : `Sung parts: ${Math.round(rep.voiced * 100)}% · average correction ${Math.round(rep.meanCents)} cents · largest ${Math.round(rep.maxCents)} cents`);
     } catch (e) {

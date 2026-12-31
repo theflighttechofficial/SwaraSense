@@ -8,6 +8,7 @@ import { getRaga } from '../../theory/ragas';
 import { useStore } from '../../state/store';
 import { auditionNotes, choicesAt, chordsOf, suggestSteps, withChords } from '../chordtrack';
 import { studioEngine } from '../engine';
+import { chordPrior } from '../personal';
 import { newTrack, type Track } from '../model';
 import { meterOf } from '../tempo';
 import { snapBeat, useStudio } from '../store';
@@ -73,7 +74,7 @@ export function ChordLane({ width, zoom, beatAt }: { width: number; zoom: number
   // one harmoniser run per task, so the UI thread never blocks for the whole batch (CLAUDE.md §6: no task over 50 ms)
   const suggest = () => {
     const id = ++run.current;
-    const steps = suggestSteps(project, mode, seed.current);
+    const steps = suggestSteps(project, mode, seed.current, 5, chordPrior());
     seed.current += 7;
     const found: ChordEvent[][] = [];
     setVariants([]);
@@ -102,12 +103,12 @@ export function ChordLane({ width, zoom, beatAt }: { width: number; zoom: number
         <select value={mode} onChange={(e) => setMode(e.target.value as HarmonyMode)} aria-label="Harmony style" title="Harmony style for suggested and added chords">
           {HARMONY_MODES.map((m) => <option key={m} value={m}>{MODE_LABEL[m]}</option>)}
         </select>
-        <button className="st-mini" onClick={suggest} title="Suggest chord progressions"><Sparkles size={13} /> Suggest</button>
+        <button className="st-mini icon" onClick={suggest} aria-label="Suggest chords" title="Suggest chord progressions"><Sparkles size={13} /></button>
         {chords.length > 0 && <button className="st-mini icon" title="Clear the chord track" onClick={() => { edit('Clear chords', (p) => withChords(p, [])); setSel(null); }}><Trash2 size={13} /></button>}
         {variants && (
           <div className="st-chordsuggest" role="dialog" aria-label="Suggested progressions" aria-busy={working}>
             <div className="st-cs-head">
-              <b>Suggested progressions</b> <span className="muted">({MODE_LABEL[mode]}, whole song)</span>
+              <b>Suggested progressions</b> <span className="muted">({MODE_LABEL[mode]}, whole song{chordPrior() ? ', with your own chord moves' : ''})</span>
               <button className="st-mini icon" title="Close" onClick={closeSuggest}><X size={13} /></button>
             </div>
             {variants.map((v, k) => (

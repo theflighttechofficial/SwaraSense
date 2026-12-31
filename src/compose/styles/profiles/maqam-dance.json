@@ -1,0 +1,211 @@
+{
+  "schema": 1,
+  "id": "maqamDance",
+  "name": "Dance (sa'idi)",
+  "group": "World: Arabic maqam",
+  "blurb": "An Arabic dance tune in Hijaz over the sa'idi beat, with a bright double reed, finger cymbals and a drum break.",
+  "feel": "Proud and driving: heavy dum strokes in pairs, a returning tune on a loud reed pipe, and the darbuka alone in the break.",
+  "tempo": {
+    "min": 100,
+    "max": 128,
+    "default": 112
+  },
+  "meter": {
+    "talas": [
+      "saidi",
+      "maqsum",
+      "baladi"
+    ],
+    "nadai": [
+      4
+    ],
+    "swing": 0,
+    "groove": "push"
+  },
+  "forms": [
+    {
+      "id": "full",
+      "name": "Full dance",
+      "sections": [
+        {
+          "kind": "intro",
+          "name": "Drums in",
+          "lines": 1,
+          "energy": 0.5,
+          "players": [
+            "perc"
+          ]
+        },
+        {
+          "kind": "pallavi",
+          "name": "Tune A",
+          "lines": 4,
+          "energy": 0.7
+        },
+        {
+          "kind": "charanam",
+          "name": "Tune B",
+          "lines": 4,
+          "energy": 0.6,
+          "players": [
+            "melody",
+            "counter",
+            "strings",
+            "bass",
+            "perc"
+          ]
+        },
+        {
+          "kind": "pallavi",
+          "name": "Tune A again",
+          "lines": 4,
+          "energy": 0.8
+        },
+        {
+          "kind": "drop",
+          "name": "Drum break",
+          "lines": 2,
+          "energy": 0.95,
+          "players": [
+            "perc"
+          ]
+        },
+        {
+          "kind": "charanam",
+          "name": "Tune C",
+          "lines": 4,
+          "energy": 0.75,
+          "players": [
+            "melody",
+            "counter",
+            "strings",
+            "bass",
+            "perc"
+          ]
+        },
+        {
+          "kind": "pallavi",
+          "name": "Last tune",
+          "lines": 4,
+          "energy": 0.95
+        },
+        {
+          "kind": "outro",
+          "name": "Close",
+          "lines": 1,
+          "energy": 0.6
+        }
+      ]
+    },
+    {
+      "id": "loop",
+      "name": "Loop",
+      "sections": [
+        {
+          "kind": "pallavi",
+          "name": "Tune A",
+          "lines": 4,
+          "energy": 0.85
+        }
+      ]
+    }
+  ],
+  "players": {
+    "melody": {
+      "style": "sayr",
+      "complexity": [
+        0.4,
+        0.7
+      ],
+      "intensity": [
+        0.55,
+        0.8
+      ],
+      "instrument": "world.qanun"
+    },
+    "hook": {
+      "style": "heterophony",
+      "complexity": [
+        0.35,
+        0.6
+      ],
+      "intensity": [
+        0.65,
+        0.9
+      ],
+      "instrument": "ind.shehnai"
+    },
+    "counter": {
+      "style": "heterophony",
+      "complexity": [
+        0.3,
+        0.6
+      ],
+      "intensity": [
+        0.45,
+        0.7
+      ],
+      "instrument": "world.oud"
+    },
+    "strings": {
+      "style": "section",
+      "complexity": [
+        0.2,
+        0.45
+      ],
+      "intensity": [
+        0.45,
+        0.7
+      ],
+      "instrument": "str.section"
+    },
+    "bass": {
+      "style": "player",
+      "complexity": [
+        0.3,
+        0.55
+      ],
+      "intensity": [
+        0.6,
+        0.85
+      ],
+      "instrument": "ebass.upright"
+    },
+    "perc": {
+      "style": "iqa",
+      "complexity": [
+        0.6,
+        0.9
+      ],
+      "intensity": [
+        0.7,
+        0.95
+      ],
+      "instrument": "kit.arabic"
+    }
+  },
+  "chords": {
+    "mode": "drone"
+  },
+  "gamaka": {
+    "style": "film",
+    "depth": 0.35
+  },
+  "melody": {
+    "feel": "dance",
+    "hook": "call-response",
+    "register": "mid"
+  },
+  "mix": {
+    "reverb": 0.22,
+    "drone": false
+  },
+  "scales": [
+    "maqam-hijaz",
+    "maqam-bayati"
+  ],
+  "notes": [
+    "Assumption to check: maqam intervals and iqa' strokes are the common textbook ones (docs/WORLD_PACKS.md); RESEARCH.md has no source for them.",
+    "No mizmar preset yet: the shehnai, another loud double reed, stands in."
+  ]
+}

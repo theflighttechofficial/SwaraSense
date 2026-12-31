@@ -89,6 +89,9 @@ export function grid(t0: number, t1: number, sub: number): number[] {
   return out;
 }
 
+/** Length of one phrase of a tune: one tala cycle, or two short ones. */
+export const phraseBeats = (ctx: Pick<MusicalContext, 'tala'>): number => (ctx.tala.beats >= 6 ? ctx.tala.beats : ctx.tala.beats * 2);
+
 /** Metric strength of a beat in the context's tala (0-1). */
 export const strengthAt = (ctx: MusicalContext, t: number) => beatInfo(ctx, t).strength;
 

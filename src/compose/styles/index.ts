@@ -64,7 +64,7 @@ export function contextFromProfile(p: StyleProfile, o: ProfileContextOptions = {
   const ctx: MusicalContext = {
     version: CONTEXT_VERSION,
     sa: o.sa ?? 61,
-    raga: o.raga ?? 'kalyani',
+    raga: o.raga ?? p.scales?.[0] ?? 'kalyani',
     tala,
     tempo: { bpm, map },
     meter: { num: Math.max(1, Math.min(16, Math.round(TALAS[talaId].bar))), den: 4, map: [] },
@@ -84,12 +84,12 @@ export function contextFromProfile(p: StyleProfile, o: ProfileContextOptions = {
  * The player settings this profile gives each of its roles, in the fixed role order: the middle of each complexity
  * and intensity range, and a seed per role from the song seed.
  */
-export function playersFor(p: StyleProfile, seed = 1, level: Level = 'musical'): PlayerSettings[] {
+export function playersFor(p: StyleProfile, seed = 1, level: Level = 'musical', version = COMPOSER_VERSION): PlayerSettings[] {
   const out: PlayerSettings[] = [];
   COMPOSER_IDS.forEach((id: ComposerId, i) => {
     const s = p.players[id];
     if (!s) return;
-    out.push({ composer: id, style: s.style, complexity: mid(s.complexity), intensity: mid(s.intensity), follow: true, seed: childSeed(seed >>> 0, 100 + i), version: COMPOSER_VERSION, level });
+    out.push({ composer: id, style: s.style, complexity: mid(s.complexity), intensity: mid(s.intensity), follow: true, seed: childSeed(seed >>> 0, 100 + i), version, level });
   });
   return out;
 }

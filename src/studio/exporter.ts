@@ -8,6 +8,8 @@ import { resolvePatch, soundingPitch } from './instruments/host';
 import { getKit, padFor, padForNote } from './instruments/kits';
 import { CC_LANES, newTrack, uid, type AutoPoint, type CcLane, type Patch, type Project, type Region, type StudioHit, type StudioNote, type Track } from './model';
 import { bendRange, CC_DEFAULT } from './cc';
+import { readBends, tunedBends, tuningOfBends, type Bend } from './midi/bends';
+import { centsOf, tuningOf } from './tuning';
 import { MeterMap, meterOf, tempoOf, type MeterPoint, type TempoPoint } from './tempo';
 import { encodeWav } from './master/encode';
 import { truePeakDb } from './master/dsp';
@@ -144,7 +146,7 @@ function gmProgram(patch: Patch): number {
     pluck: { nylon: 24, steel: 25, jazz: 26, electric: 27, bass: 33, upright: 32, veena: 104, sitar: 104, sarod: 104, harp: 46, santoor: 15, harpsichord: 6, clav: 7, banjo: 105, koto: 107, synth: 84 },
     mallet: { marimba: 12, xylophone: 13, vibes: 11, glock: 9, celesta: 8, kalimba: 108, musicbox: 10, steelpan: 114, tubular: 14, bell: 14, bowl: 112, crotales: 9, jaltarang: 9 },
     bowed: { violin: 40, viola: 41, cello: 42, bass: 43, section: 48, carnatic: 40, sarangi: 110 },
-    wind: { flute: 73, bansuri: 73, piccolo: 72, clarinet: 71, oboe: 68, bassoon: 70, sax: 65, trumpet: 56, trombone: 57, horn: 60, tuba: 58, nadaswaram: 111, shehnai: 111, harmonium: 20, shruti: 20, whistle: 78, choir: 52, vocal: 53 },
+    wind: { flute: 73, bansuri: 73, piccolo: 72, clarinet: 71, oboe: 68, bassoon: 70, sax: 65, trumpet: 56, trombone: 57, horn: 60, tuba: 58, nadaswaram: 111, shehnai: 111, harmonium: 20, shruti: 20, whistle: 78, choir: 52, vocal: 53, guide: 53 },
     epiano: { rhodes: 4, wurli: 4, fm: 5, dyno: 4 },
   };
   const base: Record<string, number> = { piano: 0, epiano: 4, pluck: 25, mallet: 12, synth: 81, organ: 16, bowed: 48, wind: 73 };
@@ -211,6 +213,9 @@ export function projectToMidi(p: Project, opts: { pitchBend?: boolean; includeMu
   const chunks: number[][] = [trackChunk(conductor, p.name)];
   const audible = audibleTracks(p);
   let nextCh = 0;
+  const takeCh = () => { const c = nextCh; nextCh = nextCh + 1 === 9 ? 10 : (nextCh + 1) % 16; return c; }; // skips the GM drum channel
+  // 3.0 (Phase 15): a song off equal temperament writes every note's own pitch as a bend (midi/bends.ts)
+  const tuned = !!opts.pitchBend && tuningOf(p) !== null;
   for (const tr of p.tracks) {
     if (tr.kind === 'audio') continue;
     if (!opts.includeMuted && !audible.has(tr.id)) continue;
@@ -236,28 +241,47 @@ export function projectToMidi(p: Project, opts: { pitchBend?: boolean; includeMu
       chunks.push(trackChunk(ev, tr.name));
       continue;
     }
-    const ch = nextCh;
-    nextCh = nextCh + 1 === 9 ? 10 : (nextCh + 1) % 16; // skip the GM drum channel
     const isDrone = tr.instrument === 'tanpura' && !tr.patch;
     const legacy = !tr.patch;
     const inst = getInstrument(tr.instrument);
     const keyOf = trackKeyOf(tr);
-    // the bend range (RPN 0): the patch setting, widened when a drawn gamaka moves further than it reaches
-    let drawn = 0;
-    for (const r of tr.regions) for (const n of r.notes ?? []) if (n.g?.kind === 'curve') for (const q of n.g.curve ?? []) drawn = Math.max(drawn, Math.abs(q.c));
-    const range = Math.min(24, Math.max(bendRange(tr), Math.ceil(drawn / 100 - 1e-9)));
-    ev.push({ tick: 0, data: [0xc0 | ch, isDrone ? 104 : legacy ? inst.gm & 127 : gmProgram(patch)], order: 0 });
-    ev.push(
+    const program = isDrone ? 104 : legacy ? inst.gm & 127 : gmProgram(patch);
+    const setup = (ch: number, range: number) => ev.push(
+      { tick: 0, data: [0xc0 | ch, program], order: 0 },
       { tick: 0, data: [0xb0 | ch, 101, 0], order: 1 }, { tick: 0, data: [0xb0 | ch, 100, 0], order: 1 },
       { tick: 0, data: [0xb0 | ch, 6, range], order: 1 }, { tick: 0, data: [0xb0 | ch, 38, 0], order: 1 },
       { tick: 0, data: [0xb0 | ch, 7, Math.max(0, Math.min(127, Math.round(tr.mix.volume * 100)))], order: 1 },
       { tick: 0, data: [0xb0 | ch, 10, Math.max(0, Math.min(127, Math.round(64 + tr.mix.pan * 63)))], order: 1 },
     );
-    for (const { t: start, d, n, r } of out.notes) {
+    const putNote = ({ t: start, d, n }: OutNote, ch: number): [number, number] => {
       const key = Math.max(0, Math.min(127, Math.round(keyOf(n.p))));
       const on = tick(start);
       const off = Math.max(on + 1, tick(start + d) - 1);
       ev.push({ tick: on, data: [0x90 | ch, key, vel7(n.v)], order: 3 }, { tick: off, data: [0x80 | ch, key, 0], order: 2 });
+      // 3.0 (Phase 13): the syllable as a lyric event ("-" where its word goes on, a space after a finished word)
+      if (n.ly && n.ly !== '_') { const b = Array.from(new TextEncoder().encode(n.ly.endsWith('-') ? n.ly : `${n.ly} `)); ev.push({ tick: on, data: [0xff, 0x05, ...vlq(b.length), ...b], order: 2 }); }
+      return [on, off];
+    };
+    const putLanes = (ch: number, lanes: readonly CcLane[]) => { for (const r of tr.regions) for (const lane of lanes) if (r.cc?.[lane]?.length) ev.push(...ccEvents(lane, r.cc[lane]!, r.start, r.length, ch)); };
+    if (tuned) {
+      const B = tunedBends(tr, out.notes.map((x) => ({ t: x.t, d: x.d, cents: centsOf(p, x.n.p), n: x.n, lane: !!x.r?.cc?.pb?.length })), T);
+      // chords: channel 1 is left to the MPE zone's master (RPN 6 declares the zone)
+      const chs = B.offsets.map(() => { let c = takeCh(); if (B.offsets.length > 1 && c === 0) c = takeCh(); return c; });
+      if (chs.length > 1) ev.push({ tick: 0, data: [0xb0, 101, 0], order: 0.5 }, { tick: 0, data: [0xb0, 100, 6], order: 0.5 }, { tick: 0, data: [0xb0, 6, 15], order: 0.5 });
+      chs.forEach((ch, g) => { setup(ch, B.range); ev.push(...B.events(g, ch)); putLanes(ch, CC_LANES.filter((l) => l !== 'pb')); });
+      out.notes.forEach((x, i) => putNote(x, chs[B.of[i]]));
+      chunks.push(trackChunk(ev, tr.name));
+      continue;
+    }
+    const ch = takeCh();
+    // the bend range (RPN 0): the patch setting, widened when a drawn gamaka moves further than it reaches
+    let drawn = 0;
+    for (const r of tr.regions) for (const n of r.notes ?? []) if (n.g?.kind === 'curve') for (const q of n.g.curve ?? []) drawn = Math.max(drawn, Math.abs(q.c));
+    const range = Math.min(24, Math.max(bendRange(tr), Math.ceil(drawn / 100 - 1e-9)));
+    setup(ch, range);
+    for (const x of out.notes) {
+      const { t: start, d, n, r } = x;
+      const [on, off] = putNote(x, ch);
       if (opts.pitchBend && n.g && !r?.cc?.pb?.length) {
         const curve = gamakaCurve({ t: n.t, d, p: n.p, v: n.v, g: n.g } as NoteEv, T.dur(start, d), T.bpmAt(start));
         if (curve) {
@@ -270,7 +294,7 @@ export function projectToMidi(p: Project, opts: { pitchBend?: boolean; includeMu
         }
       }
     }
-    for (const r of tr.regions) for (const lane of CC_LANES) if (r.cc?.[lane]?.length) ev.push(...ccEvents(lane, r.cc[lane]!, r.start, r.length, ch));
+    putLanes(ch, CC_LANES);
     chunks.push(trackChunk(ev, tr.name));
   }
   const header = [0x4d, 0x54, 0x68, 0x64, 0, 0, 0, 6, 0, 1, (chunks.length >> 8) & 255, chunks.length & 255, (PPQ >> 8) & 255, PPQ & 255];
@@ -327,6 +351,8 @@ interface ParsedTrack {
   name: string; notes: { t: number; d: number; p: number; v: number; ch: number }[]; program: number;
   /** controller lanes in beats: pitch bend -1..1, mod wheel (CC 1), expression (CC 11), sustain (CC 64), channel pressure */
   cc: Partial<Record<CcLane, AutoPoint[]>>;
+  /** 3.0 (Phase 15): every pitch bend with its channel, in cents (the channel's bend range from RPN 0, 2 semitones when the file has none) */
+  bends: Bend[];
 }
 
 /** Parse a Standard MIDI File (type 0 or 1). Times are returned in beats. */
@@ -352,7 +378,10 @@ export function parseMidi(bytes: Uint8Array): {
     if (tag(o) !== 'MTrk') break;
     const end = o + 8 + dv.getUint32(o + 4);
     let i = o + 8, t = 0, status = 0;
-    const tr: ParsedTrack = { name: '', notes: [], program: -1, cc: {} };
+    const tr: ParsedTrack = { name: '', notes: [], program: -1, cc: {}, bends: [] };
+    // per channel: the registered parameter being set, and the bend range in cents (an MPE zone's members start at 48 semitones)
+    const rpn = Array.from({ length: 16 }, () => [127, 127]);
+    const reach: number[] = Array(16).fill(200);
     const put = (lane: CcLane, v: number) => (tr.cc[lane] ??= []).push({ t: t / div, v: Math.round(v * 1e4) / 1e4 });
     const open = new Map<number, { t: number; v: number }>();
     const readVlq = () => { let v = 0, b = 0; do { b = bytes[i++]; v = (v << 7) | (b & 0x7f); } while (b & 0x80 && i < end); return v; };
@@ -380,8 +409,14 @@ export function parseMidi(bytes: Uint8Array): {
         const s = open.get(key);
         if (s) { tr.notes.push({ t: s.t / div, d: Math.max(1 / 64, (t - s.t) / div), p: a, v: s.v / 127, ch }); open.delete(key); }
       } else if (kind === 0xc0 && tr.program < 0) tr.program = a;
-      else if (kind === 0xe0) put('pb', Math.max(-1, Math.min(1, (((b << 7) | a) - 8192) / 8191)));
+      else if (kind === 0xe0) { const v = Math.max(-1, Math.min(1, (((b << 7) | a) - 8192) / 8191)); put('pb', v); tr.bends.push({ ch, t: t / div, c: v * reach[ch] }); }
       else if (kind === 0xd0) put('at', a / 127);
+      else if (kind === 0xb0 && (a === 101 || a === 100)) rpn[ch][a === 101 ? 0 : 1] = b;
+      else if (kind === 0xb0 && (a === 99 || a === 98)) rpn[ch] = [127, 127];
+      else if (kind === 0xb0 && (a === 6 || a === 38) && rpn[ch][0] === 0) {
+        if (rpn[ch][1] === 0) reach[ch] = a === 6 ? b * 100 : Math.floor(reach[ch] / 100) * 100 + b;
+        else if (rpn[ch][1] === 6 && a === 6 && ch === 0) for (let k = 1; k <= Math.min(15, b); k++) reach[k] = 4800;
+      }
       else if (kind === 0xb0 && (a === 1 || a === 11 || a === 64)) put(a === 1 ? 'mod' : a === 11 ? 'expr' : 'sus', b / 127);
     }
     tracks.push(tr);
@@ -419,6 +454,10 @@ Object.assign(GM_DRUM_TO_STROKE, { 35: 'kick', 36: 'kick', 38: 'snare', 40: 'sna
 export function importMidiInto(p: Project, bytes: Uint8Array, fileName = 'MIDI'): Project {
   const m = parseMidi(bytes);
   const tracks: Track[] = [...p.tracks];
+  // 3.0 (Phase 15): an empty project takes the tuning the file's bends describe; a project with music keeps its own
+  const empty = !p.tracks.some((t) => t.regions.length);
+  const bent = empty ? tuningOfBends(m.tracks) : null;
+  const base = (key: number) => (bent ? bent[((key % 12) + 12) % 12] : centsOf(p, key));
   for (const pt of m.tracks) {
     if (!pt.notes.length) continue;
     const drums = pt.notes.filter((n) => n.ch === 9);
@@ -427,10 +466,11 @@ export function importMidiInto(p: Project, bytes: Uint8Array, fileName = 'MIDI')
     const length = Math.ceil(end / 4) * 4 || 4;
     if (tonal.length) {
       const t = newTrack('instrument', pt.name || `${fileName} ${tracks.length + 1}`, tracks.length, instrumentForProgram(pt.program));
-      const notes: StudioNote[] = tonal.map((n) => ({ t: n.t, d: n.d, p: n.p, v: Math.max(0.05, n.v) }));
+      const bends = readBends(tonal, pt.bends, base);
+      const notes: StudioNote[] = tonal.map((n, i) => ({ t: n.t, d: n.d, p: n.p, v: Math.max(0.05, n.v), ...(bends.curves[i] ? { g: { kind: 'curve' as const, curve: bends.curves[i]!, tempo: false } } : {}) }));
       const cc: Partial<Record<CcLane, AutoPoint[]>> = {};
       for (const lane of CC_LANES) {
-        const pts = pt.cc[lane]?.filter((x) => x.t <= length);
+        const pts = (lane === 'pb' ? bends.lane : pt.cc[lane])?.filter((x) => x.t <= length);
         // a lane that only says "rest" (bend centred, pedal up at the start) carries nothing
         if (pts?.length && pts.some((x) => x.v !== CC_DEFAULT[lane])) cc[lane] = pts;
       }
@@ -445,11 +485,12 @@ export function importMidiInto(p: Project, bytes: Uint8Array, fileName = 'MIDI')
     }
   }
   // an empty project takes the file's tempo map and meter map; otherwise the project's timing is kept
-  if (p.tracks.some((t) => t.regions.length)) return { ...p, tracks, updatedAt: Date.now() };
+  if (!empty) return { ...p, tracks, updatedAt: Date.now() };
   const maps = midiMaps(m);
   const out: Project = { ...p, bpm: Math.max(30, Math.min(300, maps.bpm)), timeSig: maps.timeSig, tracks, updatedAt: Date.now() };
   if (maps.tempoMap.length) out.tempoMap = maps.tempoMap; else delete out.tempoMap;
   if (maps.meterMap.length) out.meterMap = maps.meterMap; else delete out.meterMap;
+  if (bent) out.tuning = { mode: 'custom', cents: Object.fromEntries(bent.map((c, k) => [(((k - p.tonicMidi) % 12) + 12) % 12, c]).filter(([, c]) => c !== 0)) };
   return out;
 }
 

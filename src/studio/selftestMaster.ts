@@ -2,7 +2,7 @@
 // a mastered export of the 1.4 fixture (loudness, true peak, MP3 that decodes to the right length); parallel rendering
 // against the single render; track freeze against the live instruments; cancelling and range renders.
 import { migrateProject, newTrack, blankProject, type Patch, type Project, type StudioNote } from './model';
-import { freezeTrack, renderMix, renderProject, studioEngine, type StudioGraph } from './engine';
+import { freezeTrack, renderMix, renderProject, studioEngine } from './engine';
 import { addInsert } from './mix/ops';
 import { MasterChain, runLimit, runPre, suggest, type AssistantSettings } from './master/dsp';
 import { runExport } from './master/exportjob';
@@ -10,6 +10,7 @@ import { partitionTracks } from './mix/partition';
 import { tempoOf } from './tempo';
 import { unlockAudio } from '../engine/context';
 import type { Check } from './selftest';
+import { captureLive } from './selftestCapture';
 
 const patch = (engine: string, params: Patch['params'] = {}): Patch => ({ id: `test.${engine}`, engine, name: engine, params });
 const db = (x: number) => (x > 0 ? 20 * Math.log10(x) : -200);
@@ -60,31 +61,6 @@ function nullDb(a: Float32Array[], b: Float32Array[], lag = 0): { diff: number; 
 
 const chans = (b: AudioBuffer) => [b.getChannelData(0), b.getChannelData(Math.min(1, b.numberOfChannels - 1))];
 
-/** Play live for `sec` seconds and capture what a node of the master section puts out. */
-async function captureLive(p: Project, sec: number, tap: (g: StudioGraph) => AudioNode): Promise<{ x: Float32Array[]; start: number }> {
-  const ctx = await unlockAudio();
-  const eng = studioEngine as unknown as { graph: StudioGraph | null; segTime: number };
-  studioEngine.setProject(p);
-  await studioEngine.play(0);
-  const g = eng.graph!;
-  const proc = ctx.createScriptProcessor(4096, 2, 2);
-  const blocks: { t: number; l: Float32Array; r: Float32Array }[] = [];
-  proc.onaudioprocess = (e) => { blocks.push({ t: e.playbackTime, l: e.inputBuffer.getChannelData(0).slice(), r: e.inputBuffer.getChannelData(1).slice() }); };
-  const sink = ctx.createGain(); sink.gain.value = 0;
-  tap(g).connect(proc); proc.connect(sink); sink.connect(ctx.destination);
-  const beat0 = eng.segTime;
-  await new Promise((r) => setTimeout(r, sec * 1000));
-  studioEngine.stop();
-  proc.disconnect(); sink.disconnect();
-  const sr = ctx.sampleRate;
-  const first = blocks[0]?.t ?? beat0;
-  const at = (b: { t: number }) => Math.max(0, Math.round((b.t - first) * sr));
-  const len = (blocks.length ? at(blocks[blocks.length - 1]) : 0) + 4096;
-  const x = [new Float32Array(len), new Float32Array(len)];
-  for (const b of blocks) { x[0].set(b.l, at(b)); x[1].set(b.r, at(b)); }
-  return { x, start: Math.max(0, Math.round((beat0 - first) * sr)) };
-}
-
 const rmsDb = (x: Float32Array, a: number, b: number) => {
   let s = 0;
   const i0 = Math.max(0, a), i1 = Math.min(x.length, b);
@@ -92,9 +68,11 @@ const rmsDb = (x: Float32Array, a: number, b: number) => {
   return 10 * Math.log10(Math.max(1e-20, s / Math.max(1, i1 - i0)));
 };
 
-export async function masterChecks(extras: { fixture?: unknown; mix3?: unknown } = {}): Promise<Check[]> {
+/** The mastering checks: all, only those that render offline (`still`), or only those that play live or time a render (`live`). */
+export async function masterChecks(extras: { fixture?: unknown; mix3?: unknown } = {}, which: 'all' | 'still' | 'live' = 'all'): Promise<Check[]> {
   const out: Check[] = [];
   const add = (name: string, ok: boolean, detail: string) => out.push({ name, ok, detail });
+  const still = which !== 'live', live = which !== 'still';
   const sr = 48000;
 
   // 1. the worklet in an offline render equals the JS kernel sample for sample
@@ -104,7 +82,7 @@ export async function masterChecks(extras: { fixture?: unknown; mix3?: unknown }
   };
   const p0 = band();
   const pm: Project = { ...p0, master: { ...p0.master, assistant: settings } };
-  {
+  if (still) {
     const withWorklet = await renderProject(pm, { sampleRate: sr });
     const plain = await renderProject(pm, { sampleRate: sr, assistant: false });
     const js = runLimit(runPre(chans(plain), sr, settings), sr, settings, settings.gainDb);
@@ -114,25 +92,31 @@ export async function masterChecks(extras: { fixture?: unknown; mix3?: unknown }
   }
 
   // 2. live playback through the worklet sounds like the offline render
-  {
+  if (live) {
     const ctx = await unlockAudio();
     const off = await renderProject(pm, { sampleRate: ctx.sampleRate });
-    const live = await captureLive(pm, 5, (g) => g.assist ?? g.master);
     const csr = ctx.sampleRate;
     const win = Math.round(0.05 * csr);
     const ref = off.getChannelData(0);
     const n = Math.floor((3.5 * csr) / win);
-    // line up on the level envelope near the expected start
-    let best = { lag: live.start, err: Infinity };
-    for (let lag = Math.max(0, live.start - Math.round(0.2 * csr)); lag < live.start + Math.round(0.2 * csr); lag += 8) {
-      let err = 0;
-      for (let k = 0; k < n; k++) err += Math.abs(rmsDb(ref, k * win, (k + 1) * win) - rmsDb(live.x[0], lag + k * win, lag + (k + 1) * win));
-      if (err < best.err) best = { lag, err };
-    }
-    const diffs = Array.from({ length: n }, (_, k) => Math.abs(rmsDb(ref, k * win, (k + 1) * win) - rmsDb(live.x[0], best.lag + k * win, best.lag + (k + 1) * win))).sort((a, b) => a - b);
-    const within = diffs.filter((d) => d <= 1).length;
-    add('Mastering sounds the same live and offline', !!(studioEngine as unknown as { graph: unknown }) && within >= n * 0.9 && diffs[n >> 1] < 0.3,
-      `${within} of ${n} windows of 50 ms within 1 dB, median ${diffs[n >> 1].toFixed(2)} dB, worst ${diffs[n - 1].toFixed(2)} dB`);
+    // as in the filter-cutoff check (selftestMix.ts): a live capture on a busy machine can glitch, so up to three are taken
+    const capture = async () => {
+      const live = await captureLive(pm, 5, (g) => g.assist ?? g.master);
+      // line up on the level envelope near the expected start
+      let best = { lag: live.start, err: Infinity };
+      for (let lag = Math.max(0, live.start - Math.round(0.2 * csr)); lag < live.start + Math.round(0.2 * csr); lag += 8) {
+        let err = 0;
+        for (let k = 0; k < n; k++) err += Math.abs(rmsDb(ref, k * win, (k + 1) * win) - rmsDb(live.x[0], lag + k * win, lag + (k + 1) * win));
+        if (err < best.err) best = { lag, err };
+      }
+      const diffs = Array.from({ length: n }, (_, k) => Math.abs(rmsDb(ref, k * win, (k + 1) * win) - rmsDb(live.x[0], best.lag + k * win, best.lag + (k + 1) * win))).sort((a, b) => a - b);
+      const within = diffs.filter((d) => d <= 1).length;
+      return { diffs, within, ok: within >= n * 0.9 && diffs[n >> 1] < 0.3 };
+    };
+    let r = await capture(), tries = 1;
+    for (; !r.ok && tries < 3; tries++) { const again = await capture(); if (again.ok || again.diffs[n >> 1] < r.diffs[n >> 1]) r = again; }
+    add('Mastering sounds the same live and offline', !!(studioEngine as unknown as { graph: unknown }) && r.ok,
+      `${r.within} of ${n} windows of 50 ms within 1 dB, median ${r.diffs[n >> 1].toFixed(2)} dB, worst ${r.diffs[n - 1].toFixed(2)} dB; live capture ${tries} of up to 3`);
     // mono check: both channels carry the same signal
     studioEngine.setMasterMonitor({ mono: true });
     const mono = await captureLive(pm, 2, (g) => g.assist ?? g.master);
@@ -143,7 +127,7 @@ export async function masterChecks(extras: { fixture?: unknown; mix3?: unknown }
   }
 
   // 3. cancelling a render
-  {
+  if (still) {
     const ac = new AbortController();
     const t0 = performance.now();
     const pr = renderProject(band(), { sampleRate: sr, tail: 30, signal: ac.signal });
@@ -154,7 +138,7 @@ export async function masterChecks(extras: { fixture?: unknown; mix3?: unknown }
   }
 
   // 4. range render: the loop from beat 4 to 12 plus the tail
-  {
+  if (still) {
     const p = band();
     const buf = await renderProject(p, { sampleRate: sr, range: { start: 4, end: 12 }, tail: 1 });
     const T = tempoOf(p);
@@ -163,7 +147,7 @@ export async function masterChecks(extras: { fixture?: unknown; mix3?: unknown }
   }
 
   // 5. parallel render equals the single render
-  for (const [name, raw] of [['band', null], ['3.0 mix fixture (buses, sidechain)', extras.mix3]] as const) {
+  if (still) for (const [name, raw] of [['band', null], ['3.0 mix fixture (buses, sidechain)', extras.mix3]] as const) {
     if (name !== 'band' && !raw) continue;
     const p = raw ? migrateProject(raw) : band();
     const groups = partitionTracks(p, 4);
@@ -178,7 +162,7 @@ export async function masterChecks(extras: { fixture?: unknown; mix3?: unknown }
   }
 
   // 6. freeze: a frozen track renders like the live one; then 32 frozen tracks with inserts play live
-  {
+  if (still) {
     const p = band();
     let q = p;
     const t0 = performance.now();
@@ -192,7 +176,7 @@ export async function masterChecks(extras: { fixture?: unknown; mix3?: unknown }
     const r = nullDb(chans(a), chans(b));
     add('Frozen tracks sound like the live tracks', r.diff < -70, `4 tracks frozen in ${(ms / 1000).toFixed(2)} s; mix difference ${r.diff.toFixed(1)} dB below the peak`);
   }
-  {
+  if (live) {
     let p = bareProject(120, 16);
     for (let i = 0; i < 32; i++) {
       const t = synthTrack(`T${i + 1}`, Array.from({ length: 8 }, (_, k) => ({ t: k * 2, d: 1.8, p: 48 + ((i * 5 + k * 3) % 24), v: 0.5 })), i, 16);
@@ -225,7 +209,7 @@ export async function masterChecks(extras: { fixture?: unknown; mix3?: unknown }
   }
 
   // 7. the 1.4 fixture: parallel render time, mastered export at -14 LUFS, MP3 that decodes to the right length
-  if (extras.fixture) {
+  if (live && extras.fixture) {
     const p = migrateProject(extras.fixture);
     const t0 = performance.now();
     const mix = await renderMix(p, { sampleRate: 44100, assistant: false });

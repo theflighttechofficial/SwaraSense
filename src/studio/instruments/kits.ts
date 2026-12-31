@@ -297,6 +297,32 @@ export const KITS: KitDef[] = [
       pad('manjira', 'Manjira', 'cymbal', 83, 'cymbal', { size: 0.25, bell: 1, tone: 0.75, decay: 1.1 }, { pan: 0.35 }),
     ],
   },
+  // 3.0 (Phase 15): the maqam and gamelan packs
+  {
+    id: 'arabic', name: 'Arabic Percussion', group: 'World', bus: { comp: 0.25, drive: 0.05 },
+    pads: [
+      combo('dum', 'Darbuka dum', 'kick', 72, [{ model: 'conga', params: { tune: -9, slap: 0.05, decay: 1.5, tone: 0.3 } }, { model: 'frame', params: { tune: -10, slap: 0.1, decay: 1.2, tone: 0.2 }, gain: 0.5 }]),
+      pad('tak', 'Darbuka tek', 'snare', 73, 'bongo', { tune: 9, slap: 0.95, decay: 0.7, tone: 0.95 }),
+      pad('ka', 'Darbuka ka', 'snare', 74, 'bongo', { tune: 6.5, slap: 0.7, decay: 0.55, tone: 0.8 }, { level: 0.85 }),
+      pad('sak', 'Darbuka slap', 'snare', 75, 'conga', { tune: 6, slap: 1, decay: 0.35, tone: 0.9 }),
+      pad('riq', 'Riq jingles', 'perc', 76, 'tamb', { tone: 0.75, decay: 0.8 }, { pan: 0.3 }),
+      pad('riq_dum', 'Riq skin', 'tom', 77, 'frame', { tune: 5, slap: 0.3, decay: 0.7 }, { pan: 0.3 }),
+      pad('bendir', 'Bendir (frame drum)', 'kick', 78, 'frame', { tune: -8, slap: 0.2, decay: 1.8, tone: 0.35 }, { pan: -0.25 }),
+      pad('sagat', 'Finger cymbals', 'cymbal', 79, 'cymbal', { size: 0.22, bell: 1, tone: 0.9, decay: 0.8 }, { pan: -0.35 }),
+      pad('clap', 'Claps', 'snare', 39, 'clap', { tone: 0.5 }),
+    ],
+  },
+  {
+    id: 'gamelan', name: 'Gamelan Drums', group: 'World', bus: { comp: 0.15, drive: 0 },
+    pads: [
+      pad('dah', 'Kendang dah (low)', 'kick', 72, 'dholak', { head: 0, tune: -4, decay: 1.4 }),
+      pad('tung', 'Kendang tung', 'hand', 73, 'conga', { tune: -2, slap: 0.1, decay: 1.1, tone: 0.45 }),
+      pad('tak', 'Kendang tak', 'snare', 74, 'dholak', { head: 1, tune: 3, decay: 0.6 }),
+      pad('ket', 'Kendang ket (damped)', 'snare', 75, 'conga', { tune: 5, slap: 0.6, decay: 0.3, tone: 0.5 }, { level: 0.8 }),
+      pad('kecrek', 'Kecrek (metal plates)', 'perc', 76, 'cymbal', { size: 0.35, trash: 0.6, bell: 0.3, tone: 0.8, decay: 0.3 }, { pan: 0.3 }),
+      pad('ceng', 'Ceng-ceng (cymbals)', 'cymbal', 77, 'cymbal', { size: 0.4, bell: 0.7, tone: 0.75, decay: 1 }, { pan: -0.3 }),
+    ],
+  },
 ];
 
 const BY_ID = new Map(KITS.map((k) => [k.id, k]));
@@ -307,11 +333,11 @@ export function getKit(id: string | undefined): KitDef {
 
 /** Which pad plays a stroke that a kit does not have, in order of preference. */
 export const LEGACY_FALLBACK: Record<string, string[]> = {
-  sub808: ['kick'], boom: ['taiko', 'kick'], kick: ['thavil_bass', 'dhol', 'thom', 'ge', 'chenda_low', 'conga_lo', 'taiko'],
-  snare: ['clap', 'parai', 'thavil_stick', 'dhol_hi', 'chenda', 'tha', 'conga_slap'], clap: ['snap', 'snare'], snap: ['clap', 'rim'],
-  rim: ['woodblock', 'snap', 'ka', 'ilathalam_closed'], hat: ['shaker', 'manjira_closed', 'ilathalam_closed', 'tin'], ohat: ['hat', 'tamb', 'manjira', 'ilathalam'],
+  sub808: ['kick'], boom: ['taiko', 'kick'], kick: ['thavil_bass', 'dhol', 'thom', 'ge', 'chenda_low', 'conga_lo', 'taiko', 'dum', 'dah'],
+  snare: ['clap', 'parai', 'thavil_stick', 'dhol_hi', 'chenda', 'tha', 'conga_slap', 'tak'], clap: ['snap', 'snare'], snap: ['clap', 'rim'],
+  rim: ['woodblock', 'snap', 'ka', 'ilathalam_closed'], hat: ['shaker', 'manjira_closed', 'ilathalam_closed', 'tin', 'riq', 'kecrek'], ohat: ['hat', 'tamb', 'manjira', 'ilathalam'],
   pedal: ['hat'], shaker: ['hat', 'tamb'], tamb: ['shaker', 'kanjira', 'ohat', 'manjira'], crash: ['ride', 'ohat', 'manjira', 'ilathalam'], ride: ['crash', 'ohat'],
-  crackle: ['hat', 'shaker'], tom: ['tom_lo', 'tom_hi', 'conga', 'taiko', 'dholak', 'parai_low', 'maddalam'], tom_hi: ['tom', 'bongo_hi', 'conga'],
+  crackle: ['hat', 'shaker'], tom: ['tom_lo', 'tom_hi', 'conga', 'taiko', 'dholak', 'parai_low', 'maddalam'], tom_hi: ['tom', 'bongo_hi', 'conga', 'tung', 'tak'],
   tom_lo: ['tom', 'taiko', 'conga_lo'], taiko: ['boom', 'tom', 'kick'], impact: ['boom', 'crash', 'kick'], riser: [],
   thom: ['ge', 'thavil_bass', 'dhol', 'maddalam', 'kick'], gumki: ['ge_bend', 'thom', 'ge'], tha: ['ke', 'thom', 'snare'], ka: ['ke', 'tin', 'rim'],
   nam: ['na', 'chapu', 'tin', 'maddalam_hi'], dhi: ['tin', 'nam', 'na'], chapu: ['nam', 'na'], dhin: ['dha', 'nam'],
@@ -328,6 +354,11 @@ export const LEGACY_FALLBACK: Record<string, string[]> = {
   dhol_hi: ['na', 'tha', 'snare'], dholak: ['ge', 'tom', 'thom'], dholak_hi: ['na', 'tin', 'tha'], ilathalam: ['manjira', 'crash'],
   ilathalam_closed: ['manjira_closed', 'hat'], kanjira_bend: ['kanjira', 'gha', 'gumki'], maddalam: ['thom', 'thavil_bass', 'tom'],
   maddalam_hi: ['nam', 'tha', 'tin'], urumi: ['gumki', 'ge_bend'],
+  // 3.0 (Phase 15): darbuka, riq and kendang strokes on other kits, and the other way round through kick, snare and hat
+  dum: ['dah', 'ge', 'dholak', 'dhol', 'conga_lo', 'thom', 'kick'], tak: ['na', 'dhol_hi', 'conga_slap', 'tha', 'rim', 'snare'],
+  sak: ['conga_slap', 'tak', 'clap'], riq: ['tamb', 'shaker'], riq_dum: ['bendir', 'parai_low', 'tom'], bendir: ['dum', 'parai_low', 'tom_lo', 'tom'],
+  sagat: ['manjira', 'triangle', 'tamb'], dah: ['dum', 'dholak', 'ge', 'thom', 'kick'], tung: ['conga', 'dhi', 'tin', 'tom'], ket: ['ka', 'ke', 'tak', 'rim'],
+  kecrek: ['tamb', 'ilathalam_closed', 'hat'], ceng: ['ilathalam', 'manjira', 'crash'],
   // the morsing's twang has no stand-in among drums: it stays silent elsewhere rather than playing a wrong sound
   morsing: [],
 };

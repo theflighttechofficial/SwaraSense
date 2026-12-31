@@ -7,7 +7,7 @@
 import type { GenParams } from '../generate/arrange';
 import { TALAS, type Anga } from '../generate/rhythm';
 import type { NoteEv, SectionKind, Song } from '../generate/types';
-import { RAGAS } from '../theory/ragas';
+import { isRagaId } from '../theory/ragas';
 import type { Project } from '../studio/model';
 import type { MeterPoint, TempoPoint } from '../studio/tempo';
 
@@ -331,7 +331,6 @@ export function contextFromProject(p: Project): MusicalContext {
 
 const isObj = (x: unknown): x is Record<string, unknown> => !!x && typeof x === 'object' && !Array.isArray(x);
 const fin = (x: unknown): x is number => typeof x === 'number' && Number.isFinite(x);
-const RAGA_IDS = new Set(RAGAS.map((r) => r.id));
 
 function rangeProblems(r: unknown, where: string): string[] {
   if (!isObj(r) || !fin(r.lo) || !fin(r.hi)) return [`${where}: needs numeric lo and hi`];
@@ -345,7 +344,7 @@ export function validateContext(ctx: unknown): string[] {
   const c = ctx as Partial<MusicalContext> & Record<string, unknown>;
   if (c.version !== CONTEXT_VERSION) out.push(`version ${String(c.version)} is not ${CONTEXT_VERSION}`);
   if (!fin(c.sa) || c.sa < 0 || c.sa > 127 || !Number.isInteger(c.sa)) out.push('sa must be a MIDI note 0-127');
-  if (typeof c.raga !== 'string' || !RAGA_IDS.has(c.raga)) out.push(`unknown raga ${String(c.raga)}`);
+  if (typeof c.raga !== 'string' || !isRagaId(c.raga)) out.push(`unknown raga ${String(c.raga)}`);
   if (!isObj(c.tala)) out.push('tala missing');
   else {
     const t = c.tala as Partial<TalaInfo>;

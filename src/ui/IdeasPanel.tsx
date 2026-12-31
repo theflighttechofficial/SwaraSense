@@ -8,6 +8,7 @@ import { studioEngine } from '../studio/engine';
 import { applyIdeas, batchRequests, ideaExcerpt, ideaSlots, mergeIdeas, type SlotIdea } from '../studio/ideas';
 import type { Project } from '../studio/model';
 import { nextSeed, withPlayer } from '../studio/players';
+import { useMyStyle } from '../studio/personal';
 import { recentMelodies } from '../studio/recentMelodies';
 import { generateSong, type GenParams } from '../generate/arrange';
 import { sectionGroups } from '../generate/ideas';
@@ -77,6 +78,7 @@ export function IdeasPanel({ gen, onUse }: { gen: GenParams; onUse: (p: GenParam
 
 const BATCH_LETTERS = 'ABCDEFGHIJKL'.split('');
 const pct = (x: number) => `${Math.round(x * 100)}`;
+const CARDS_AT_ONCE = 3;
 
 /**
  * A batch of ideas for a Studio project's tune and groove: each card shows the tune idea's score and reasons and the
@@ -92,6 +94,8 @@ export function IdeaBatchPanel({ project, count = 12, onUse, useLabel = 'Use' }:
   const [res, setRes] = useState<{ req: object; ideas?: { melody: SlotIdea[]; groove: SlotIdea[] }; error?: string } | null>(null);
   const ideas = res?.req === req ? res.ideas ?? null : null;
   const error = res?.req === req ? res.error ?? null : null;
+  /** cards drawn so far: they appear a few at a time, so drawing twelve never blocks the page for long */
+  const [drawn, setDrawn] = useState(CARDS_AT_ONCE);
   const [stars, setStars] = useState<Set<number>>(() => new Set());
   const [onlyStars, setOnlyStars] = useState(false);
   const [pick, setPick] = useState<{ melody: number; groove: number }>({ melody: 0, groove: 0 });
@@ -103,11 +107,12 @@ export function IdeaBatchPanel({ project, count = 12, onUse, useLabel = 'Use' }:
     const reqs = batchRequests(req.base, req.count);
     void (async () => {
       try {
-        const got = await Promise.all(reqs.map((r) => composeBatches(r.ctx, r.jobs, r.slot === 'melody' ? recentMelodies(req.base.id) : undefined)));
+        const got = await Promise.all(reqs.map((r) => composeBatches(r.ctx, r.jobs, r.slot === 'melody' ? recentMelodies(req.base.id) : undefined, useMyStyle.getState().model)));
         if (!live) return;
         const out = { melody: [] as SlotIdea[], groove: [] as SlotIdea[] };
         reqs.forEach((r, i) => { out[r.slot] = mergeIdeas(r.jobs, got[i], req.count); });
         setRes({ req, ideas: out });
+        setDrawn(CARDS_AT_ONCE);
         setPick({ melody: 0, groove: 0 });
         setStars(new Set());
       } catch (e) {
@@ -129,12 +134,17 @@ export function IdeaBatchPanel({ project, count = 12, onUse, useLabel = 'Use' }:
     if (s) void studioEngine.audition(s.track, ideaExcerpt(base, idea), base);
   };
   const n = Math.max(ideas?.melody.length ?? 0, ideas?.groove.length ?? 0);
-  const shown = Array.from({ length: n }, (_, i) => i).filter((i) => !onlyStars || stars.has(i));
+  useEffect(() => {
+    if (!ideas || drawn >= n) return;
+    const id = setTimeout(() => setDrawn((d) => d + CARDS_AT_ONCE), 0);
+    return () => clearTimeout(id);
+  }, [ideas, drawn, n]);
+  const shown = Array.from({ length: Math.min(n, drawn) }, (_, i) => i).filter((i) => !onlyStars || stars.has(i));
   const tuneL = BATCH_LETTERS[pick.melody], grooveL = BATCH_LETTERS[pick.groove];
 
   if (!slots.melody && !slots.groove) return <p className="muted">This project has no tune or groove player to write ideas for.</p>;
   return (
-    <div className="stack ideas idea-batch" aria-busy={!ideas}>
+    <div className="stack ideas idea-batch" aria-busy={!ideas || drawn < n}>
       <p className="muted small">
         {count} ideas for {[slots.melody && `the tune (${slots.melody.track.name})`, slots.groove && `the groove (${slots.groove.track.name})`].filter(Boolean).join(' and ')}, best first.
         Every idea differs from the others in at least half of its four-note figures. Play them, star the ones you like, then take the tune from one card and the groove from another.
@@ -172,7 +182,7 @@ export function IdeaBatchPanel({ project, count = 12, onUse, useLabel = 'Use' }:
         </div>
       )}
       <div className="row">
-        <button className="btn primary" disabled={!ideas} onClick={() => ideas && onUse(applyIdeas(base, { melody: ideas.melody[pick.melody], groove: ideas.groove[pick.groove] }, follow))}>
+        <button className="btn primary" disabled={!ideas} onClick={() => ideas && onUse(applyIdeas(base, { melody: ideas.melody[pick.melody], groove: ideas.groove[pick.groove] }, follow, useMyStyle.getState().model))}>
           <Shuffle size={16} /> {useLabel}{ideas ? ` (tune ${tuneL}${ideas.groove.length ? `, groove ${grooveL}` : ''})` : ''}
         </button>
         <button className="btn" disabled={!ideas} onClick={more}><Dices size={16} /> More ideas</button>

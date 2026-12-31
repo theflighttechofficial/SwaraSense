@@ -12,6 +12,7 @@
 // work the same way.
 import type { AudioFlex } from './audio/warp';
 import type { Gamaka } from '../generate/types';
+import { parseTuning, type Tuning } from '../theory/tuning';
 import { meterOf, tempoOf, type MeterPoint, type TempoPoint } from './tempo';
 
 export const SCHEMA = 3;
@@ -36,6 +37,11 @@ export interface StudioNote {
    * render or a replay always makes the same choice. Older builds ignore the field and always play the note.
    */
   pr?: number;
+  /**
+   * 3.0 (Phase 13): the lyric syllable sung on the note, as typed (any script); it ends with "-" when its word goes on
+   * to the next syllable, and "_" holds the syllable before it (a melisma). Older builds keep the field and ignore it.
+   */
+  ly?: string;
 }
 
 export interface StudioHit { t: number; s: string; v: number }
@@ -58,7 +64,7 @@ export interface AudioClipRef {
    * Auto-tune settings that produced `clipId` from `src.clipId` (2.0.0-preview.4). Older versions ignore this
    * field and play the tuned clip as recorded audio; nothing is lost.
    */
-  tune?: { scale: 'raga' | 'chromatic'; speed: number; amount: number; humanize: number; ragaId: string; tonicMidi: number };
+  tune?: { scale: 'raga' | 'chromatic'; speed: number; amount: number; humanize: number; ragaId: string; tonicMidi: number; /** 3.0 (Phase 15): the project's tuning when it was tuned */ tuning?: Tuning };
   /**
    * 3.0 (Phase 9): tempo follow, warp markers and pitch shift (src/studio/audio/warp.ts), and Flex-Pitch note edits.
    * They are applied to `src.clipId` and baked into `clipId`, so older builds play the processed clip as it is.
@@ -263,7 +269,15 @@ export interface Track {
    * stored audio, which is trimmed of leading and trailing silence. Older builds ignore the field and play live.
    */
   freeze?: { clipId: string; key: string; at: number; dur: number };
+  /**
+   * 3.0 (Phase 16): this track is a guide vocal that sings the tune of the track with this id (guideVocal.ts). Its notes
+   * are stored here like any others; older builds ignore the field and play them.
+   */
+  guideOf?: string;
 }
+
+/** Is a track a guide vocal of a tune that is still in the project? (On its own it is an ordinary track.) */
+export const isGuide = (p: Pick<Project, 'tracks'>, t: Track): boolean => !!t.guideOf && t.guideOf !== t.id && p.tracks.some((x) => x.id === t.guideOf);
 
 export interface Marker { t: number; name: string; color: string }
 
@@ -307,6 +321,11 @@ export interface Project {
   /** MIDI note of Sa (the tonic) */
   tonicMidi: number;
   ragaId: string;
+  /**
+   * 3.0 (Phase 15): how the swaras are tuned (src/theory/tuning.ts). Absent: the scale's own cents when it has them
+   * (maqamat, gamelan), else equal temperament. Older builds ignore it and play equal temperament.
+   */
+  tuning?: Tuning;
   tala: string;
   /** song end in beats (the timeline can extend past it) */
   lengthBeats: number;
@@ -572,6 +591,8 @@ export function migrateProject(raw: unknown): Project {
     metronome: { ...base.metronome, ...(r.metronome ?? {}) },
     markers: Array.isArray(r.markers) ? r.markers : [],
   };
+  const tuning = parseTuning(r.tuning);
+  if (tuning) out.tuning = tuning; else delete out.tuning;
   if (buses) out.buses = buses; else delete out.buses;
   if (tempoMap) out.tempoMap = tempoMap; else delete out.tempoMap;
   if (meterMap) out.meterMap = meterMap; else delete out.meterMap;

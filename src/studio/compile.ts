@@ -4,6 +4,8 @@ import { performNotes } from './instruments/guitar';
 import { withDefaultArt, withSlides } from './instruments/artic';
 import { pedalNotes } from './instruments/pedal';
 import { arpNotes } from './instruments/arp';
+import type { SingReq } from './instruments/phones';
+import { isSinger, singEvents } from './instruments/sing';
 import { meterOf, tempoOf } from './tempo';
 import { sustainNotes } from './cc';
 import { notePlays } from './edit';
@@ -12,7 +14,7 @@ import { audibleIds } from './mix/plan';
 import { FREEZE_REGION, isFrozen } from './freeze';
 
 export type StudioEv =
-  | { t: number; kind: 'note'; track: string; n: StudioNote; d: number }
+  | { t: number; kind: 'note'; track: string; n: StudioNote; d: number; /** 3.0 (Phase 16): what a guide voice sings on it */ sing?: SingReq }
   | { t: number; kind: 'hit'; track: string; h: StudioHit }
   | { t: number; kind: 'audio'; track: string; region: string; d: number }
   | { t: number; kind: 'click'; accent: boolean };
@@ -63,7 +65,12 @@ export function compileEvents(p: Project, opts: { onlyTrack?: string; metronome?
     if (opts.onlyTrack && tr.id !== opts.onlyTrack) continue;
     // a frozen track (3.0, Phase 11) plays its rendered file from the song start instead of its notes and regions
     if (tr.freeze && isFrozen(p, tr)) out.push({ t: 0, kind: 'audio', track: tr.id, region: FREEZE_REGION, d: T.beatAt(tr.freeze.at + tr.freeze.dur) + 1 });
-    else trackEvents(tr, out, bpmAt, nextBar);
+    else if (isSinger(tr)) {
+      // the guide voice (3.0, Phase 16) reads the words over the whole track: notes in one breath join across regions
+      const own: StudioEv[] = [];
+      trackEvents(tr, own, bpmAt, nextBar);
+      out.push(...singEvents(p, tr, own.filter((e) => e.kind === 'note'), (b) => T.secAt(b)), ...own.filter((e) => e.kind !== 'note'));
+    } else trackEvents(tr, out, bpmAt, nextBar);
   }
   if (opts.metronome) {
     const end = opts.until ?? Math.max(p.lengthBeats, ...out.map((e) => e.t + 1));

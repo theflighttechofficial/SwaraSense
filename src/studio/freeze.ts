@@ -43,7 +43,7 @@ export function freezeKey(p: Project, t: Track): string {
   for (const [k, v] of Object.entries(t.mix)) if (!LIVE_MIX.has(k)) mix[k] = v;
   const lanes: Record<string, unknown> = {};
   for (const [k, v] of Object.entries(t.automation ?? {})) if (!liveLane(k) && Array.isArray(v) && v.length) lanes[k] = v;
-  return hash53(stable({ v: 1, track, mix, lanes, bpm: p.bpm, tempoMap: p.tempoMap ?? [], timeSig: p.timeSig, meterMap: p.meterMap ?? [], tonic: p.tonicMidi, raga: p.ragaId }));
+  return hash53(stable({ v: 1, track, mix, lanes, bpm: p.bpm, tempoMap: p.tempoMap ?? [], timeSig: p.timeSig, meterMap: p.meterMap ?? [], tonic: p.tonicMidi, raga: p.ragaId, ...(p.tuning ? { tuning: p.tuning } : {}) }));
 }
 
 /** True when the track has a frozen file that still matches it. */

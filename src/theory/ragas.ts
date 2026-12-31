@@ -1,5 +1,6 @@
 // Raga database: 72 melakartas (generated) + popular janya ragas used in South Indian film music.
 import { DEFAULT_LABELS, parseDefToken } from './swaras';
+import { SCALE_SPECS } from './scales';
 import { SONGS, type FilmSong } from './songs';
 
 export interface Raga {
@@ -28,6 +29,10 @@ export interface Raga {
   songs: FilmSong[];
   about?: string;
   klass: string; // e.g. audava-sampoorna
+  /** 3.0 (Phase 15): cents from equal temperament per semitone above Sa. Only world scales have them. */
+  cents?: Readonly<Record<number, number>>;
+  /** 3.0 (Phase 15): the tradition of a world scale ("Arabic maqam", "Gamelan"); absent for ragas */
+  system?: string;
 }
 
 export const MELA_NAMES = [
@@ -300,8 +305,18 @@ function buildAll(): Raga[] {
 export const RAGAS: Raga[] = buildAll();
 export const RAGA_BY_ID: Record<string, Raga> = Object.fromEntries(RAGAS.map((r) => [r.id, r]));
 
+/** Scales of other traditions (src/theory/scales.ts), built like ragas but not part of RAGAS. */
+export const WORLD_SCALES: readonly Raga[] = SCALE_SPECS.map((s) => ({
+  ...build(s.name, s.mela, false, s.aro, s.avaro, { aliases: s.aliases, nyasa: s.nyasa, mood: s.mood, about: s.about, common: false }),
+  id: s.id, cents: s.cents, system: s.system, songs: [],
+}));
+const SCALE_BY_ID: Record<string, Raga> = Object.fromEntries(WORLD_SCALES.map((r) => [r.id, r]));
+
+/** Is this the id of a raga or a world scale? */
+export const isRagaId = (id: string): boolean => id in RAGA_BY_ID || id in SCALE_BY_ID;
+
 export function getRaga(id: string): Raga {
-  return RAGA_BY_ID[id] ?? RAGA_BY_ID['kalyani'];
+  return RAGA_BY_ID[id] ?? SCALE_BY_ID[id] ?? RAGA_BY_ID['kalyani'];
 }
 
 export function melaOf(r: Raga): Raga {

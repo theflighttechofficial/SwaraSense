@@ -62,7 +62,7 @@ const SYNONYMS: Record<string, string[]> = {
   flute: ['bansuri', 'piccolo'], drum: ['kit', 'percussion'], drums: ['kit', 'percussion'], keys: ['piano', 'organ', 'keyboard'],
   vocal: ['choir', 'voice', 'formant'], voice: ['choir', 'vocal'], strings: ['violin', 'cello', 'viola', 'section'], violin: ['fiddle'],
   bass: ['808', 'sub'], guitar: ['acoustic', 'electric', 'nylon', 'steel'], epiano: ['electric piano', 'tine', 'rhodes'], tabla: ['hindustani'],
-  mridangam: ['carnatic'], kuthu: ['tamil folk', 'parai', 'thavil'], dhol: ['bollywood'], reed: ['harmonium', 'clarinet', 'oboe', 'sax'],
+  mridangam: ['carnatic'], kuthu: ['tamil folk', 'parai', 'thavil'], dhol: ['bollywood'], darbuka: ['arabic'], reed: ['harmonium', 'clarinet', 'oboe', 'sax'],
 };
 
 const norm = (s: string) => s.toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g, '');

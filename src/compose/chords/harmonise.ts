@@ -9,6 +9,7 @@ import { Rng } from '../../generate/rng';
 import type { NoteEv } from '../../generate/types';
 import { getRaga } from '../../theory/ragas';
 import { beatInfo, type ChordEvent, type ContextSection, type MusicalContext } from '../context';
+import { chordMoveCosts, type PersonalPrior } from '../personal';
 import { chordCandidates, type ChordCandidate, type Shape } from './candidates';
 import { pc, romanNumeral, sameChord } from './model';
 
@@ -26,7 +27,12 @@ export interface HarmoniseOptions {
   variety?: number;
   /** offer chords with one tone outside the raga (flagged ragaSafe: false); never in drone or modal mode */
   allowAnya?: boolean;
+  /** Phase 13: the user's own chord moves and how much they count; absent (or weight 0) = harmoniser version 1 as it is */
+  prior?: PersonalPrior;
 }
+
+/** Cost of a chord move the user never makes, at full weight, is 4 x this: about a melody clash. */
+const PRIOR_COST = 0.35;
 
 interface ModeRules {
   shapes: (s: Shape) => boolean;
@@ -116,12 +122,18 @@ function transitionCost(a: ChordCandidate, b: ChordCandidate, repeat: number): n
 }
 
 /** Viterbi over a list of per-step local costs. Returns the chosen candidate index per step. */
-function viterbi(local: number[][], cands: ChordCandidate[], repeat: number, rng: Rng): number[] {
+function viterbi(local: number[][], cands: ChordCandidate[], repeat: number, rng: Rng, prior?: PersonalPrior): number[] {
   const S = local.length, C = cands.length;
   if (!S) return [];
   // transition costs stored by destination (into[j * C + i] = cost of i -> j) so the inner loop reads memory in order
   const into = new Float64Array(C * C);
   for (let i = 0; i < C; i++) for (let j = 0; j < C; j++) into[j * C + i] = transitionCost(cands[i], cands[j], repeat);
+  if (prior && prior.weight > 0) {
+    for (let i = 0; i < C; i++) {
+      const cost = chordMoveCosts(prior.model, cands[i]);
+      for (let j = 0; j < C; j++) if (!sameChord(cands[i], cands[j])) into[j * C + i] += PRIOR_COST * Math.min(1, prior.weight) * cost(cands[j]);
+    }
+  }
   let cost = Float64Array.from(local[0]);
   const back: Int32Array[] = [];
   for (let s = 1; s < S; s++) {
@@ -208,7 +220,7 @@ export function harmonise(ctx: MusicalContext, opts: HarmoniseOptions, rng: Rng)
         if (pos === 0) cost += c.root === 0 ? 0 : 0.6; // loops start at home
         return cost / Math.ceil((ss.length - pos) / k) + jitter();
       }));
-      const path = viterbi(local, cands, rules.repeat * 2, rng);
+      const path = viterbi(local, cands, rules.repeat * 2, rng, opts.prior);
       ss.forEach((s, i) => events.push(toEvent(cands[path[i % k]], s.t, s.d)));
     }
     return merge(events, ctx);
@@ -218,7 +230,7 @@ export function harmonise(ctx: MusicalContext, opts: HarmoniseOptions, rng: Rng)
     const w = melodyWeights(melody, ctx, s.t, s.d);
     return cands.map((c) => localCost(c, w, s, rules) + jitter());
   });
-  const path = viterbi(local, cands, rules.repeat, rng);
+  const path = viterbi(local, cands, rules.repeat, rng, opts.prior);
   return merge(slots.map((s, i) => toEvent(cands[path[i]], s.t, s.d)), ctx);
 }
 

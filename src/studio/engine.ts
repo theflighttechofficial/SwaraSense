@@ -12,6 +12,7 @@ import { audibleTracks, autoValue, compileEvents, projectEnd, type StudioEv } fr
 import { cacheBuffer, cachedBuffer, loadBuffer, putClip } from './clips';
 import { samples } from './instruments/cache';
 import { TrackHost, trackSpecs } from './instruments/host';
+import { isSinger, singEvents } from './instruments/sing';
 import { patchSamples } from './instruments/sampler';
 import { fxTail } from './fx/specs';
 import { loadSample } from './library/sampleStore';
@@ -29,6 +30,7 @@ import { encodeWav } from './master/encode';
 import { partitionTracks } from './mix/partition';
 import { parseAssistant } from './master/dsp';
 import { createMasterNode, hasMasterModule, masterModuleReady, updateMasterNode, type MasterNode } from './master/node';
+import { tunedNote } from './tuning';
 
 export interface Strip {
   input: GainNode;
@@ -84,6 +86,9 @@ export interface StudioGraph {
   feedback: GainNode;
   click: GainNode;
   noise: AudioBuffer;
+  /** 3.0 (Phase 17): sounds may have to stop before their end (live loops): see HostEnv.gate; `clips` are the audio regions playing then */
+  gate: boolean;
+  clips: { track: string; start: number; end: number; stop: (at: number) => void }[];
   meters: boolean;
   /** instrument host per track id, and what each was built from (rebuilt when the patch changes) */
   hosts: Map<string, TrackHost>;
@@ -207,7 +212,7 @@ export function graphShape(p: Project): string {
   return parts.join(';') + (parseAssistant(p.master.assistant)?.on ? ';A' : '');
 }
 
-export function buildGraph(ctx: BaseAudioContext, p: Project, dest: AudioNode, opts: { meters?: boolean; masterFx?: boolean; assistant?: boolean } = {}): StudioGraph {
+export function buildGraph(ctx: BaseAudioContext, p: Project, dest: AudioNode, opts: { meters?: boolean; masterFx?: boolean; assistant?: boolean; gate?: boolean } = {}): StudioGraph {
   const masterFx = opts.masterFx ?? true;
   // the mastering assistant (3.0, Phase 11) needs its worklet module loaded in this context (masterModuleReady)
   const asSettings = masterFx && opts.assistant !== false ? parseAssistant(p.master.assistant) : null;
@@ -247,7 +252,7 @@ export function buildGraph(ctx: BaseAudioContext, p: Project, dest: AudioNode, o
   const g: StudioGraph = {
     ctx, strips: new Map(), buses: new Map(), bus, masterRack, masterEq, masterComp, limiter, master, masterMeter, assist,
     frozen: new Set(p.tracks.filter((t) => isFrozen(p, t)).map((t) => t.id)), reverbIn, verb, delayIn, delay, feedback, click,
-    noise: noiseBuffer(ctx), meters: !!opts.meters, hosts: new Map(), hostKeys: new Map(), tonicHz: midiToHz(p.tonicMidi),
+    noise: noiseBuffer(ctx), gate: !!opts.gate, clips: [], meters: !!opts.meters, hosts: new Map(), hostKeys: new Map(), tonicHz: midiToHz(p.tonicMidi),
     plan, shape: graphShape(p), params: new Map(),
     dispose: () => {
       for (const h of g.hosts.values()) h.dispose();
@@ -324,7 +329,7 @@ export function ensureHosts(g: StudioGraph, p: Project): void {
     const old = g.hostKeys.get(t.id);
     if (old && g.hosts.has(t.id) && old.every((x, i) => x === nk[i])) continue;
     g.hosts.get(t.id)?.retire();
-    g.hosts.set(t.id, new TrackHost(t, { ctx: g.ctx, noise: g.noise, dest: strip.input, tonicHz: g.tonicHz, bpm: nk[4] as number }));
+    g.hosts.set(t.id, new TrackHost(t, { ctx: g.ctx, noise: g.noise, dest: strip.input, tonicHz: g.tonicHz, bpm: nk[4] as number, gate: g.gate }));
     g.hostKeys.set(t.id, nk);
   }
 }
@@ -540,7 +545,8 @@ export function scheduleStudioEvent(g: StudioGraph, p: Project, ev: StudioEv, ti
   if (s.lead > 0) time = Math.max(0, time - s.lead);
   const T = tempoOf(p);
   if (ev.kind === 'note') {
-    host.note(ev.n, time, Math.max(0.03, T.dur(ev.t, ev.d)), ev.d, T.bpmAt(ev.t));
+    const { n, cents } = tunedNote(p, ev.n);
+    host.note(n, time, Math.max(0.03, T.dur(ev.t, ev.d)), ev.d, T.bpmAt(ev.t), cents, ev.sing);
   } else if (ev.kind === 'hit') {
     host.hit(ev.h, time);
   } else if (ev.kind === 'audio' && ev.region === FREEZE_REGION) {
@@ -591,6 +597,19 @@ export function scheduleStudioEvent(g: StudioGraph, p: Project, ev: StudioEv, ti
     const off = a.offset + skipSec;
     if (off >= buf.duration) return;
     src.start(time, off, Math.min(dur, buf.duration - off));
+    if (g.gate) {
+      const now = g.ctx.currentTime;
+      g.clips = g.clips.filter((c) => c.end > now);
+      g.clips.push({
+        track: ev.track, start: time, end: time + dur,
+        stop: (at) => {
+          const p = env.gain;
+          if (typeof p.cancelAndHoldAtTime === 'function') p.cancelAndHoldAtTime(at); else { p.cancelScheduledValues(at); p.setValueAtTime(gain, at); }
+          p.setTargetAtTime(0, at, 0.004);
+          src.stop(at + 0.04);
+        },
+      });
+    }
   }
 }
 
@@ -620,9 +639,20 @@ export class StudioEngine {
   private segTime = 0;
   private segments: { beat: number; time: number }[] = [];
   private pausedBeat = 0;
+  /** everything before this beat has been scheduled (in the pass of the loop that is being scheduled) */
   private scheduledBeat = 0;
   private listeners = new Set<Listener>();
   playing = false;
+  /**
+   * 3.0 (Phase 17): live loops are playing instead of the song (playLive). They have a project of their own, which is
+   * built as the performance goes on, so the transport is theirs: the playhead of the song stays where it is, seeking
+   * does nothing, and pausing or stopping ends the performance (`end` is told at which beat of it). `sounds` holds
+   * whatever may be played, so that a launch finds its samples and recordings ready; `busy` is called when something
+   * else asks the transport to play or to go somewhere.
+   */
+  live: { sounds: Project; end: (beat: number) => void; busy: () => void } | null = null;
+  /** where a track changes to something else while live loops play: what began before that beat ends there */
+  private cuts: { track: string; beat: number }[] = [];
   /** instrument samples still rendering before playback can start: [done, total], or null */
   preparing: [number, number] | null = null;
   private prepSignal: { cancelled: boolean } | null = null;
@@ -645,11 +675,18 @@ export class StudioEngine {
 
   get loaded(): Project | null { return this.project; }
 
-  get position(): number {
-    if (!this.playing || !this.ctx || !this.project) return this.pausedBeat;
+  /** The playhead of the song, in beats. */
+  get position(): number { return this.live ? this.pausedBeat : this.beat; }
+
+  /** The graph that is playing (null when the transport stands): sounds played by hand go through its strips. */
+  get playingGraph(): StudioGraph | null { return this.playing ? this.graph : null; }
+
+  /** The beat the transport is at: the song's, or the performance's while live loops play. */
+  get beat(): number {
+    if (!this.playing || !this.ctx || !this.project) return this.live ? 0 : this.pausedBeat;
     const now = this.ctx.currentTime;
     let seg = this.segments[0];
-    if (!seg) return this.pausedBeat;
+    if (!seg) return this.live ? 0 : this.pausedBeat;
     if (now < seg.time) return seg.beat; // count-in
     for (const s of this.segments) if (s.time <= now) seg = s;
     const T = tempoOf(this.project);
@@ -667,7 +704,7 @@ export class StudioEngine {
     if (this.playing && prev && prev.tracks !== p.tracks) void prepareProject(p);
     if (this.graph && this.playing && graphShape(p) !== this.graph.shape) {
       // routing or insert effects changed: the graph is rebuilt from the new plan (playback goes on from here)
-      void this.play(this.position);
+      void this.start(this.beat);
       this.emit();
       return;
     }
@@ -676,10 +713,10 @@ export class StudioEngine {
       applyMixToGraph(this.graph, p);
       if (this.playing && this.ctx && prev && prev.tracks !== p.tracks) {
         // re-arm automation from now on, and continue the event list from what has not been scheduled yet
-        scheduleAutomation(this.graph, p, this.position, this.ctx.currentTime + 0.01, this.loopEnd());
+        scheduleAutomation(this.graph, p, this.beat, this.ctx.currentTime + 0.01, this.loopEnd());
       }
       if (this.playing && structural) {
-        if (retimed) { void this.play(prev ? this.positionIn(prev) : this.position); return; }
+        if (retimed) { void this.start(prev ? this.positionIn(prev) : this.beat); return; }
         this.cursor = this.events.findIndex((e) => e.t >= this.scheduledBeat - 1e-6);
         if (this.cursor < 0) this.cursor = this.events.length;
       }
@@ -707,7 +744,7 @@ export class StudioEngine {
   private positionIn(p: Project): number {
     const cur = this.project;
     this.project = p;
-    const b = this.position;
+    const b = this.beat;
     this.project = cur;
     return b;
   }
@@ -733,24 +770,55 @@ export class StudioEngine {
   }
 
   async preloadClips(): Promise<void> {
-    if (!this.project) return;
+    const p = this.live?.sounds ?? this.project;
+    if (!p) return;
     const ctx = await unlockAudio();
-    for (const t of this.project.tracks) for (const r of t.regions) if (r.audio) await loadBuffer(r.audio.clipId, ctx).catch(() => null);
-    for (const t of this.project.tracks) if (t.freeze) await loadBuffer(t.freeze.clipId, ctx).catch(() => null);
+    for (const t of p.tracks) for (const r of t.regions) if (r.audio) await loadBuffer(r.audio.clipId, ctx).catch(() => null);
+    for (const t of p.tracks) if (t.freeze) await loadBuffer(t.freeze.clipId, ctx).catch(() => null);
   }
 
   /** Start playback. `countInBars` plays clicks before `fromBeat` (used when recording). */
   async play(fromBeat?: number, countInBars = 0): Promise<void> {
-    const p = this.project;
+    if (this.live) this.live.busy(); else await this.start(fromBeat, countInBars);
+  }
+
+  /**
+   * 3.0 (Phase 17): play live loops from their first beat. `p` is the performance as a project (src/studio/live.ts);
+   * setProject() brings it up to date while it goes on.
+   */
+  async playLive(p: Project, live: NonNullable<StudioEngine['live']>): Promise<void> {
+    if (this.recording) throw new Error('Stop the recording first, then start the live loops.');
+    this.pause();
+    this.live = live;
+    this.cuts = [];
+    this.setProject(p);
+    try { await this.start(0); } catch (e) { if (this.live === live) this.endLive(); throw e; }
+  }
+
+  /** Where tracks change to something else, in beats of the performance (all that are still to come). */
+  setCuts(cuts: readonly { track: string; beat: number }[]): void { this.cuts = [...cuts]; }
+
+  private endLive(): void {
+    const live = this.live!, at = this.beat;
+    this.halt();
+    this.live = null;
+    this.cuts = [];
+    live.end(at);
+    this.emit();
+  }
+
+  private async start(fromBeat?: number, countInBars = 0): Promise<void> {
+    const p = this.project, live = this.live;
     if (!p) return;
     this.ctx = await unlockAudio();
     await this.preloadClips();
-    if (!(await this.prepare(p))) return; // a newer play() call took over
-    if (this.project !== p && this.project) return void this.play(fromBeat, countInBars);
+    if (!(await this.prepare(live?.sounds ?? p))) return; // a newer start took over
+    if (this.live !== live) return; // the performance was ended while its sounds were made
+    if (this.project !== p && this.project) return this.start(fromBeat, countInBars);
     if (parseAssistant(p.master.assistant)?.on) await masterModuleReady(this.ctx);
     if (this.playing) this.halt();
     const start = Math.max(0, fromBeat ?? this.pausedBeat);
-    this.graph = buildGraph(this.ctx, p, this.ctx.destination, { meters: true });
+    this.graph = buildGraph(this.ctx, p, this.ctx.destination, { meters: true, gate: !!live });
     this.applyMonitor();
     const T = tempoOf(p);
     const spb = 60 / T.bpmAt(start);
@@ -782,12 +850,18 @@ export class StudioEngine {
     const horizon = this.ctx.currentTime + 0.25;
     const loopEnd = this.loopEnd();
     const end = loopEnd < Infinity ? loopEnd : projectEnd(p);
+    if (this.cuts.length) this.cuts = this.cuts.filter((c) => {
+      const at = this.beatToTime(c.beat);
+      if (at > horizon) return true;
+      this.cutTrack(c.track, Math.max(at, this.ctx!.currentTime));
+      return false;
+    });
     for (let guard = 0; guard < 4; guard++) {
       while (this.cursor < this.events.length) {
         const ev = this.events[this.cursor];
         if (ev.t >= end - 1e-6) break;
         const time = this.beatToTime(ev.t);
-        if (time > horizon) { this.scheduledBeat = ev.t; return; }
+        if (time > horizon) { this.scheduledBeat = this.reached(ev.t, horizon); return; }
         if (time >= this.ctx.currentTime - 0.05) {
           const at = Math.max(time, this.ctx.currentTime);
           scheduleStudioEvent(this.graph, p, ev, at, 0, loopEnd < Infinity ? this.beatToTime(loopEnd) - at : Infinity);
@@ -795,7 +869,7 @@ export class StudioEngine {
         this.cursor++;
       }
       const endTime = this.beatToTime(end);
-      this.scheduledBeat = end;
+      this.scheduledBeat = this.reached(end, horizon);
       if (loopEnd < Infinity && (!this.recording || this.recording.loop)) {
         if (endTime > horizon) return;
         this.segTime = endTime;
@@ -818,6 +892,23 @@ export class StudioEngine {
     }
   }
 
+  /**
+   * How far the song has been scheduled: up to the horizon, or to `next` when that comes first. An edit made while it
+   * plays goes on from here, so what it adds before the next event is heard in the same pass.
+   */
+  private reached(next: number, horizon: number): number {
+    const T = tempoOf(this.project!);
+    return Math.max(this.segBeat, Math.min(next, T.beatAt(T.secAt(this.segBeat) + Math.max(0, horizon - this.segTime)) + 2e-6));
+  }
+
+  /** End what a track is playing at `at` seconds (what starts then or later is left alone). */
+  private cutTrack(id: string, at: number): void {
+    const g = this.graph!;
+    const t = Math.max(0, at - (g.strips.get(id)?.lead ?? 0));
+    g.hosts.get(id)?.release(t);
+    for (const c of g.clips) if (c.track === id && c.start < t - 1e-4 && c.end > t) { c.stop(t); c.end = t; }
+  }
+
   private halt() {
     if (this.timer) clearInterval(this.timer);
     this.timer = null;
@@ -835,6 +926,7 @@ export class StudioEngine {
   }
 
   pause(): void {
+    if (this.live) { this.endLive(); return; }
     if (!this.playing) return;
     this.pausedBeat = this.position;
     this.halt();
@@ -842,12 +934,14 @@ export class StudioEngine {
   }
 
   stop(): void {
+    if (this.live) { this.endLive(); return; }
     this.halt();
     this.pausedBeat = this.project?.loop.on ? this.project.loop.start : 0;
     this.emit();
   }
 
   seek(beat: number): void {
+    if (this.live) { this.live.busy(); return; }
     const b = Math.max(0, beat);
     if (this.playing) void this.play(b);
     else { this.pausedBeat = b; this.emit(); }
@@ -917,7 +1011,8 @@ export class StudioEngine {
     this.auditionGraph = g;
     const t0 = ctx.currentTime + 0.03, spb = 0.6;
     let end = 0;
-    for (const n of phrase.notes ?? []) { scheduleStudioEvent(g, q, { t: n.t, kind: 'note', track: probe.id, n, d: n.d }, t0 + n.t * spb); end = Math.max(end, n.t + n.d); }
+    const evs = (phrase.notes ?? []).map((n) => ({ t: n.t, kind: 'note' as const, track: probe.id, n, d: n.d }));
+    for (const e of isSinger(probe) ? singEvents(q, probe, evs, (b) => b * spb) : evs) { scheduleStudioEvent(g, q, e, t0 + e.t * spb); end = Math.max(end, e.t + e.d); }
     for (const h of phrase.hits ?? []) { scheduleStudioEvent(g, q, { t: h.t, kind: 'hit', track: probe.id, h }, t0 + h.t * spb); end = Math.max(end, h.t + 1); }
     setTimeout(() => { if (this.auditionGraph === g) { g.dispose(); this.auditionGraph = null; } }, (end * spb + 4) * 1000);
   }
@@ -933,6 +1028,7 @@ export class StudioEngine {
 
   async startRecording(targets: RecordTarget[], fromBeat: number, countIn: boolean, mode: { loop?: boolean; punch?: boolean } = {}): Promise<void> {
     if (this.recording || !targets.length) return;
+    if (this.live) throw new Error('Live loops are playing. Stop them first, then record.');
     if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') throw new Error('Recording is not supported on this device.');
     const devices = new Map<string, { recorder: MediaRecorder; stream: MediaStream; chunks: Blob[] }>();
     try {

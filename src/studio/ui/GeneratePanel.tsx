@@ -1,16 +1,15 @@
 // Generate: build a multi-track arrangement from a style or a plain-language request, bring in songs from the
 // other sections, make new takes of single tracks, and check lyric syllables against the melody.
 import { useMemo, useState } from 'react';
-import { Sparkles, Wand2, RefreshCw, Import, Dices, Music, Lightbulb, Clapperboard } from 'lucide-react';
+import { Sparkles, Wand2, RefreshCw, Import, Dices, Music, Lightbulb, Clapperboard, GraduationCap, MicVocal } from 'lucide-react';
 import { useStore } from '../../state/store';
 import { GEN_VERSION, generateSong, type GenParams } from '../../generate/arrange';
 import { PHRASINGS, phrasingFor, type PhrasingId } from '../../generate/phrasing';
 import { STYLE_GROUPS, stylesIn, STYLES, type StyleId, type Structure } from '../../generate/styles';
 import { randomSeed } from '../../generate/rng';
 import { PROFILES } from '../../compose/styles/profiles';
-import { RAGAS, getRaga } from '../../theory/ragas';
+import { RAGAS, WORLD_SCALES, getRaga } from '../../theory/ragas';
 import { NOTE_NAMES } from '../../theory/swaras';
-import { countSyllables, fitFor } from '../../theory/syllables';
 import { studioEngine } from '../engine';
 import { interpret } from '../assistant';
 import { projectFromSong, regenerateTrack, paramsForProject } from '../fromSong';
@@ -18,10 +17,14 @@ import { useStudio } from '../store';
 import { openSongInStudio } from '../open';
 import { IdeaBatchPanel } from '../../ui/IdeasPanel';
 import { ThemePanel } from './ThemePanel';
+import { LyricsPanel } from './LyricsPanel';
+import { MyStylePanel } from './MyStylePanel';
 
 const STRUCTURES: { v: Structure; l: string }[] = [
   { v: 'short', l: 'Short (about 1 min)' }, { v: 'full', l: 'Full song' }, { v: 'loop', l: 'Loop / reel' }, { v: 'classical', l: 'Classical form' }, { v: 'ambient', l: 'Ambient' },
 ];
+/** Scales with their own tuning (Phase 15), grouped by tradition. */
+const SCALE_SYSTEMS = [...new Set(WORLD_SCALES.map((r) => r.system!))];
 const EXAMPLES = [
   'fast kuthu in mohanam with nadaswaram and whistle, 132 bpm',
   'slow romantic melody in kalyani with flute and strings, catchy hook',
@@ -33,15 +36,13 @@ const EXAMPLES = [
 
 export function GeneratePanel() {
   const project = useStudio((s) => s.project);
-  const { load, edit, selTrack, select } = useStudio();
+  const { load, edit } = useStudio();
   const song = useStore((s) => s.song);
   const toast = useStore((s) => s.toast);
   const [text, setText] = useState('');
   const base = useMemo(() => paramsForProject(project), [project]);
   const [form, setForm] = useState<GenParams>(() => ({ ...base, seed: project.source?.seed ?? randomSeed() }));
-  const [lyrics, setLyrics] = useState('');
   const [showIdeas, setShowIdeas] = useState(false);
-  const lyricLang = (() => { try { return localStorage.getItem('swarasense.lyricLanguage') ?? ''; } catch { return ''; } })();
   const ai = useMemo(() => (text.trim() ? interpret(text, { ragaId: form.ragaId, tonicPc: form.tonicPc, tonicOctave: form.tonicOctave, seed: form.seed }) : null), [text, form.ragaId, form.tonicPc, form.tonicOctave, form.seed]);
 
   const build = (params: GenParams, label: string) => {
@@ -59,6 +60,17 @@ export function GeneratePanel() {
   const [profileId, setProfileId] = useState(profiles[0]?.id ?? '');
   const [formIndex, setFormIndex] = useState(0);
   const profile = profiles.find((p) => p.id === profileId) ?? profiles[0];
+  // a style written for its own scales (maqam, gamelan) brings its first one along; leaving it gives the raga back
+  const [ragaBefore, setRagaBefore] = useState<string | null>(null);
+  const chooseProfile = (id: string) => {
+    setProfileId(id);
+    setFormIndex(0);
+    const scales = profiles.find((p) => p.id === id)?.scales;
+    if (scales && !scales.includes(form.ragaId)) {
+      if (!getRaga(form.ragaId).system) setRagaBefore(form.ragaId);
+      setForm({ ...form, ragaId: scales[0] });
+    } else if (!scales && ragaBefore && getRaga(form.ragaId).system) { setForm({ ...form, ragaId: ragaBefore }); setRagaBefore(null); }
+  };
   const buildProfile = async () => {
     if (!profile) return;
     const { buildProjectFromProfile } = await import('../fromProfile');
@@ -76,9 +88,6 @@ export function GeneratePanel() {
   };
 
   const roles = project.tracks.filter((t) => t.role);
-  const lyricTrack = project.tracks.find((t) => t.id === selTrack && t.kind === 'instrument') ?? project.tracks.find((t) => t.role === 'lead');
-  const lines = lyrics.split('\n').map((l) => l.trim()).filter(Boolean);
-  const regions = [...(lyricTrack?.regions ?? [])].sort((a, b) => a.start - b.start);
 
   return (
     <div className="st-gen">
@@ -116,7 +125,8 @@ export function GeneratePanel() {
           </label>
           <label>Raga
             <select value={form.ragaId} onChange={(e) => setForm({ ...form, ragaId: e.target.value })}>
-              {RAGAS.filter((r) => r.common || r.id === form.ragaId).map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
+              <optgroup label="Ragas">{RAGAS.filter((r) => r.common || r.id === form.ragaId).map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}</optgroup>
+              {SCALE_SYSTEMS.map((g) => <optgroup key={g} label={g}>{WORLD_SCALES.filter((r) => r.system === g).map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}</optgroup>)}
             </select>
           </label>
           <label>Sa
@@ -142,10 +152,10 @@ export function GeneratePanel() {
       {profile && (
         <section className="st-card st-profiles">
           <h3><Music size={16} /> Styles built by players</h3>
-          <p className="muted">Every track is written by a player (Melody, Hook, Bass, Indian percussion…) with the style's instruments and song form. South Indian, Kannada and Hindi film, amapiano, K-pop and Hindustani. Raga, Sa and seed come from the settings above. Open a track's Player to change its style or write a new idea.</p>
+          <p className="muted">Every track is written by a player (Melody, Hook, Bass, Indian percussion…) with the style's instruments and song form. South Indian, Kannada and Hindi film, amapiano, K-pop, Hindustani, Arabic maqam and gamelan. Raga, Sa and seed come from the settings above. Open a track's Player to change its style or write a new idea.</p>
           <div className="st-form">
             <label>Style
-              <select value={profile.id} onChange={(e) => { setProfileId(e.target.value); setFormIndex(0); }}>
+              <select value={profile.id} aria-label="Style built by players" onChange={(e) => chooseProfile(e.target.value)}>
                 {[...new Set(profiles.map((p) => p.group))].map((g) => <optgroup key={g} label={g}>{profiles.filter((p) => p.group === g).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</optgroup>)}
               </select>
             </label>
@@ -156,6 +166,12 @@ export function GeneratePanel() {
             </label>
           </div>
           <p className="muted">{profile.blurb}</p>
+          {profile.scales && (
+            <div className="st-examples" role="group" aria-label="Scales this style is written for">
+              <span className="muted">Written for:</span>
+              {profile.scales.map((id) => <button key={id} className={`st-chipbtn ${form.ragaId === id ? 'on' : ''}`} aria-pressed={form.ragaId === id} title={getRaga(id).about} onClick={() => setForm({ ...form, ragaId: id })}>{getRaga(id).name}</button>)}
+            </div>
+          )}
           <div className="st-row-btns">
             <button className="btn primary small" onClick={() => void buildProfile()}><Wand2 size={15} /> Build with players</button>
           </div>
@@ -192,28 +208,13 @@ export function GeneratePanel() {
       </section>
 
       <section className="st-card">
-        <h3>Lyrics fit</h3>
-        <p className="muted">One lyric line per region of <b>{lyricTrack?.name ?? 'the lead track'}</b> (select a track to change). One syllable per note fits best; a few spare notes can be held.</p>
-        <textarea rows={4} value={lyrics} onChange={(e) => setLyrics(e.target.value)} placeholder={`Type lyrics, one line per region (${lyricLang && lyricLang !== 'none' ? lyricLang[0].toUpperCase() + lyricLang.slice(1) : 'Tamil or English'})`} onKeyDown={(e) => e.stopPropagation()} />
-        {lines.length > 0 && (
-          <table className="st-fit">
-            <thead><tr><th>Line</th><th>Region</th><th>Syllables</th><th>Notes</th><th>Fit</th></tr></thead>
-            <tbody>
-              {lines.map((l, i) => {
-                const r = regions[i];
-                const notes = r?.notes?.filter((n) => n.t < r.length).length ?? 0;
-                const syl = countSyllables(l);
-                const fit = r ? fitFor(syl, notes) : 'empty';
-                return (
-                  <tr key={i} onClick={() => r && lyricTrack && select(lyricTrack.id, r.id)}>
-                    <td>{l}</td><td>{r ? r.name || `bar ${Math.floor(r.start / 4) + 1}` : '—'}</td><td>{syl}</td><td>{r ? notes : '—'}</td>
-                    <td className={`fit-${fit}`}>{!r ? 'no region' : fit === 'good' ? 'fits' : fit === 'long' ? 'too many words' : fit === 'short' ? 'add words or hold notes' : '—'}</td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        )}
+        <h3><MicVocal size={16} /> Lyrics and guide vocal</h3>
+        <LyricsPanel />
+      </section>
+
+      <section className="st-card">
+        <h3><GraduationCap size={16} /> My style</h3>
+        <MyStylePanel />
       </section>
     </div>
   );

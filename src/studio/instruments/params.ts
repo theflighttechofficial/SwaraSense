@@ -8,6 +8,8 @@ import { PLUCK_DEFAULT_ARTS } from './artic';
 import { ARP_MODES, ARP_RATES } from './arp';
 import { CHORD_STYLES, PICK_DIVS, STRUM_MODES, VOICINGS } from './guitar';
 import { FX_PARAMS } from '../fx/specs';
+import { SUNG_LANGUAGES } from '../../theory/prosody';
+import { SINGS } from './sing';
 
 export interface ParamSpec {
   key: string;
@@ -121,6 +123,9 @@ export const ENGINE_PARAMS: Record<string, ParamSpec[]> = {
     n('vib', 'Vibrato depth (cents)', 'Vibrato', 12, 0, 50, 0.5), n('vib.rate', 'Vibrato rate', 'Vibrato', 5.2, 2, 9), n('vib.delay', 'Vibrato delay', 'Vibrato', 0.25, 0, 2),
     n('attack', 'Attack', 'Envelope', 0.05, 0.003, 2, 0.001), n('release', 'Release', 'Envelope', 0.15, 0.01, 4), n('portamento', 'Legato slide', 'Voices', 0.04, 0, 0.5, 0.005),
     n('level', 'Voice level', 'Output', 0.22, 0, 1),
+    // the guide voice only (model "guide")
+    e('words', 'Sings (words on the notes, the vowel, or swara names)', 'Guide voice', 'words', [...SINGS]), e('lang', 'Words in Latin letters are', 'Guide voice', 'tamil', SUNG_LANGUAGES.map((l) => l.id)),
+    n('size', 'Voice size (1 = a man, 1.16 = a woman)', 'Guide voice', 1, 0.8, 1.4),
   ],
   drumkit: [
     n('volume', 'Volume', 'Output', 1, 0, 2), e('kit', 'Kit', 'Kit', 'studio', KITS.map((k) => k.id)), n('kit.tune', 'Kit tuning (semitones)', 'Kit', 0, -12, 12, 0.5),

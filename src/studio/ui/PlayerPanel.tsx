@@ -7,7 +7,7 @@ import { useRef, useState, type KeyboardEvent, type PointerEvent as RPE } from '
 import { Lock, RefreshCw, Sparkles, Wand2 } from 'lucide-react';
 import { COMPOSERS } from '../../compose/composers';
 import { contextFromProject, NADAIS, SECTION_KINDS, type MusicalContext, type Nadai } from '../../compose/context';
-import { LEVELS, type Level, type PlayerSettings } from '../../compose/part';
+import { COMPOSER_VERSION, LEVELS, type Level, type PlayerSettings } from '../../compose/part';
 import type { ComposeJob } from '../../compose/song';
 import type { SectionKind } from '../../generate/types';
 import { getRaga } from '../../theory/ragas';
@@ -15,7 +15,9 @@ import { useStore } from '../../state/store';
 import { Term } from '../../ui/Help';
 import { composeJobs, lastCompose } from '../composeClient';
 import { leadTrackOf, melodyOf } from '../chordtrack';
+import { isGuide } from '../model';
 import { applyPart, composersFor, contextFor, nextSeed, partOf, playerOf, withContext, withPlayer } from '../players';
+import { useMyStyle } from '../personal';
 import { recentMelodies, rememberMelody } from '../recentMelodies';
 import { useStudio } from '../store';
 
@@ -107,13 +109,14 @@ export function PlayerPanel() {
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState('');
   const [why, setWhy] = useState<string[]>([]);
+  const mine = useMyStyle((s) => s.model);
   const track = project.tracks.find((t) => t.id === selTrack) ?? project.tracks[0];
   if (!track) return <div className="st-player st-empty">Add a track to give it a player.</div>;
   const s = playerOf(project, track);
   if (!s) {
     return (
       <div className="st-player">
-        <p className="muted">{track.kind === 'audio' ? 'Audio tracks hold recordings; players write notes for instrument and drum tracks.' : 'The drone plays Sa and Pa throughout; it has no player.'}</p>
+        <p className="muted">{track.kind === 'audio' ? 'Audio tracks hold recordings; players write notes for instrument and drum tracks.' : isGuide(project, track) ? 'The guide vocal sings the tune of another track; it has no player.' : 'The drone plays Sa and Pa throughout; it has no player.'}</p>
         <SongContext />
       </div>
     );
@@ -125,7 +128,7 @@ export function PlayerPanel() {
   const run = async (ctx: MusicalContext, jobs: ComposeJob[], label: string, ranges: Record<string, { from: number; to: number } | undefined> = {}) => {
     setBusy(true);
     try {
-      const results = await composeJobs(ctx, jobs, recentMelodies(project.id));
+      const results = await composeJobs(ctx, jobs, recentMelodies(project.id), useMyStyle.getState().model);
       const ms = lastCompose.ms;
       edit(label, (p) => {
         let q = p;
@@ -195,6 +198,14 @@ export function PlayerPanel() {
           <label className="st-check" title="A locked track keeps its part when you write all parts">
             <input type="checkbox" checked={!!s.locked} onChange={(e) => set({ locked: e.target.checked || undefined }, e.target.checked ? 'Lock track' : 'Unlock track')} /> <Lock size={12} /> Lock
           </label>
+          {['melody', 'hook', 'counter'].includes(s.composer) && (
+            <label className="st-field st-mystyle" title={mine ? `How much the habits of your own ${mine.songs} song${mine.songs === 1 ? '' : 's'} decide the rhythm and the steps. At 0 the player writes by its own rules.` : 'Teach SwaraSense your songs first: Generate, My style'}>
+              <Term k="my-style">My style</Term>
+              <input type="range" min={0} max={100} step={5} aria-label="My style" disabled={!mine || s.level === 'simple'} value={Math.round((s.personal ?? 0) * 100)}
+                onChange={(e) => { const v = Number(e.target.value) / 100; set({ personal: v > 0 ? v : undefined }, 'My style', `player-mine-${track.id}`); }} />
+              <output>{mine ? `${Math.round((s.personal ?? 0) * 100)}%` : 'no songs learned'}</output>
+            </label>
+          )}
         </div>
         <XYPad x={s.complexity} y={s.intensity} onChange={(x, y) => set({ complexity: x, intensity: y }, 'Complexity and intensity', `player-xy-${track.id}`)} />
         <div className="st-pl-col">
@@ -203,6 +214,7 @@ export function PlayerPanel() {
           <button className="st-btn wide" disabled={busy || !loop} title={loop ? 'A new idea only inside the loop range; the rest of the track stays as it is' : 'Turn the loop on to choose bars to rewrite'} onClick={() => loop && writeOne(nextSeed(s.seed), { from: loop.start, to: loop.end })}><RefreshCw size={14} /> New idea in loop</button>
           <button className="st-btn wide" disabled={busy} title="Write every unlocked track with its player (one undo step)" onClick={writeAll}>Write all parts</button>
           <span className="muted">Seed {s.seed} · composer version {s.version}</span>
+          {s.version < COMPOSER_VERSION && <button className="st-mini" title={`This track was written by composer version ${s.version}, and is written the same way again until you change it. The notes stay as they are until you write the part.`} onClick={() => set({ version: COMPOSER_VERSION }, 'Newest composer version')}>Use version {COMPOSER_VERSION}</button>}
           <span className="st-pl-status" role="status">{busy ? 'Writing…' : status}</span>
           {!busy && why.length > 0 && (
             <ul className="st-pl-why" aria-label="Why this part">

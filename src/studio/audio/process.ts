@@ -6,7 +6,7 @@ import { autotuneChannels } from '../tune';
 import { cacheBuffer, loadBuffer, peaksOf, putClip } from '../clips';
 import { encodeWavPcm } from '../exporter';
 import { uid, type AudioClipRef, type Project, type Region } from '../model';
-import { getRaga } from '../../theory/ragas';
+import { tunedPcs } from '../tuning';
 import { follows, isProcessed, recipeKey, timeMap } from './warp';
 import { renderStretch } from './stretch';
 import { applyFlexNotes } from './flexapply';
@@ -48,7 +48,7 @@ export async function processRegionAudio(p: Project, r: Region, ctx: BaseAudioCo
   const sr = buf.sampleRate;
   let chans: Float32Array[] = Array.from({ length: buf.numberOfChannels }, (_, c) => buf.getChannelData(c).slice());
   if (a.tune) {
-    const pcs = a.tune.scale === 'raga' ? getRaga(a.tune.ragaId).notes : null;
+    const pcs = a.tune.scale === 'raga' ? tunedPcs(a.tune) : null;
     chans = (await autotuneChannels(chans, sr, a.tune, a.tune.tonicMidi, pcs, yieldFn)).out;
   }
   if (a.flex?.notes?.length) chans = await applyFlexNotes(chans, sr, a.flex.notes, yieldFn);

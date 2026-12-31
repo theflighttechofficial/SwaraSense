@@ -3,6 +3,7 @@
 import type { MusicalContext } from './context';
 import { composeScored } from './levels';
 import type { PlayerSettings, TrackPart } from './part';
+import type { PersonalModel } from './personal';
 import { mergeRange } from './regen';
 
 export interface ComposeJob {
@@ -17,6 +18,8 @@ export interface ComposeJob {
 export interface JobOptions {
   /** the user's recent lead lines (pitch lists, kept on the device), for the novelty score */
   recent?: number[][];
+  /** the user's own style (Phase 13) */
+  personal?: PersonalModel | null;
 }
 
 export interface ComposeResult {
@@ -38,7 +41,7 @@ export function runJobs(ctx: MusicalContext, jobs: readonly ComposeJob[], o: Job
   const out: ComposeResult[] = new Array(jobs.length);
   for (const { j, i } of order) {
     const tune = j.settings.composer === 'melody' || j.settings.composer === 'hook';
-    const scored = composeScored(c, j.settings, { recent: tune ? o.recent : undefined });
+    const scored = composeScored(c, j.settings, { recent: tune ? o.recent : undefined, personal: o.personal });
     const part = j.range && j.old ? mergeRange(c, j.old, scored.part, j.range.from, j.range.to) : scored.part;
     out[i] = { id: j.id, part, ...(scored.eval ? { score: { total: scored.eval.total, reasons: scored.eval.reasons } } : {}) };
     if (j.settings.composer === 'melody' && !c.melodyGuide?.length) c = { ...c, melodyGuide: part.notes.map(({ t, d, p, v }) => ({ t, d, p, v })) };

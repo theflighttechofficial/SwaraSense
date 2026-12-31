@@ -201,6 +201,9 @@ add('Choir', 'choir.aah', 'Synth Choir Aah', 'wind', { model: 'choir', ensemble:
 add('Choir', 'choir.ooh', 'Synth Choir Ooh', 'wind', { model: 'choir', ensemble: 4, vowel: 'oo' }, ['pad'], [48, 81], 'Darker "oo" vowel.', ['vocal']);
 add('Choir', 'choir.hum', 'Synth Humming', 'wind', { model: 'choir', ensemble: 3, vowel: 'mm', attack: 0.5 }, ['pad'], [45, 76], 'Closed-mouth hum colour.', ['vocal', 'soft']);
 add('Choir', 'choir.solo', 'Formant Solo Voice', 'wind', { model: 'vocal', vowel: 'aa', mono: 1 }, ['lead'], [55, 84], 'A single formant voice for melody guides; it does not sing words.', ['vocal']);
+// 3.0 (Phase 16): the guide voice sings the words written on the notes
+add('Choir', 'vox.guide.high', 'Guide Voice (higher)', 'wind', { model: 'guide', size: 1.16, mono: 1 }, ['lead'], [55, 81], 'Sings the words written on the notes, or a vowel, or the names of the swaras, so that a singer can learn the tune. A synthetic guide, not a singer.', ['vocal']);
+add('Choir', 'vox.guide.low', 'Guide Voice (lower)', 'wind', { model: 'guide', size: 1, vib: 14, 'vib.rate': 5.1, mono: 1 }, ['lead'], [43, 69], 'The guide voice an octave lower, for tunes a man will sing. A synthetic guide, not a singer.', ['vocal']);
 
 // ------------------------------------------------------------------------------------------------ Indian
 add('Indian', 'ind.veena', 'Saraswati Veena', 'pluck', { body: 'veena', buzz: 0.35, decay: 1.2, pick: 0.55 }, ['lead', 'counter'], [43, 84], 'Plucked string over a large resonator with jawari buzz; gamakas bend the string.', ['carnatic']);
@@ -219,6 +222,15 @@ add('Indian', 'ind.tanpura', 'Tanpura (classic)', 'tanpura', {}, ['drone'], [36,
 
 // ------------------------------------------------------------------------------------------------ world
 add('World', 'world.koto', 'Koto', 'pluck', { body: 'koto', pick: 0.7, bright: 0.6, pos: 0.15 }, ['lead', 'arp'], [50, 88], 'Thirteen-string zither with moveable bridges.', ['japan']);
+
+// 3.0 (Phase 15): the maqam and gamelan packs (src/compose/styles/packs.ts)
+add('World', 'world.oud', 'Oud', 'pluck', { body: 'oud', strings: 2, detune: 4, pick: 0.72, pos: 0.13, bright: 0.52, noise: 0.35, level: 1.25 }, ['lead', 'counter'], [40, 79], 'Fretless short-necked lute with double courses: warm, quick to fade; slides and quarter tones sit naturally on it.', ['arabic', 'maqam']);
+add('World', 'world.ney', 'Ney', 'wind', { model: 'ney', mono: 1 }, ['lead', 'counter'], [57, 88], 'End-blown reed flute: breathy, with a slow vibrato.', ['arabic', 'maqam', 'turkish']);
+add('World', 'world.qanun', 'Qanun', 'pluck', { body: 'qanun', strings: 3, detune: 3, pick: 0.92, pos: 0.11, bright: 0.72, level: 1.4 }, ['arp', 'lead', 'counter'], [50, 91], 'Plucked zither with three strings to a note and a skin under the bridge.', ['arabic', 'maqam', 'turkish']);
+add('World', 'world.saron', 'Saron', 'mallet', { model: 'saron', hard: 0.75, release: 0.12, level: 0.6 }, ['lead'], [48, 91], 'Bronze bars struck with a wooden mallet and damped by hand: the skeleton melody of a gamelan.', ['gamelan', 'inharmonic']);
+add('World', 'world.gender', 'Gender', 'mallet', { model: 'gender', hard: 0.3, release: 0.6, level: 0.6 }, ['lead', 'arp'], [48, 91], 'Thin bronze keys over tube resonators, struck softly: long, floating notes.', ['gamelan', 'soft', 'inharmonic']);
+add('World', 'world.bonang', 'Bonang', 'mallet', { model: 'bonang', hard: 0.55, release: 0.35, level: 0.55 }, ['arp', 'counter'], [48, 91], 'Two rows of small kettle gongs that run ahead of the melody.', ['gamelan', 'inharmonic']);
+add('World', 'world.gong', 'Gong and Kenong', 'mallet', { model: 'gong', hard: 0.4, release: 3, level: 0.72 }, ['bass', 'perc'], [28, 67], 'A great gong with a slow beat in its low notes; higher up, the kempul and kenong that divide the cycle.', ['gamelan', 'inharmonic']);
 
 // ------------------------------------------------------------------------------------------------ drum kits
 for (const k of KITS) {

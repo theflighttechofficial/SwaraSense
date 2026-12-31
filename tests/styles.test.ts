@@ -21,7 +21,7 @@ const hashPart = (p: TrackPart) => hashNotes([...p.notes.map((n) => ({ ...n, g: 
 
 describe('style profiles', () => {
   it('every shipped profile validates, has a unique id and is listed', () => {
-    expect(PROFILES.length).toBe(58);
+    expect(PROFILES.length).toBe(64);
     for (const p of PROFILES) expect(validateProfile(p), p.id).toEqual([]);
     expect(new Set(PROFILES.map((p) => p.id)).size).toBe(PROFILES.length);
     const files = readdirSync(DIR).filter((f) => f.endsWith('.json')).sort();
@@ -128,7 +128,7 @@ describe('style profiles', () => {
     const out: Record<string, string> = {};
     for (const p of [...PROFILES].sort((a, b) => (a.id < b.id ? -1 : 1))) {
       const ctx = contextFromProfile(p as StyleProfile, { seed: 1 });
-      const parts = playersFor(p, 1).map((s) => `${s.composer}:${hashPart(composePart(ctx, s))}`);
+      const parts = playersFor(p, 1, 'musical', 3).map((s) => `${s.composer}:${hashPart(composePart(ctx, s))}`);
       out[p.id] = hashNotes(parts.map((x, i) => ({ t: i, d: 0, p: 0, v: 0, g: { part: x } })));
     }
     expect(out).toMatchInlineSnapshot(`
@@ -151,6 +151,9 @@ describe('style profiles', () => {
         "edm": "0a099d078a3655",
         "film80s": "1c90e79acc970e",
         "folkOrchestral80s": "1091f4c3d83386",
+        "gamelanFilm": "096249b540fda7",
+        "gamelanKetawang": "048078c9d551e1",
+        "gamelanLancaran": "19530aedb67081",
         "heroOrchestral": "0eebeb307ec4c6",
         "hindiDholDance": "08384e588a143b",
         "hindiGhazalLight": "05bed0efa5ce2e",
@@ -171,6 +174,9 @@ describe('style profiles', () => {
         "lofi": "15196cf9aeb82c",
         "malayalamMelody": "08c89584215c9c",
         "malayalamRap": "0f32dc1df2f415",
+        "maqamDance": "018b119385338a",
+        "maqamSamai": "058d494ed5fa11",
+        "maqamTarab": "1934ca940f4a4c",
         "massHookAnthem": "19bff11fdecf37",
         "meditation": "1efc28b698d303",
         "modernPop": "111a3672d94eda",

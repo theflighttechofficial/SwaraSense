@@ -36,6 +36,11 @@ export function composeFills(ctx: MusicalContext, params: PlayerParams, rng: Rng
     if (e > 0.15) hits.push({ t: f.to, s: style === 'epic' ? 'boom' : 'crash', v: Math.min(1, 0.45 + 0.4 * e + Math.max(0, lift)) });
     if (nx.kind === 'drop' || nx.energy >= 0.95) hits.push({ t: f.to, s: 'impact', v: 0.85 });
   }
+  // a loop has no next section: it leads back into its own start (composer version 4)
+  if ((params.version ?? 3) >= 4 && ctx.sections.length === 1) {
+    const sec = ctx.sections[0], e = effOf(params, sec), from = Math.max(sec.start, sec.end - (cx < 0.5 ? 1 : 2));
+    if (e > 0.2) { hits.push(...fillHits(style, from, sec.end, ctx.tala.nadai, e, fr)); fills.push({ from, to: sec.end }); }
+  }
   hits.sort((a, b) => a.t - b.t || (a.s < b.s ? -1 : 1));
   return { composer: 'fills', style, notes: [], hits: clip(hits, ctx.length), fills };
 }

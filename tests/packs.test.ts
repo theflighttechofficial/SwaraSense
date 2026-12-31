@@ -1,4 +1,5 @@
-// Phase 7d: Kannada and Hindi film profiles and the first world packs (amapiano, K-pop structure, Hindustani basics),
+// Phase 7d: Kannada and Hindi film profiles and the first world packs (amapiano, K-pop structure, Hindustani basics);
+// Phase 15: the maqam and gamelan packs (their scales, rhythms and tunings are checked in tests/world15.test.ts),
 // FEATURES.md F7.3 and the F15.2 pack template. Each pack: its scales and rhythm cycles are right, at least three
 // profiles, and the property checks every player-built profile passes.
 import { describe, expect, it } from 'vitest';
@@ -12,23 +13,24 @@ import { TALAS } from '../src/generate/rhythm';
 import { projectFromProfile } from '../src/studio/fromProfile';
 import { getPreset } from '../src/studio/instruments/presets';
 import { GLOSSARY_BY_KEY } from '../src/theory/glossary';
-import { getRaga, RAGAS } from '../src/theory/ragas';
+import { getRaga, isRagaId } from '../src/theory/ragas';
 import { THAATS } from '../src/theory/thaats';
+import { check } from './util/check';
 
 const EPS = 1e-6;
 const KNOWN_HITS = new Set(['kick', 'snare', 'clap', 'hat', 'ohat', 'sub808', 'shaker', 'parai', 'thavil_bass', 'thavil_stick', 'boom', 'taiko',
   'tom_hi', 'tom', 'rim', 'snap', 'crackle', 'crash', 'riser', 'impact', 'tha', 'ka', 'dhi', 'nam', 'thom', 'dhin', 'na', 'ke', 'dhinT', 'tin', 'ge', 'dha',
-  'urumi', 'chenda', 'chenda_low', 'ilathalam', 'ilathalam_closed']);
+  'urumi', 'chenda', 'chenda_low', 'ilathalam', 'ilathalam_closed', 'dum', 'riq', 'sagat', 'tak', 'dah', 'tung', 'ket', 'kecrek']);
 const profilesOf = (group: string) => PROFILES.filter((p) => p.group === group);
 
 describe('style packs', () => {
   it('every pack has at least three valid profiles inside its tempo range, talas and sounds', () => {
-    expect(PACKS.map((p) => p.id)).toEqual(['kannada', 'hindi', 'amapiano', 'kpop', 'hindustani']);
+    expect(PACKS.map((p) => p.id)).toEqual(['kannada', 'hindi', 'amapiano', 'kpop', 'hindustani', 'maqam', 'gamelan']);
     for (const pack of PACKS) {
       const profs = profilesOf(pack.group);
       expect(profs.length, pack.id).toBeGreaterThanOrEqual(3);
       expect(pack.notes.length, pack.id).toBeGreaterThan(0);
-      for (const r of pack.ragas) expect(RAGAS.some((x) => x.id === r), `${pack.id} raga ${r}`).toBe(true);
+      for (const r of pack.ragas) expect(isRagaId(r), `${pack.id} raga ${r}`).toBe(true);
       for (const t of pack.talas) expect(TALAS[t], `${pack.id} tala ${t}`).toBeDefined();
       for (const s of pack.sounds) expect(getPreset(s), `${pack.id} sound ${s}`).toBeDefined();
       for (const p of profs) {
@@ -58,17 +60,17 @@ describe('style packs', () => {
             const lo = info.range?.lo ?? Math.min(...ctx.sections.map((x) => (s.composer === 'counter' ? x.register.counter.lo : x.register.lead.lo)));
             const hi = info.range?.hi ?? Math.max(...ctx.sections.map((x) => (s.composer === 'counter' ? x.register.counter.hi : x.register.lead.hi)));
             for (const n of part.notes) {
-              expect(raga, `${tag}: pitch ${n.p}`).toContain(((n.p % 12) + 12) % 12);
-              expect(n.p >= lo && n.p <= hi, `${tag}: ${n.p} outside ${lo}..${hi}`).toBe(true);
-              expect(n.t >= 0 && n.d > 0 && n.t + n.d <= ctx.length + EPS, `${tag}: time ${n.t}+${n.d}`).toBe(true);
+              check(raga.includes(((n.p % 12) + 12) % 12), () => `${tag}: pitch ${n.p} is outside the raga`);
+              check(n.p >= lo && n.p <= hi, () => `${tag}: ${n.p} outside ${lo}..${hi}`);
+              check(n.t >= 0 && n.d > 0 && n.t + n.d <= ctx.length + EPS, () => `${tag}: time ${n.t}+${n.d}`);
             }
             if (info.mono) {
               const ns = [...part.notes].sort((a, b) => a.t - b.t);
-              for (let k = 1; k < ns.length; k++) expect(ns[k - 1].t + ns[k - 1].d <= ns[k].t + EPS, `${tag}: overlap at ${ns[k].t}`).toBe(true);
+              for (let k = 1; k < ns.length; k++) check(ns[k - 1].t + ns[k - 1].d <= ns[k].t + EPS, () => `${tag}: overlap at ${ns[k].t}`);
             }
             for (const h of part.hits) {
-              expect(KNOWN_HITS.has(h.s), `${tag}: stroke ${h.s}`).toBe(true);
-              expect(h.t >= 0 && h.t < ctx.length && h.v > 0 && h.v <= 1, `${tag}: hit at ${h.t}`).toBe(true);
+              check(KNOWN_HITS.has(h.s), () => `${tag}: stroke ${h.s}`);
+              check(h.t >= 0 && h.t < ctx.length && h.v > 0 && h.v <= 1, () => `${tag}: hit at ${h.t}`);
             }
             for (const q of quietSpans(ctx, s.composer)) {
               expect(part.notes.some((n) => n.t >= q.from - EPS && n.t < q.to - EPS), `${tag}: note in quiet ${q.from}`).toBe(false);

@@ -1,7 +1,7 @@
 // Phase 10 audio checks (headless Edge): buses, sends, the effects rack, sidechain and automation of any parameter,
 // rendered through the same project render as an export, and one live playback captured from the running graph.
 import { migrateProject, newTrack, blankProject, type Patch, type Project, type StudioNote } from './model';
-import { renderProject, studioEngine, type StudioGraph } from './engine';
+import { renderProject } from './engine';
 import { addInsert, makeStack, setInsertParam } from './mix/ops';
 import { buildRack } from './mix/rack';
 import { harmonyEdits } from './audio/harmony';
@@ -11,6 +11,7 @@ import { detectPitch } from './tune';
 import { ragaPcs } from './edit';
 import { unlockAudio } from '../engine/context';
 import type { Check } from './selftest';
+import { captureLive } from './selftestCapture';
 
 /** Half-second RMS levels (dBFS) per channel, rounded to 0.01 dB. */
 export function windowLevels(buf: AudioBuffer, win = 0.5): [number[], number[]] {
@@ -122,12 +123,14 @@ async function throughRack(slots: Parameters<typeof buildRack>[1], x: Float32Arr
 const tone = (sec: number, hz: number, amp: number, sr = 48000) => { const x = new Float32Array(Math.round(sec * sr)); for (let i = 0; i < x.length; i++) x[i] = amp * Math.sin((2 * Math.PI * hz * i) / sr); return x; };
 const slot = (type: string, params: Record<string, number | string> = {}) => ({ id: `s-${type}`, type, on: true, params });
 
-export async function mixChecks(extras?: { mixRef?: MixRef; preview2?: unknown; fixture?: unknown }): Promise<Check[]> {
+/** The mix checks: all, only those that render offline (`still`), or only those that play live or time a render (`live`). */
+export async function mixChecks(extras?: { mixRef?: MixRef; preview2?: unknown; fixture?: unknown }, which: 'all' | 'still' | 'live' = 'all'): Promise<Check[]> {
   const out: Check[] = [];
   const add = (name: string, ok: boolean, detail: string) => out.push({ name, ok, detail });
+  const still = which !== 'live', live = which !== 'still';
 
   // 1. old projects render as they did before buses, sends and inserts (old sends now feed the Room and Echo returns)
-  if (extras?.mixRef && extras.fixture && extras.preview2) {
+  if (still && extras?.mixRef && extras.fixture && extras.preview2) {
     const projects = mixReferenceProjects({ '1.4.0': extras.fixture, '2.0-preview.2': extras.preview2 });
     const details: string[] = [];
     let worstAll = 0;
@@ -145,11 +148,11 @@ export async function mixChecks(extras?: { mixRef?: MixRef; preview2?: unknown; 
     const stacked = makeStack(legacy, legacy.tracks.map((t) => t.id), 'All').project;
     const w = worstDb(windowLevels(await renderProject(stacked)), extras.mixRef.projects.find((x) => x.name === 'old mixer controls')!);
     add('A track stack at 0 dB sounds the same as no stack', w <= 0.1, `${legacy.tracks.length} tracks through one group bus: worst ${w.toFixed(3)} dB`);
-  } else add('Old projects render as before Phase 10 (within 0.1 dB)', false, 'reference renders were not passed to the check');
+  } else if (still) add('Old projects render as before Phase 10 (within 0.1 dB)', false, 'reference renders were not passed to the check');
 
   // 2. sidechain ducking: a held bass note ducks on every kick (the kick is routed to a muted bus: it is not heard,
   //    but the compressor still listens to its fader)
-  {
+  if (still) {
     let p = bareProject(120, 8);
     const bass = synthTrack('Bass', [{ t: 0, d: 8, p: 45, v: 0.8 }], 0, { 'filter.cutoff': 1200 });
     const kick = newTrack('drums', 'Kick', 1);
@@ -177,7 +180,7 @@ export async function mixChecks(extras?: { mixRef?: MixRef; preview2?: unknown; 
   }
 
   // 3. automation of a synth's filter cutoff: the live graph (captured while playing) and the offline render match
-  {
+  if (live) {
     const p = bareProject(120, 8);
     const t = synthTrack('Sweep', [{ t: 0, d: 7.5, p: 48, v: 0.8 }], 0);
     t.automation = { volume: [], pan: [], 'inst:cut': [{ t: 0, v: -3 }, { t: 7.5, v: 1 }] };
@@ -198,10 +201,11 @@ export async function mixChecks(extras?: { mixRef?: MixRef; preview2?: unknown; 
     const n = Math.floor((3.3 * sr) / win);
     const want = env(ref, n, Math.round(0.2 * sr));
     const med = (v: number[]) => [...v].sort((x, y) => x - y)[v.length >> 1] ?? Infinity;
-    // live playback on a busy machine can glitch (output underruns, most likely), which spoils a window or two. A
-    // capture passes when 90% of its windows match within 1 dB and the medians stay under 0.3 dB; the live capture is
+    // the capture is exact to the sample, but on a busy machine an automation step can still arrive late. A
+    // capture passes when 98% of its windows match within 1 dB and the medians stay under 0.3 dB; the live capture is
     // tried up to three times (the offline render is the same every time) and the cleanest one is reported.
-    const compare = (live: { x: Float32Array; start: number }) => {
+    const compare = (cap: { x: Float32Array[]; start: number }) => {
+      const live = { x: cap.x[0], start: cap.start };
       let best = { lag: 0, err: Infinity };
       for (let lag = Math.max(0, live.start - Math.round(0.2 * sr)); lag < live.start + Math.round(0.2 * sr); lag += 16) {
         if (lag + Math.round(0.2 * sr) + n * win >= live.x.length) break;
@@ -220,7 +224,7 @@ export async function mixChecks(extras?: { mixRef?: MixRef; preview2?: unknown; 
         worstBright = Math.max(worstBright, Math.abs(a[1] - b[1]));
         sweep = [Math.min(sweep[0], a[1]), Math.max(sweep[1], a[1])];
       }
-      const ok = isFinite(best.err) && bad.length <= n * 0.1 && med(lv) < 0.3 && med(br) < 0.3 && sweep[1] - sweep[0] > 6;
+      const ok = isFinite(best.err) && bad.length <= n * 0.02 && med(lv) < 0.3 && med(br) < 0.3 && sweep[1] - sweep[0] > 6;
       return { ok, bad, lv, br, worstLevel, worstBright, sweep };
     };
     let r = compare(await captureLive(p, 4.4)), tries = 1;
@@ -234,7 +238,7 @@ export async function mixChecks(extras?: { mixRef?: MixRef; preview2?: unknown; 
   }
 
   // 4. the new rack effects, each on a test signal
-  {
+  if (still) {
     const sr = 48000;
     const lvl = (x: Float32Array) => dbOf(rmsOf(x, 0.1 * sr, x.length - 0.05 * sr));
     // parametric EQ: a +12 dB bell at 1 kHz (Q 2) lifts 1 kHz by 12 dB and leaves 100 Hz alone
@@ -292,7 +296,7 @@ export async function mixChecks(extras?: { mixRef?: MixRef; preview2?: unknown; 
   }
 
   // 5. harmony voices stay in the raga: a sung Mohanam line, moved two raga notes up through Flex-Pitch
-  {
+  if (still) {
     const sr = 44100, tonic = 60, pcs = ragaPcs('mohanam');
     const line = [60, 62, 64, 67, 69, 67, 64];
     const x = new Float32Array(Math.round(line.length * 0.45 * sr));
@@ -316,7 +320,7 @@ export async function mixChecks(extras?: { mixRef?: MixRef; preview2?: unknown; 
   }
 
   // 6. 32 tracks with inserts: offline render speed and live playback underruns (logged, not gating)
-  {
+  if (live) {
     let p = bareProject(120, 16);
     for (let i = 0; i < 32; i++) {
       const t = synthTrack(`T${i + 1}`, Array.from({ length: 8 }, (_, k) => ({ t: k * 2, d: 1.8, p: 48 + ((i * 5 + k * 3) % 24), v: 0.5 })), i, {}, 16);
@@ -342,33 +346,4 @@ export async function mixChecks(extras?: { mixRef?: MixRef; preview2?: unknown; 
     void setInsertParam;
   }
   return out;
-}
-
-/**
- * Play a project live for `sec` seconds and capture what the master puts out. `start` is the sample where beat 0 is
- * heard (from the engine's start time and each captured block's playback time).
- */
-async function captureLive(p: Project, sec: number): Promise<{ x: Float32Array; start: number }> {
-  const ctx = await unlockAudio();
-  const eng = studioEngine as unknown as { graph: StudioGraph | null; segTime: number };
-  studioEngine.setProject(p);
-  await studioEngine.play(0);
-  const g = eng.graph!;
-  const proc = ctx.createScriptProcessor(4096, 2, 2);
-  const blocks: { t: number; d: Float32Array }[] = [];
-  proc.onaudioprocess = (e) => { blocks.push({ t: e.playbackTime, d: e.inputBuffer.getChannelData(0).slice() }); };
-  const sink = ctx.createGain(); sink.gain.value = 0;
-  g.master.connect(proc); proc.connect(sink); sink.connect(ctx.destination);
-  const beat0 = eng.segTime;
-  await new Promise((r) => setTimeout(r, sec * 1000));
-  studioEngine.stop();
-  proc.disconnect(); sink.disconnect();
-  const sr = ctx.sampleRate;
-  // place each block at its own playback time, so a block the processor skipped under load leaves a gap instead of
-  // shifting everything after it
-  const first = blocks[0]?.t ?? beat0;
-  const at = (b: { t: number }) => Math.max(0, Math.round((b.t - first) * sr));
-  const x = new Float32Array((blocks.length ? at(blocks[blocks.length - 1]) : 0) + 4096);
-  for (const b of blocks) x.set(b.d, at(b));
-  return { x, start: Math.max(0, Math.round((beat0 - first) * sr)) };
 }

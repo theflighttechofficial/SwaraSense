@@ -8,6 +8,7 @@ import { PHRASINGS, STYLE_PHRASING, phraseRhythm, phrasingFor } from '../src/gen
 import { Rng } from '../src/generate/rng';
 import { getRaga } from '../src/theory/ragas';
 import type { NoteEv } from '../src/generate/types';
+import { check } from './util/check';
 
 const fnv = (s: string) => { let x = 2166136261; for (let i = 0; i < s.length; i++) { x ^= s.charCodeAt(i); x = Math.imul(x, 16777619) >>> 0; } return x.toString(16); };
 const leadOf = (p: GenParams): NoteEv[] => generateSong(p).tracks.find((t) => t.id === 'lead')!.notes;
@@ -70,7 +71,7 @@ describe('generator version 2 phrasing', () => {
       const raga = getRaga(ragaId);
       for (const catchy of [false, true]) {
         const notes = leadOf({ ...paramsForStyle(style, { ragaId, seed: 5 }), catchy });
-        for (const n of notes) expect(raga.notes, `${style}/${ragaId}`).toContain(((n.p % 12) + 12) % 12);
+        for (const n of notes) check(raga.notes.includes(((n.p % 12) + 12) % 12), () => `${style}/${ragaId}: pitch ${n.p} is outside the raga`);
       }
     }
   });

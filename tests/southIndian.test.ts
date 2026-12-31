@@ -15,6 +15,7 @@ import { getPreset } from '../src/studio/instruments/presets';
 import { migrateProject, projectForFile, schemaFor, type Project } from '../src/studio/model';
 import { contextFor, partOf } from '../src/studio/players';
 import { getRaga } from '../src/theory/ragas';
+import { check } from './util/check';
 
 const EPS = 1e-6;
 const NEW = ['folkOrchestral80s', 'layeredFusion', 'massHookAnthem', 'teluguMassDance', 'dappankuthu', 'keralaMelam',
@@ -59,17 +60,17 @@ describe('South Indian film profiles', () => {
           const lo = info.range?.lo ?? Math.min(...ctx.sections.map((x) => (s.composer === 'counter' ? x.register.counter.lo : x.register.lead.lo)));
           const hi = info.range?.hi ?? Math.max(...ctx.sections.map((x) => (s.composer === 'counter' ? x.register.counter.hi : x.register.lead.hi)));
           for (const n of part.notes) {
-            expect(raga, `${tag}: pitch ${n.p}`).toContain(((n.p % 12) + 12) % 12);
-            expect(n.p >= lo && n.p <= hi, `${tag}: ${n.p} outside ${lo}..${hi}`).toBe(true);
-            expect(n.t >= 0 && n.d > 0 && n.t + n.d <= ctx.length + EPS, `${tag}: time ${n.t}+${n.d}`).toBe(true);
+            check(raga.includes(((n.p % 12) + 12) % 12), () => `${tag}: pitch ${n.p} is outside the raga`);
+            check(n.p >= lo && n.p <= hi, () => `${tag}: ${n.p} outside ${lo}..${hi}`);
+            check(n.t >= 0 && n.d > 0 && n.t + n.d <= ctx.length + EPS, () => `${tag}: time ${n.t}+${n.d}`);
           }
           if (info.mono) {
             const ns = [...part.notes].sort((a, b) => a.t - b.t);
-            for (let k = 1; k < ns.length; k++) expect(ns[k - 1].t + ns[k - 1].d <= ns[k].t + EPS, `${tag}: overlap at ${ns[k].t}`).toBe(true);
+            for (let k = 1; k < ns.length; k++) check(ns[k - 1].t + ns[k - 1].d <= ns[k].t + EPS, () => `${tag}: overlap at ${ns[k].t}`);
           }
           for (const h of part.hits) {
-            expect(KNOWN_HITS.has(h.s), `${tag}: stroke ${h.s}`).toBe(true);
-            expect(h.t >= 0 && h.t < ctx.length && h.v > 0 && h.v <= 1, `${tag}: hit at ${h.t}`).toBe(true);
+            check(KNOWN_HITS.has(h.s), () => `${tag}: stroke ${h.s}`);
+            check(h.t >= 0 && h.t < ctx.length && h.v > 0 && h.v <= 1, () => `${tag}: hit at ${h.t}`);
           }
           for (const q of quietSpans(ctx, s.composer)) {
             expect(part.notes.some((n) => n.t >= q.from - EPS && n.t < q.to - EPS), `${tag}: note in quiet ${q.from}`).toBe(false);

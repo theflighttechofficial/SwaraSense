@@ -19,6 +19,7 @@ import { Rng } from '../src/generate/rng';
 import type { BassStyle, StyleId } from '../src/generate/styles';
 import { getRaga } from '../src/theory/ragas';
 import { hashNotes } from './util/hashParts';
+import { check } from './util/check';
 
 const RAGAS10 = ['kalyani', 'mohanam', 'shankarabharanam', 'kharaharapriya', 'hamsadhwani', 'hindolam', 'todi', 'mayamalavagowla', 'abhogi', 'madhyamavati'];
 // The six talas the v3 fingerprints were taken with (Phase 7d added teentaal and rupak; the fixture must not move).
@@ -48,7 +49,7 @@ const settings = (composer: ComposerId, seed: number, over: Partial<PlayerSettin
 
 const KNOWN_HITS = new Set(['kick', 'snare', 'clap', 'hat', 'ohat', 'sub808', 'shaker', 'parai', 'thavil_bass', 'thavil_stick', 'boom', 'taiko',
   'tom_hi', 'tom', 'rim', 'snap', 'crackle', 'crash', 'riser', 'impact', 'tha', 'ka', 'dhi', 'nam', 'thom', 'dhin', 'na', 'ke', 'dhinT', 'tin', 'ge', 'dha',
-  'urumi', 'chenda', 'chenda_low', 'ilathalam', 'ilathalam_closed']);
+  'urumi', 'chenda', 'chenda_low', 'ilathalam', 'ilathalam_closed', 'dum', 'tak', 'riq', 'sagat', 'dah', 'tung', 'ket', 'kecrek']);
 
 describe('players: property tests (200 seeds per composer)', () => {
   for (const id of COMPOSER_IDS) {
@@ -64,18 +65,18 @@ describe('players: property tests (200 seeds per composer)', () => {
         const lo = info.range?.lo ?? Math.min(...ctx.sections.map((x) => (id === 'counter' ? x.register.counter.lo : x.register.lead.lo)));
         const hi = info.range?.hi ?? Math.max(...ctx.sections.map((x) => (id === 'counter' ? x.register.counter.hi : x.register.lead.hi)));
         for (const n of part.notes) {
-          expect(raga, `${id} seed ${seed}: pitch ${n.p}`).toContain(((n.p % 12) + 12) % 12);
-          expect(n.p >= lo && n.p <= hi, `${id} seed ${seed}: ${n.p} outside ${lo}..${hi}`).toBe(true);
-          expect(n.t >= 0 && n.t < ctx.length && n.t + n.d <= ctx.length + 1e-6 && n.d > 0, `${id} seed ${seed}: time ${n.t}+${n.d}`).toBe(true);
-          expect(n.v > 0 && n.v <= 1).toBe(true);
+          check(raga.includes(((n.p % 12) + 12) % 12), () => `${id} seed ${seed}: pitch ${n.p} is outside the raga`);
+          check(n.p >= lo && n.p <= hi, () => `${id} seed ${seed}: ${n.p} outside ${lo}..${hi}`);
+          check(n.t >= 0 && n.t < ctx.length && n.t + n.d <= ctx.length + 1e-6 && n.d > 0, () => `${id} seed ${seed}: time ${n.t}+${n.d}`);
+          check(n.v > 0 && n.v <= 1, () => `${id} seed ${seed}: velocity ${n.v}`);
         }
         if (info.mono) {
           const ns = [...part.notes].sort((a, b) => a.t - b.t);
-          for (let k = 1; k < ns.length; k++) expect(ns[k - 1].t + ns[k - 1].d <= ns[k].t + 1e-6, `${id} seed ${seed}: overlap at ${ns[k].t}`).toBe(true);
+          for (let k = 1; k < ns.length; k++) check(ns[k - 1].t + ns[k - 1].d <= ns[k].t + 1e-6, () => `${id} seed ${seed}: overlap at ${ns[k].t}`);
         }
         for (const h of part.hits) {
-          expect(KNOWN_HITS.has(h.s), `${id}: stroke ${h.s}`).toBe(true);
-          expect(h.t >= 0 && h.t < ctx.length && h.v > 0 && h.v <= 1, `${id} seed ${seed}: hit at ${h.t}`).toBe(true);
+          check(KNOWN_HITS.has(h.s), () => `${id}: stroke ${h.s}`);
+          check(h.t >= 0 && h.t < ctx.length && h.v > 0 && h.v <= 1, () => `${id} seed ${seed}: hit at ${h.t}`);
         }
         // (transitions may be silent: a song with no bigger section to build into needs none)
         if (id !== 'fills') expect(info.kind === 'notes' ? part.notes.length : part.hits.length, `${id} seed ${seed} wrote nothing`).toBeGreaterThan(0);
@@ -221,7 +222,7 @@ describe('tihai and grooves', () => {
         if (id === 'drums') {
           for (const h of part.hits.filter((x) => x.s === 'tom' || x.s === 'tom_hi')) {
             if (part.style === 'epic') continue;
-            expect(part.fills.some((f) => h.t >= f.from - 0.05 && h.t < f.to), `drum fill stroke outside a fill at ${h.t}`).toBe(true);
+            check(part.fills.some((f) => h.t >= f.from - 0.05 && h.t < f.to), () => `drum fill stroke outside a fill at ${h.t}`);
           }
         }
       }
@@ -282,18 +283,20 @@ describe('determinism and fingerprints (composer version 3)', () => {
     }
   });
 
-  // Composer version 3 is frozen once it ships (CLAUDE.md §2.3): these hashes must never change. An improvement
-  // becomes version 4 with its own fingerprints, and version 3 keeps its code path.
+  // Composer version 3 is frozen (CLAUDE.md §2.3): these hashes must never change. Version 4 (Phase 17) has its own
+  // fingerprints in tests/composer4.test.ts, and version 3 keeps its code path.
   it('fingerprints every player and style (2 seeds each)', () => {
-    expect(COMPOSER_VERSION).toBe(3);
+    expect(COMPOSER_VERSION).toBeGreaterThanOrEqual(3);
     const out: Record<string, string> = {};
     for (const id of COMPOSER_IDS) {
       for (const st of COMPOSERS[id].styles) {
-        for (const seed of [1, 2]) out[`${id}/${st.id}/${seed}`] = hashPart(composePart(ctxFor(seed + 20), settings(id, seed, { style: st.id, complexity: 0.6, intensity: 0.7 })));
+        for (const seed of [1, 2]) out[`${id}/${st.id}/${seed}`] = hashPart(composePart(ctxFor(seed + 20), settings(id, seed, { style: st.id, complexity: 0.6, intensity: 0.7, version: 3 })));
       }
     }
     expect(out).toMatchInlineSnapshot(`
       {
+        "bass/gongan/1": "1e2fd5f0cdf23f",
+        "bass/gongan/2": "11147746212b4a",
         "bass/kuthu/1": "00dfc0e9a7295a",
         "bass/kuthu/2": "14e0ff45e66668",
         "bass/player/1": "00960669b5c889",
@@ -308,6 +311,8 @@ describe('determinism and fingerprints (composer version 3)', () => {
         "bass/walking/2": "14f7aad7fe2a3d",
         "counter/answer/1": "0d5f2acf6f15e5",
         "counter/answer/2": "103f566e301ff4",
+        "counter/heterophony/1": "0d5f2acf6f15e5",
+        "counter/heterophony/2": "103f566e301ff4",
         "counter/line/1": "0871d6de9fe3d4",
         "counter/line/2": "16a2d0b87ba11a",
         "counter/response/1": "0af6e1115a8ce0",
@@ -346,14 +351,20 @@ describe('determinism and fingerprints (composer version 3)', () => {
         "hook/call-response/2": "1d291e10198f86",
         "hook/chant/1": "16eca81ffb2be4",
         "hook/chant/2": "10c46109765b8b",
+        "hook/heterophony/1": "17705f6abc093f",
+        "hook/heterophony/2": "0ca5fb6478eb3a",
         "hook/loop4/1": "17705f6abc093f",
         "hook/loop4/2": "0ca5fb6478eb3a",
         "hook/motif/1": "064c56ab1730f7",
         "hook/motif/2": "191b74cfa5494f",
+        "keys/bonang/1": "16f7c63b876a61",
+        "keys/bonang/2": "1d93ed89be5a62",
         "keys/pad/1": "0d2b99d13d6c20",
         "keys/pad/2": "196d63b313a7f1",
         "keys/player/1": "0514b1f83e1fdb",
         "keys/player/2": "04489679041572",
+        "melody/balungan/1": "0f48d752812ea6",
+        "melody/balungan/2": "11b7b766e8797e",
         "melody/call/1": "18ca70e668c597",
         "melody/call/2": "1fa0c7e85c2132",
         "melody/fast/1": "0ffc9f569fccd1",
@@ -368,8 +379,14 @@ describe('determinism and fingerprints (composer version 3)', () => {
         "melody/lyrical/2": "001046c4e50ff2",
         "melody/melisma/1": "0da96a99316cdc",
         "melody/melisma/2": "01851b20434697",
+        "melody/sayr/1": "130947d69ca56b",
+        "melody/sayr/2": "1ee4a8f8e3511c",
         "perc/folk/1": "127a117229cd1c",
         "perc/folk/2": "0f3d0ca7292305",
+        "perc/iqa/1": "02812afd835d25",
+        "perc/iqa/2": "1a4e41c1ca6b56",
+        "perc/kendang/1": "1f56345d5e03fa",
+        "perc/kendang/2": "1c2f37a53fecc9",
         "perc/kuthu68/1": "0403e428da246c",
         "perc/kuthu68/2": "15eddaca37a277",
         "perc/melam/1": "15a90ad831e961",
@@ -400,7 +417,7 @@ describe('range regeneration', () => {
         const barHash = (p: TrackPart, b: number) => hashPart({ ...p, notes: p.notes.filter((n) => n.t >= b * bar && n.t < (b + 1) * bar), hits: p.hits.filter((h) => h.t >= b * bar && h.t < (b + 1) * bar) });
         for (let b = 0; b * bar < ctx.length; b++) {
           if (b >= 8 && b < 16) continue;
-          expect(barHash(next, b), `${id} seed ${seed} bar ${b + 1}`).toBe(barHash(old, b));
+          check(barHash(next, b) === barHash(old, b), () => `${id} seed ${seed} bar ${b + 1} changed outside the range`);
         }
         expect(hashPart(next), `${id} seed ${seed}`).not.toBe(hashPart(old));
         if (COMPOSERS[id].mono) {

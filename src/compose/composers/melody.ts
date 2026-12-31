@@ -9,7 +9,8 @@ import { getRaga } from '../../theory/ragas';
 import type { ContextSection, MusicalContext, Range } from '../context';
 import { tihaiPlan } from '../groove';
 import type { PartNote, PlayerParams, TrackPart } from '../part';
-import { clamp01, clip, drawOf, effOf, EPS, grammarFor, grid, monophonic, pc, spansOf, strengthAt, tonesOf, velOf, type Span } from './common';
+import { voiceOf, type StyleVoice } from '../personal';
+import { clamp01, clip, drawOf, effOf, EPS, grammarFor, grid, monophonic, pc, phraseBeats, spansOf, strengthAt, tonesOf, velOf, type Span } from './common';
 
 export const MELODY_STYLES = [
   { id: 'film', label: 'Film song (sung phrases)' },
@@ -46,7 +47,7 @@ function spanFinder(spans: Span[]): (t: number) => Span {
 }
 
 /** The pitch with one of `pcs` inside `range` nearest to `near`. */
-function nearestOf(pcs: number[], range: Range, near: number): number {
+export function nearestOf(pcs: number[], range: Range, near: number): number {
   let best: number | null = null;
   for (let p = Math.ceil(range.lo); p <= range.hi; p++) {
     if (!pcs.includes(pc(p))) continue;
@@ -56,7 +57,7 @@ function nearestOf(pcs: number[], range: Range, near: number): number {
 }
 
 /** One raga step from `p` toward `target` (or away from the edge of the range), staying inside the range. */
-function stepToward(g: Grammar, p: number, target: number, range: Range, wiggle: number): number {
+export function stepToward(g: Grammar, p: number, target: number, range: Range, wiggle: number): number {
   let q: number;
   if (target > p) q = g.up(p);
   else if (target < p) q = g.down(p);
@@ -68,8 +69,12 @@ function stepToward(g: Grammar, p: number, target: number, range: Range, wiggle:
 
 const STYLE_SUB: Record<string, number> = { lyrical: 1, film: 2, folk: 2, fast: 4 };
 
-/** Writes one phrase from t0 to t1 in a section: onsets, then pitches. Returns the notes and the last pitch. */
-function phrase(ctx: MusicalContext, params: PlayerParams, at: (t: number) => Span, g: Grammar, t0: number, t1: number, start: number, range: Range, rr: Rng, pr: Rng, style: string): { notes: PartNote[]; last: number } {
+/**
+ * Writes one phrase from t0 to t1 in a section: onsets, then pitches. Returns the notes and the last pitch. `mine` is
+ * the user's own style (Phase 13): it may choose a beat's rhythm or a step instead of the rules here, never the phrase's
+ * last note, and on strong counts only among the chord's tones.
+ */
+export function phrase(ctx: MusicalContext, params: PlayerParams, at: (t: number) => Span, g: Grammar, t0: number, t1: number, start: number, range: Range, rr: Rng, pr: Rng, style: string, mine: StyleVoice | null = null): { notes: PartNote[]; last: number } {
   const draw = drawOf(params);
   const cx = clamp01(params.complexity);
   const nadai = ctx.tala.nadai;
@@ -77,7 +82,7 @@ function phrase(ctx: MusicalContext, params: PlayerParams, at: (t: number) => Sp
   if (cx > 0.6 && sub < 4) sub *= 2;
   if (nadai !== 4) sub = style === 'lyrical' ? 1 : nadai;
   const breath = Math.min(1, (t1 - t0) / 4);
-  const onsets: { t: number; st: number }[] = [];
+  let onsets: { t: number; st: number }[] = [];
   for (const t of grid(t0, t1 - breath, sub)) {
     const u = draw(rr);
     const st = strengthAt(ctx, t);
@@ -87,6 +92,7 @@ function phrase(ctx: MusicalContext, params: PlayerParams, at: (t: number) => Sp
     const pIn = clamp01(e * (0.6 + 0.6 * sec.density) + st * 0.8 - (style === 'lyrical' ? 0.55 : style === 'fast' ? 0.1 : 0.3));
     if (first || u < pIn) onsets.push({ t, st });
   }
+  if (mine) onsets = mine.onsets(onsets.map((o) => o.t), t0, t1 - breath).map((t) => ({ t, st: strengthAt(ctx, t) }));
   const raga = getRaga(ctx.raga);
   const maxLeap = 5 + Math.round(7 * cx);
   const notes: PartNote[] = [];
@@ -112,6 +118,7 @@ function phrase(ctx: MusicalContext, params: PlayerParams, at: (t: number) => Sp
       const tgt = nxt ? nearestOf(tonesOf(at(nxt.t).chord).filter((x) => raga.notes.includes(x)), range, cur) : cur;
       p = stepToward(g, cur, tgt, range, draw(pr));
     }
+    if (mine && !last) p = mine.next(notes.map((n) => n.p), range, g, o.st >= 0.55 && chordPcs.length ? (x) => chordPcs.includes(pc(x)) : undefined) ?? p;
     const end = last ? t1 - breath * 0.25 : onsets[i + 1].t;
     notes.push({ t: o.t, d: Math.max(0.1, (end - o.t) * (last ? 1 : 0.95)), p, v: velOf(e, o.st, 0.42, 0.4, 0.1) });
     cur = p;
@@ -129,8 +136,7 @@ function refit(ctx: MusicalContext, at: (t: number) => Span, notes: PartNote[], 
   });
 }
 
-/** Phrase length: one tala cycle, or two short ones. */
-const phraseLen = (ctx: MusicalContext) => (ctx.tala.beats >= 6 ? ctx.tala.beats : ctx.tala.beats * 2);
+const phraseLen = phraseBeats;
 
 /** The lead register of a section, the line sitting higher as the section gets bigger. */
 function leadRange(sec: ContextSection): Range {
@@ -144,6 +150,7 @@ export function composeMelody(ctx: MusicalContext, params: PlayerParams, rng: Rn
   const style = MELODY_STYLES.some((s) => s.id === params.style) ? params.style : 'film';
   const g = grammarFor(ctx.raga);
   const rr = rng.fork(1), pr = rng.fork(2), gr = rng.fork(3);
+  const mine = voiceOf(params.prior, ctx, () => rng.fork(4));
   const spans = spansOf(ctx, params);
   const at = spanFinder(spans);
   const cx = clamp01(params.complexity);
@@ -177,12 +184,12 @@ export function composeMelody(ctx: MusicalContext, params: PlayerParams, rng: Rn
             // variation: a new ending from the third-last note on
             const cut = Math.max(1, notes.length - 3);
             const from = notes[cut]?.t ?? t1;
-            const tail = phrase(ctx, params, at, g, from, t1, notes[cut - 1]?.p ?? cur, range, rr, pr, style).notes;
+            const tail = phrase(ctx, params, at, g, from, t1, notes[cut - 1]?.p ?? cur, range, rr, pr, style, mine).notes;
             notes = [...notes.slice(0, cut), ...tail];
           }
           notes = refit(ctx, at, notes, range);
         } else {
-          notes = phrase(ctx, params, at, g, t0, t1, cur, range, rr, pr, style).notes;
+          notes = phrase(ctx, params, at, g, t0, t1, cur, range, rr, pr, style, mine).notes;
           if (Math.abs(t1 - t0 - L) < EPS) bank.set(tag[0], notes.map((n) => ({ ...n, t: n.t - t0 })));
         }
       }
@@ -223,6 +230,7 @@ export function composeHook(ctx: MusicalContext, params: PlayerParams, rng: Rng)
   const g = grammarFor(ctx.raga);
   const raga = getRaga(ctx.raga);
   const mr = rng.fork(1), rr = rng.fork(2), gr = rng.fork(3);
+  const mine = voiceOf(params.prior, ctx, () => rng.fork(4));
   const spans = spansOf(ctx, params);
   const at = spanFinder(spans);
   const cx = clamp01(params.complexity);
@@ -252,6 +260,7 @@ export function composeHook(ctx: MusicalContext, params: PlayerParams, rng: Rng)
     else if (i > 0) p = stepToward(g, p, draw(mr) < 0.5 ? hookRange.hi : hookRange.lo, hookRange, draw(mr));
     pitches.push(p);
   }
+  if (mine && style !== 'chant') personalMotif(mine, g, hookRange, M, unit, rhythm, pitches);
   const out: PartNote[] = [];
   for (const sec of secs) {
     const e = effOf(params, sec);
@@ -281,12 +290,72 @@ export function composeHook(ctx: MusicalContext, params: PlayerParams, rng: Rng)
   return { composer: 'hook', style, notes: line, hits: [], fills: [] };
 }
 
+/** The hook's motif re-shaped by the user's own rhythm cells and steps (Phase 13), in place. */
+function personalMotif(mine: StyleVoice, g: Grammar, range: Range, M: number, unit: number, rhythm: [number, number][], pitches: number[]): void {
+  const base = new Map(rhythm.map(([t], i) => [t, pitches[i]]));
+  const ts = mine.onsets(rhythm.map(([t]) => t), 0, M).filter((t) => t < M - unit + EPS);
+  if (ts.length < 2) return;
+  const line: number[] = [];
+  ts.forEach((t, i) => {
+    // a start the motif had keeps its pitch, a new one takes the pitch before it, unless the user's steps decide
+    const own = base.get(t) ?? line[i - 1] ?? pitches[0];
+    line.push(mine.next(line, range, g) ?? own);
+  });
+  const next = ts.map((t, i): [number, number] => {
+    const end = ts[i + 1] ?? M - unit;
+    const old = rhythm.find(([x]) => Math.abs(x - t) < EPS);
+    return [t, Math.max(unit / 2, Math.min(old ? old[1] : 1, end - t))];
+  });
+  rhythm.splice(0, rhythm.length, ...next);
+  pitches.splice(0, pitches.length, ...line);
+}
+
 function nearestOfSet(pcs: number[], range: Range, near: number): number {
   return nearestOf(pcs, range, near);
 }
 
 // ---------------------------------------------------------------------------------------------------------------
 // Counter-melody
+
+/**
+ * Where a second voice can answer a tune that never rests (composer version 4). A sung tune holds the last note of a
+ * phrase until the next one begins, so its room is in the tails of its held notes (2 beats or more), once the note has
+ * sounded for a beat; one tail a line, and every second line always gets its answer. A dance tune holds nothing: there
+ * the answer goes into the two quietest beats at the end of every second line. Lines with a real gap have one already.
+ */
+function roomUnder(ctx: MusicalContext, guide: readonly { t: number; d: number }[], gaps: readonly [number, number][], cx: number, rng: Rng): [number, number][] {
+  const out: [number, number][] = [];
+  const tails: [number, number][] = [];
+  guide.forEach((n, i) => {
+    const end = Math.min(n.t + n.d, guide[i + 1]?.t ?? Infinity), from = n.t + Math.max(1, 0.4 * n.d);
+    if (n.d >= 2 - EPS && end - from >= 1 - EPS) tails.push([from, end]);
+  });
+  const L = ctx.tala.beats * Math.ceil(7 / ctx.tala.beats);
+  const inside = (a: number, b: number) => ([x]: readonly [number, number]) => x >= a - EPS && x < b - EPS;
+  for (const sec of ctx.sections) {
+    for (let t = sec.start; t < sec.end - EPS; t += 2 * L) {
+      const lines = [t, t + L].filter((a) => a + L <= sec.end + EPS);
+      let any = false;
+      lines.forEach((a, k) => {
+        const u = rng.next();
+        if (gaps.some(inside(a, a + L))) { any = true; return; }
+        const here = tails.filter(inside(a, a + L));
+        if (!here.length) return;
+        any = true;
+        if (k === lines.length - 1 || u < 0.3 + 0.5 * cx) out.push(here.reduce((x, y) => (y[1] - y[0] > x[1] - x[0] + EPS ? y : x)));
+      });
+      const last = lines[lines.length - 1];
+      if (any || last === undefined || !guide.some((n) => n.t >= last - EPS && n.t < last + L - EPS)) continue;
+      let best = last + L - 2, fewest = Infinity;
+      for (let b = last + Math.floor(L / 2); b + 2 <= last + L + EPS; b++) {
+        const n = guide.filter((x) => x.t >= b - EPS && x.t < b + 2 - EPS).length;
+        if (n <= fewest) { fewest = n; best = b; }
+      }
+      out.push([best, best + 2]);
+    }
+  }
+  return out;
+}
 
 export function composeCounter(ctx: MusicalContext, params: PlayerParams, rng: Rng): TrackPart {
   if (params.style === 'response') return composeResponse(ctx, params, rng);
@@ -295,6 +364,7 @@ export function composeCounter(ctx: MusicalContext, params: PlayerParams, rng: R
   const g = grammarFor(ctx.raga);
   const raga = getRaga(ctx.raga).notes;
   const rr = rng.fork(1), pr = rng.fork(2), gr = rng.fork(3);
+  const mine = voiceOf(params.prior, ctx, () => rng.fork(4));
   const spans = spansOf(ctx, params);
   const at = spanFinder(spans);
   const cx = clamp01(params.complexity);
@@ -321,11 +391,12 @@ export function composeCounter(ctx: MusicalContext, params: PlayerParams, rng: R
   } else {
     // answers: short phrases in the gaps of the tune (or in the second half of each bar when there is no tune)
     const guide = [...(ctx.melodyGuide ?? [])].sort((a, b) => a.t - b.t);
-    const gaps: [number, number][] = [];
+    const gaps: [number, number][] = [], v4 = (params.version ?? 3) >= 4;
     if (guide.length) {
       let end = 0;
       for (const n of guide) { if (n.t - end >= 1 - EPS) gaps.push([end, n.t]); end = Math.max(end, n.t + n.d); }
       if (ctx.length - end >= 1) gaps.push([end, ctx.length]);
+      if (v4) { gaps.push(...roomUnder(ctx, guide, gaps, cx, rng.fork(5))); gaps.sort((x, y) => x[0] - y[0]); }
     } else {
       const bar = ctx.tala.beats >= 8 ? 4 : ctx.tala.beats;
       for (let t = 0; t + bar <= ctx.length + EPS; t += bar) gaps.push([t + bar / 2, t + bar]);
@@ -339,12 +410,17 @@ export function composeCounter(ctx: MusicalContext, params: PlayerParams, rng: R
       if (sp.section.kind === 'alapana') continue;
       const e = effOf(params, sp.section);
       const range = sp.section.register.counter;
+      // a section in another register: carry on from the same note in that octave (version 3 walked there)
+      if (v4 && cur !== null) { while (cur > range.hi) cur -= 12; while (cur < range.lo) cur += 12; }
       const target = nearestOf(tonesOf(at(to - EPS).chord).filter((x) => raga.includes(x)), range, cur ?? Math.round((range.lo + range.hi) / 2));
       let p: number = cur === null ? target : stepToward(g, cur, target + (draw(pr) < 0.5 ? 3 : -3), range, draw(pr));
       const ts = grid(from, to, sub);
       const picked = ts.filter((t, i) => i === 0 || draw(rr) < clamp01(e * 1.2 + strengthAt(ctx, t) * 0.6 - 0.2));
+      const answer: number[] = [];
       picked.forEach((t, i) => {
         if (i > 0) p = i === picked.length - 1 ? target : stepToward(g, p, target, range, draw(pr));
+        if (mine && i > 0 && i < picked.length - 1) p = mine.next(answer, range, g) ?? p;
+        answer.push(p);
         const end = picked[i + 1] ?? to;
         out.push({ t, d: Math.max(0.1, (end - t) * 0.92), p, v: velOf(e, strengthAt(ctx, t), 0.32, 0.4) });
       });
@@ -453,6 +529,7 @@ function composeKriti(ctx: MusicalContext, params: PlayerParams, rng: Rng): Trac
   const g = grammarFor(ctx.raga);
   const raga = getRaga(ctx.raga);
   const rr = rng.fork(1), pr = rng.fork(2), gr = rng.fork(3);
+  const mine = voiceOf(params.prior, ctx, () => rng.fork(4));
   const at = spanFinder(spansOf(ctx, params));
   const L = phraseLen(ctx);
   const out: PartNote[] = [];
@@ -480,7 +557,7 @@ function composeKriti(ctx: MusicalContext, params: PlayerParams, rng: Rng): Trac
         r++;
         notes = sangati(g, base.map((n) => ({ ...n, t: n.t + t0 })), r, range);
       } else {
-        notes = phrase(ctx, params, at, g, t0, t1, cur, range, rr, pr, style).notes;
+        notes = phrase(ctx, params, at, g, t0, t1, cur, range, rr, pr, style, mine).notes;
         if (style === 'film' && Math.abs(t1 - t0 - L) < EPS) base = notes.map((n) => ({ ...n, t: n.t - t0 }));
       }
       out.push(...notes);

@@ -83,6 +83,9 @@ export const FILL_STROKES: Record<string, string[]> = {
   mridangam: ['tha', 'ka', 'dhi', 'nam'],
   tabla: ['tin', 'ke', 'na', 'dha'],
   folk: ['parai', 'parai', 'thavil_stick', 'parai'],
+  // 3.0 (Phase 15): darbuka rolls, and a kendang's lead-in to the gong
+  iqa: ['tak', 'ka', 'tak', 'dum'],
+  kendang: ['tung', 'tak', 'tung', 'dah'],
 };
 
 /**

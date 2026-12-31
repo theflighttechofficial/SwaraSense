@@ -6,33 +6,23 @@ import { nearestAllowed, type TuneSettings } from '../tune';
 import { uid, type Project, type Track } from '../model';
 import type { FlexEdit, FlexNote } from './flex';
 
-/** MIDI note `steps` raga notes above `m` (which is snapped to the raga first). `pcs` are relative to the tonic. */
+/**
+ * MIDI pitch `steps` raga notes above `m` (below, when negative), `m` being snapped to the raga first. `pcs` are relative
+ * to the tonic, and may be fractions when the raga is tuned off equal temperament.
+ */
 export function ragaStepsUp(m: number, tonicMidi: number, pcs: number[], steps: number): number {
   const scale = [...new Set(pcs.map((x) => ((x % 12) + 12) % 12))].sort((a, b) => a - b);
   if (!scale.length) return Math.round(m) + steps;
-  let cur = nearestAllowed(m, tonicMidi, scale);
-  for (let k = 0; k < steps; k++) {
-    // the next raga note above `cur`
-    let nx = cur + 1;
-    while (!scale.includes((((nx - tonicMidi) % 12) + 12) % 12)) nx++;
-    cur = nx;
-  }
-  return cur;
+  const rel = nearestAllowed(m, tonicMidi, scale) - tonicMidi;
+  const oct = Math.floor(rel / 12 + 1e-9);
+  const k = scale.findIndex((x) => Math.abs(x - (rel - 12 * oct)) < 1e-6) + steps;
+  const n = scale.length;
+  return tonicMidi + 12 * (oct + Math.floor(k / n)) + scale[((k % n) + n) % n];
 }
 
 /** Flex edits that turn a sung line into its harmony `steps` raga notes higher (negative: lower). */
 export function harmonyEdits(notes: FlexNote[], tonicMidi: number, pcs: number[], steps: number): FlexEdit[] {
-  return notes.map((x) => {
-    let target: number;
-    if (steps >= 0) target = ragaStepsUp(x.centre, tonicMidi, pcs, steps);
-    else {
-      // down: the raga note that many steps below
-      const scale = [...new Set(pcs.map((c) => ((c % 12) + 12) % 12))];
-      target = nearestAllowed(x.centre, tonicMidi, scale);
-      for (let k = 0; k < -steps; k++) { let nx = target - 1; while (!scale.includes((((nx - tonicMidi) % 12) + 12) % 12)) nx--; target = nx; }
-    }
-    return { t0: x.t0, t1: x.t1, shift: target - x.centre };
-  });
+  return notes.map((x) => ({ t0: x.t0, t1: x.t1, shift: ragaStepsUp(x.centre, tonicMidi, pcs, steps) - x.centre }));
 }
 
 export const HARMONY_INTERVALS = [
@@ -74,7 +64,7 @@ export function harmonyTrack(p: Project, trackId: string, edits: Record<string, 
 
 /** Auto-tune every region of every audio track (or the ones listed) with one setting; the baker processes them. */
 export function tuneAll(p: Project, s: TuneSettings, trackIds?: string[]): Project {
-  const tune = { ...s, ragaId: p.ragaId, tonicMidi: p.tonicMidi };
+  const tune = { ...s, ragaId: p.ragaId, tonicMidi: p.tonicMidi, ...(p.tuning ? { tuning: p.tuning } : {}) };
   return {
     ...p,
     tracks: p.tracks.map((t) => (t.kind !== 'audio' || (trackIds && !trackIds.includes(t.id)) ? t : {

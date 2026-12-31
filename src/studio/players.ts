@@ -6,7 +6,7 @@ import { COMPOSERS } from '../compose/composers';
 import { contextFromProject, type MusicalContext } from '../compose/context';
 import { COMPOSER_VERSION, parsePlayer, type ComposerId, type PartNote, type PlayerSettings, type TrackPart } from '../compose/part';
 import { leadTrackOf, melodyOf } from './chordtrack';
-import { uid, type Project, type Region, type StudioHit, type StudioNote, type Track } from './model';
+import { isGuide, uid, type Project, type Region, type StudioHit, type StudioNote, type Track } from './model';
 
 const EPS = 1e-6;
 
@@ -21,7 +21,7 @@ const INDIAN_KITS = new Set(['mridangam', 'tabla', 'bhajan']);
 
 /** The composer a track most likely wants, from its generator role, else its instrument. */
 function guessComposer(p: Project, t: Track): { composer: ComposerId; style?: string; complexity?: number } | null {
-  if (t.kind === 'audio' || t.role === 'drone') return null;
+  if (t.kind === 'audio' || t.role === 'drone' || isGuide(p, t)) return null;
   if (t.kind === 'drums') {
     const kit = String((p.source?.params as { kit?: string } | undefined)?.kit ?? '');
     if (INDIAN_KITS.has(kit)) return { composer: 'perc', style: kit === 'mridangam' ? 'mridangam' : 'tabla' };
@@ -43,7 +43,7 @@ function guessComposer(p: Project, t: Track): { composer: ComposerId; style?: st
   return { composer: 'melody' };
 }
 
-/** A new player for a track (not stored yet), or null for audio and drone tracks. */
+/** A new player for a track (not stored yet), or null for audio, drone and guide vocal tracks. */
 export function defaultPlayer(p: Project, t: Track): PlayerSettings | null {
   const g = guessComposer(p, t);
   if (!g) return null;
@@ -91,6 +91,7 @@ export function partOf(p: Project, t: Track, s: PlayerSettings): TrackPart {
       const out: PartNote = { t: r.start + n.t, d: Math.min(n.d, r.length - n.t), p: n.p - p.tonicMidi, v: n.v };
       if (n.g) out.g = { ...n.g, ...(n.g.ref !== undefined ? { ref: n.g.ref - p.tonicMidi } : {}) };
       if (n.a) out.a = n.a;
+      if (n.ly) out.ly = n.ly;
       notes.push(out);
     }
     for (const h of r.hits ?? []) if (h.t >= -EPS && h.t < r.length - EPS) hits.push({ t: r.start + h.t, s: h.s, v: h.v });
@@ -102,6 +103,7 @@ function studioNote(n: PartNote, tonic: number, offset: number): StudioNote {
   const out: StudioNote = { t: n.t - offset, d: n.d, p: tonic + n.p, v: n.v };
   if (n.g) out.g = { ...n.g, ...(n.g.ref !== undefined ? { ref: tonic + n.g.ref } : {}) };
   if (n.a) out.a = n.a;
+  if (n.ly) out.ly = n.ly;
   return out;
 }
 

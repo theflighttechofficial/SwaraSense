@@ -8,6 +8,7 @@ import { COMPOSERS } from './composers';
 import type { MusicalContext } from './context';
 import { evaluatePart, novelty, type PartEval } from './eval';
 import { childSeed, type PlayerParams, type PlayerSettings, type TrackPart } from './part';
+import { styleMatch, type PersonalModel } from './personal';
 
 /** Candidates the Expert and Creative levels write. */
 export const CANDIDATES = 6;
@@ -29,7 +30,12 @@ export interface LevelOptions {
   recent?: readonly (readonly number[])[];
   /** the other tracks' parts, so a part leaves room for them */
   others?: readonly Pick<TrackPart, 'notes' | 'hits'>[];
+  /** the user's own style (Phase 13), used by players whose settings give it a weight */
+  personal?: PersonalModel | null;
 }
+
+/** How much Expert and Creative prefer a candidate that uses the user's own figures, at full weight. */
+const MATCH_BONUS = 0.15;
 
 export interface ScoredPart {
   part: TrackPart;
@@ -37,12 +43,25 @@ export interface ScoredPart {
   eval?: PartEval;
 }
 
-const paramsOf = (s: PlayerSettings): PlayerParams => ({ style: s.style, complexity: s.complexity, intensity: s.intensity, follow: s.follow, level: s.level === 'simple' ? 'simple' : 'musical' });
+/** What the composer is asked for. The user's own style joins only when the player gives it a weight and there is one. */
+export const paramsOf = (s: PlayerSettings, personal?: PersonalModel | null): PlayerParams => ({
+  style: s.style, complexity: s.complexity, intensity: s.intensity, follow: s.follow, level: s.level === 'simple' ? 'simple' : 'musical',
+  ...(s.version > 3 ? { version: s.version } : {}),
+  ...(personal && s.personal && s.level !== 'simple' ? { prior: { model: personal, weight: s.personal } } : {}),
+});
+
+/** The scorers' verdict with a bonus for the user's own figures, when their style has a weight. */
+function withStyle(e: PartEval, part: TrackPart, ctx: MusicalContext, params: PlayerParams): PartEval {
+  const m = params.prior && part.notes.length ? styleMatch(params.prior.model, part.notes, ctx.raga) : null;
+  if (m === null) return e;
+  const reason = m >= 0.5 ? `Uses the turns of your own songs (${Math.round(m * 100)}% of its figures).` : `Only ${Math.round(m * 100)}% of its figures come from your own songs.`;
+  return { ...e, total: Math.min(1, e.total + MATCH_BONUS * params.prior!.weight * m), reasons: [reason, ...e.reasons].slice(0, 6) };
+}
 
 /** Writes a part for a track's player at its level, with the scorers' verdict when the level used them. */
 export function composeScored(ctx: MusicalContext, s: PlayerSettings, o: LevelOptions = {}): ScoredPart {
   const info = COMPOSERS[s.composer];
-  const params = paramsOf(s);
+  const params = paramsOf(s, o.personal);
   // the form's silences (who plays in which section, pauses for cheers) apply to every part
   const play = (rng: Rng) => arrangePart(info.compose(ctx, params, rng), ctx);
   // Simple ignores the seed altogether (a fixed pattern); Musical is the composer with the track's seed
@@ -50,7 +69,7 @@ export function composeScored(ctx: MusicalContext, s: PlayerSettings, o: LevelOp
   if (s.level === 'musical') return { part: play(new Rng(s.seed)) };
   // candidate 0 is the Musical part itself, so Expert never scores below Musical
   const cands = Array.from({ length: CANDIDATES }, (_, i) => play(new Rng(i === 0 ? s.seed : childSeed(s.seed, i))));
-  const evals = cands.map((c) => evaluatePart(c, { ctx, follow: s.follow, recent: o.recent, others: o.others }));
+  const evals = cands.map((c) => withStyle(evaluatePart(c, { ctx, follow: s.follow, recent: o.recent, others: o.others }), c, ctx, params));
   let best = 0;
   if (s.level === 'expert') {
     for (let i = 1; i < cands.length; i++) if (evals[i].total > evals[best].total + 1e-12) best = i;

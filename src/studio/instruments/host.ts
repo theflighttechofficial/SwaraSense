@@ -16,6 +16,8 @@ import { performNotes } from './guitar';
 import { fallbackFor, getKit, padFor, padForNote, type KitDef, type PadDef } from './kits';
 import { bowedVoice, driveCurve, num, organVoice, str, synthVoice, velCurve, windVoice, type NoteReq, type Params, type Voice, type VoiceHost } from './realtime';
 import { LAYERS, layerGain, layerOf, pitchGroup, renderParams, ROUND_ROBIN, specKey, type DrumSpec, type NoteSpec, type RenderedEngine, type RenderSpec } from './render';
+import { guideVoice } from './guide';
+import type { SingReq } from './phones';
 import { samplerPadFor, samplerVoice, zonesAt } from './sampler';
 import { loadSample, sampleBuffer, samplePeak } from '../library/sampleStore';
 import { buildFxChain } from '../fx/chain';
@@ -24,7 +26,7 @@ import { patternHits } from '../drummachine';
 
 export type EngineId = 'classic' | 'classic-drums' | 'tanpura' | 'drumkit' | RenderedEngine | 'synth' | 'organ' | 'bowed' | 'wind' | 'sampler';
 
-const REALTIME: Record<string, (h: VoiceHost, P: Params, n: NoteReq) => Voice> = { synth: synthVoice, organ: organVoice, bowed: bowedVoice, wind: windVoice };
+const REALTIME: Record<string, (h: VoiceHost, P: Params, n: NoteReq) => Voice> = { synth: synthVoice, organ: organVoice, bowed: bowedVoice, wind: (h, P, n) => (P.model === 'guide' ? guideVoice : windVoice)(h, P, n) };
 const RENDERED = new Set<string>(['piano', 'epiano', 'pluck', 'mallet']);
 const TONIC_MODELS = new Set(['mridangam', 'tabla', 'morsing']);
 const PLUCK_ARTS = new Set(['mute', 'harm', 'slap']);
@@ -133,6 +135,8 @@ interface Active {
   midi: number;
   pad?: string;
   choke?: string;
+  /** nothing damps it when its note ends: bells, drums and one-shot samples ring out */
+  rings?: boolean;
   stop: (at: number, fast?: boolean) => void;
   taps: [AudioNode, AudioNode][];
 }
@@ -145,6 +149,11 @@ export interface HostEnv {
   tonicHz: number;
   /** tempo at the start of the song, for tempo-synced delays and tremolos (120 when not given) */
   bpm?: number;
+  /**
+   * 3.0 (Phase 17): notes may have to end before the length they started with (live loops, the play surface). The 1.4.0
+   * voices cannot be stopped once they play, so each then gets a gain of its own to close.
+   */
+  gate?: boolean;
 }
 
 type ModName = 'bend' | 'mod' | 'at' | 'expr' | 'cut' | 'res' | 'wt' | 'fm';
@@ -301,19 +310,25 @@ export class TrackHost {
     for (let i = 0; i <= sounding.length - max; i++) { sounding[i].stop(time, true); sounding[i].end = Math.min(sounding[i].end, time + 0.06); }
   }
 
-  /** Play one note. `sec` is its length in seconds, `durBeats` in beats, `bpm` the tempo where it starts. */
-  note(n: StudioNote, time: number, sec: number, durBeats: number, bpm: number): void {
+  /**
+   * Play one note. `sec` is its length in seconds, `durBeats` in beats, `bpm` the tempo where it starts, `cents` how far
+   * the project's tuning puts it from equal temperament (3.0, Phase 15). Samples, zones and pads are chosen by the
+   * written note; only the pitch it sounds at moves. `sing` is what the guide voice sings (3.0, Phase 16): its notes
+   * end and join by themselves, so the mono and polyphony rules are left out.
+   */
+  note(n: StudioNote, time: number, sec: number, durBeats: number, bpm: number, cents = 0, sing?: SingReq): void {
     const { ctx, noise } = this.env;
     switch (this.engine) {
       case 'tanpura':
-        tanpuraPluck({ ctx, out: this.input, noise }, time, midiToHz(n.p), n.v);
+        tanpuraPluck({ ctx, out: this.input, noise }, time, midiToHz(n.p + cents / 100), n.v);
         return;
       case 'classic':
       case 'classic-drums': {
         const inst = getInstrument(this.legacyVoice);
         const A = articulate(this.engine, n, sec);
         const curve = gamakaCurve({ t: n.t, d: durBeats, p: n.p, v: A.v, g: n.g } as NoteEv, A.sec, bpm);
-        inst.play({ ctx, out: this.input, noise }, { t: time, dur: A.sec, freq: midiToHz(n.p + inst.octave), vel: A.v, curve });
+        const out = this.env.gate ? this.gated(time, A.sec, n.p) : this.input;
+        inst.play({ ctx, out, noise }, { t: time, dur: A.sec, freq: midiToHz(n.p + inst.octave + cents / 100), vel: A.v, curve });
         return;
       }
       case 'drumkit': {
@@ -333,29 +348,42 @@ export class TrackHost {
     if (A.v !== n.v) n = { ...n, v: A.v };
     sec = A.sec;
     const curve = gamakaCurve({ t: n.t, d: durBeats, p: n.p, v: n.v, g: n.g } as NoteEv, sec, bpm);
-    if (RENDERED.has(this.engine)) { this.playRendered(this.engine as RenderedEngine, n, midi, time, sec, curve, A.stacc); return; }
-    if (this.engine === 'sampler') { this.playSampler(zonesAt(this.patch.zones ?? [], midi, Math.max(1, Math.round(n.v * 127))), midi, n, time, sec, curve, bpm); return; }
+    if (RENDERED.has(this.engine)) { this.playRendered(this.engine as RenderedEngine, n, midi, time, sec, curve, A.stacc, cents / 100); return; }
+    if (this.engine === 'sampler') { this.playSampler(zonesAt(this.patch.zones ?? [], midi, Math.max(1, Math.round(n.v * 127))), midi + cents / 100, n, time, sec, curve, bpm); return; }
     const voiceFn = REALTIME[this.engine];
     if (!voiceFn) return;
     // mono instruments glide from the note still held; polyphonic ones steal the oldest voice past the limit
     const mono = num(P, 'mono', 0) > 0;
     let glideFrom: number | null = null;
-    if (mono) {
+    if (sing) { /* singEvents() has joined the notes already */ } else if (mono) {
       for (const v of this.voices) {
         if (v.off > time + 1e-4 && v.start < time) { glideFrom = v.midi; v.stop(time, true); v.end = Math.min(v.end, time + 0.06); v.off = time; }
       }
     } else this.limitPolyphony(time, Math.max(1, num(P, 'poly', 16)));
     const taps: [AudioNode, AudioNode][] = [];
     const t0 = this.lead ? Math.max(this.env.ctx.currentTime, time - this.lead) : time;
-    const voice = voiceFn(this.scope(taps), P, { time: t0, dur: sec, midi, vel: n.v, curve, art: n.a, glideFrom, bpm });
-    this.voices.push({ start: t0, off: t0 + sec, end: voice.end, midi, stop: (at, fast) => voice.stop(at, fast), taps });
+    const tuned = midi + cents / 100;
+    const voice = voiceFn(this.scope(taps), P, { time: t0, dur: sec, midi: tuned, vel: n.v, curve, art: n.a, glideFrom, bpm, ...(sing ? { sing } : {}) });
+    this.voices.push({ start: t0, off: t0 + sec, end: voice.end, midi: tuned, stop: (at, fast) => voice.stop(at, fast), taps });
+  }
+
+  /** A gain that one 1.4.0 voice plays through, so that it can be stopped. */
+  private gated(time: number, sec: number, midi: number): AudioNode {
+    this.prune();
+    const g = this.env.ctx.createGain();
+    g.connect(this.input);
+    this.voices.push({
+      start: time, off: time + sec, end: time + sec + 4, midi, taps: [[g, this.input]],
+      stop: (at, fast) => { g.gain.setValueAtTime(1, at); g.gain.setTargetAtTime(0, at, fast ? 0.006 : 0.05); },
+    });
+    return g;
   }
 
   /**
    * Play one of the sampler zones in `cands` (several: they take turns). A sample that is not decoded yet is loaded in
    * the background and the note stays silent, like a missing file.
    */
-  private playSampler(cands: number[], midi: number, n: StudioNote, time: number, sec: number, curve: Float32Array | null, bpm: number): void {
+  private playSampler(cands: number[], midi: number, n: StudioNote, time: number, sec: number, curve: Float32Array | null, bpm: number, rings = num(this.P, 'oneshot', 0) > 0): void {
     if (!cands.length) return;
     const zones = this.patch.zones ?? [];
     const z = zones[cands.length > 1 ? cands[this.nextRR(`s|${cands.join(',')}`, cands.length)] : cands[0]];
@@ -375,7 +403,7 @@ export class TrackHost {
     const taps: [AudioNode, AudioNode][] = [];
     const at = this.lead ? Math.max(this.env.ctx.currentTime, time - this.lead) : time;
     const voice = samplerVoice(this.scope(taps), P, { time: at, dur: sec, midi, vel: n.v, curve, art: n.a, glideFrom, bpm }, z, buf, samplePeak(z.sample));
-    this.voices.push({ start: at, off: at + sec, end: voice.end, midi, pad: z.pad, choke: z.choke, stop: (t, fast) => voice.stop(t, fast), taps });
+    this.voices.push({ start: at, off: at + sec, end: voice.end, midi, pad: z.pad, choke: z.choke, ...(rings ? { rings } : {}), stop: (t, fast) => voice.stop(t, fast), taps });
   }
 
   /** Find a rendered sample: the exact one, another round robin, a neighbouring pitch group, or another layer. */
@@ -403,7 +431,7 @@ export class TrackHost {
     return null;
   }
 
-  private playRendered(kind: RenderedEngine, n: StudioNote, midi: number, time: number, sec: number, curve: Float32Array | null, stacc = false): void {
+  private playRendered(kind: RenderedEngine, n: StudioNote, midi: number, time: number, sec: number, curve: Float32Array | null, stacc = false, detune = 0): void {
     const P = this.P;
     const v = velCurve(n.v, str(P, 'velcurve', 'linear'));
     const layer = layerOf(v);
@@ -423,7 +451,7 @@ export class TrackHost {
     const at = this.lead ? Math.max(this.env.ctx.currentTime, time - this.lead) : time;
     // stereo spread by pitch, as heard from the player's seat: low notes left, high notes right
     const pan = num(P, 'spread', 0) * Math.max(-1, Math.min(1, (midi - 64) / 30));
-    this.startSample(found.buf, at, { shift: found.shift, curve, sec, gain, release, pan, midi });
+    this.startSample(found.buf, at, { shift: found.shift + detune, curve, sec, gain, release, pan, midi });
   }
 
   private startSample(buf: AudioBuffer, time: number, o: { shift: number; curve: Float32Array | null; sec: number | null; gain: number; release: number; pan: number; midi: number; pad?: string; choke?: string }): void {
@@ -464,7 +492,7 @@ export class TrackHost {
       }
     }
     const voice: Active = {
-      start: time, off, end, midi: o.midi, pad: o.pad, choke: o.choke, taps,
+      start: time, off, end, midi: o.midi, pad: o.pad, choke: o.choke, taps, ...(o.sec == null || o.release < 0 ? { rings: true } : {}),
       stop: (at, fast) => {
         const rel = fast ? 0.006 : Math.max(0.006, (o.release > 0 ? o.release : 0.15) / 4);
         try {
@@ -496,7 +524,7 @@ export class TrackHost {
       const cands = zones.map((z, i) => (z.pad === pad && v127 >= z.vlo && v127 <= z.vhi ? i : -1)).filter((i) => i >= 0);
       const root = cands.length ? zones[cands[0]].root : 60;
       // a hit has no length: the sample plays to its end (or to its release when it loops)
-      this.playSampler(cands, root, { t: 0, d: 4, p: root, v: h.v }, time, 30, null, 120);
+      this.playSampler(cands, root, { t: 0, d: 4, p: root, v: h.v }, time, 30, null, 120, true);
       return;
     }
     if (!this.kit) return; // 2.0 melodic instruments have no drum pads
@@ -532,6 +560,21 @@ export class TrackHost {
     const pan = num(P, `pad.${pad.id}.pan`, pad.pan ?? 0);
     const at = this.lead ? Math.max(this.env.ctx.currentTime, time - this.lead) : time;
     this.startSample(buf, at, { shift: 0, curve: null, sec: null, gain, release: -1, pan, midi: pad.note, pad: pad.id, choke: pad.choke });
+  }
+
+  /**
+   * 3.0 (Phase 17): every note that began before `at` (seconds) and is still held ends there with its own release, as at
+   * its note-off. What rings out by itself (bells, drums, one-shot samples) goes on.
+   */
+  release(at: number): void {
+    const t = at - this.lead;
+    for (const v of this.voices) {
+      if (v.rings || v.start >= t - 1e-4 || v.off <= t) continue;
+      const tail = Math.max(0.1, v.end - v.off);
+      v.stop(t, false);
+      v.off = t;
+      v.end = Math.min(v.end, t + tail);
+    }
   }
 
   /** Stop everything (transport stop, panic). */

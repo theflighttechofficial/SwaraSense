@@ -14,10 +14,13 @@ import { projectEnd } from './compile';
 import { tempoOf } from './tempo';
 import { samplerChecks } from './selftestSampler';
 import { fxChecks } from './selftestFx';
-import { playChecks } from './selftestPlay';
+import { playChecks, styleChecks } from './selftestPlay';
 import { audioEditChecks } from './selftestAudio';
 import { mixChecks, type MixRef } from './selftestMix';
 import { masterChecks } from './selftestMaster';
+import { tuningChecks } from './selftestTuning';
+import { voiceChecks } from './selftestVoice';
+import { liveChecks } from './selftestLive';
 
 export interface Check { name: string; ok: boolean; detail: string }
 
@@ -165,17 +168,28 @@ export async function checkPresets(verbose = false): Promise<Check[]> {
 
 /**
  * Run the checks. `only` limits them to one group: "sampler" (the sampler and sound library), "fx" (instrument
- * effects), "play" (articulations, guitar, keyboard and synth performance features), "mix" (Phase 10), "master" (Phase 11:
- * mastering, export, parallel render, freeze) or "presets" (every factory preset).
+ * effects), "play" (articulations, guitar, keyboard and synth performance features), "styles" or "styles:1/3" (every
+ * player-built style, or a share of them), "mix" (Phase 10), "master" (Phase 11:
+ * mastering, export, parallel render, freeze), "tuning" (Phase 15: the pitch of every engine off equal temperament),
+ * "voice" (Phase 16: the guide voice), "live" (Phase 17: live loops), "presets" (every factory preset), "base" (the
+ * engines, tempo and kits) or "classic" (the 1.4.0 project in full). "mix" and "master" split into ":still" (offline renders) and ":live" (live
+ * playback and timed renders, which want the machine to themselves).
  */
 export async function run(fixture?: unknown, only?: string, extras?: { mixRef?: MixRef; preview2?: unknown; mix3?: unknown }): Promise<Check[]> {
+  if (only === 'classic') return classicChecks(fixture);
   if (only === 'sampler') return samplerChecks();
   if (only === 'fx') return fxChecks();
   if (only === 'play') return playChecks();
+  const share = /^styles(?::(\d+)\/(\d+))?$/.exec(only ?? '');
+  if (share) return styleChecks(share[1] ? Number(share[1]) - 1 : 0, share[2] ? Number(share[2]) : 1);
   if (only === 'audio') return audioEditChecks();
-  if (only === 'mix') return mixChecks({ ...extras, fixture });
+  if (only === 'tuning') return tuningChecks();
+  if (only === 'voice') return voiceChecks();
+  if (only === 'live') return liveChecks();
+  const part = /^(mix|master)(?::(still|live))?$/.exec(only ?? '');
+  if (part?.[1] === 'mix') return mixChecks({ ...extras, fixture }, (part[2] ?? 'all') as 'all' | 'still' | 'live');
+  if (part?.[1] === 'master') return masterChecks({ fixture, mix3: extras?.mix3 }, (part[2] ?? 'all') as 'all' | 'still' | 'live');
   if (only === 'presets') return checkPresets(true);
-  if (only === 'master') return masterChecks({ fixture, mix3: extras?.mix3 });
   const out: Check[] = [];
   const add = (name: string, ok: boolean, detail: string) => out.push({ name, ok, detail });
   const prints: { name: string; fp: number[] }[] = [];
@@ -265,7 +279,27 @@ export async function run(fixture?: unknown, only?: string, extras?: { mixRef?: 
     add('Guitar chords are strummed', shift > want * 0.5 && shift < want * 2, `loudest point ${shift} ms later than with strumming off (strum time ${want.toFixed(0)} ms)`);
   }
 
-  // 7. a 1.4.0 project renders through the classic engines with the same length as before
+  if (only === 'base') { add('Samples render in Web Workers', samples.mode === 'worker', `mode ${samples.mode}, ${samples.size} samples`); return out; }
+  out.push(...await classicChecks(fixture));
+  out.push(...await checkPresets());
+  add('Samples render in Web Workers', samples.mode === 'worker', `mode ${samples.mode}, ${samples.size} samples, ${(samples.bytes / 1048576).toFixed(1)} MB`);
+  out.push(...await samplerChecks());
+  out.push(...await fxChecks());
+  out.push(...await playChecks());
+  out.push(...await styleChecks());
+  out.push(...await audioEditChecks());
+  out.push(...await tuningChecks());
+  out.push(...await voiceChecks());
+  out.push(...await liveChecks());
+  out.push(...await mixChecks({ ...extras, fixture }));
+  out.push(...await masterChecks({ fixture, mix3: extras?.mix3 }));
+  return out;
+}
+
+/** A 1.4.0 project renders through the classic engines, in one context, with the same length as before. */
+async function classicChecks(fixture: unknown): Promise<Check[]> {
+  const out: Check[] = [];
+  const add = (name: string, ok: boolean, detail: string) => out.push({ name, ok, detail });
   if (fixture) {
     const p = migrateProject(fixture);
     const t0 = performance.now();
@@ -277,14 +311,5 @@ export async function run(fixture?: unknown, only?: string, extras?: { mixRef?: 
     const ok = s.finite && s.peak <= 1.0001 && rms(x) > 0.01 && Math.abs(buf.duration - expectSec) < 0.01;
     add('1.4.0 project still renders', ok, `${buf.duration.toFixed(2)} s (1.4.0: ${expectSec.toFixed(2)} s), peak ${s.peak.toFixed(3)}, rendered in ${(ms / 1000).toFixed(1)} s`);
   }
-
-  out.push(...await checkPresets());
-  add('Samples render in Web Workers', samples.mode === 'worker', `mode ${samples.mode}, ${samples.size} samples, ${(samples.bytes / 1048576).toFixed(1)} MB`);
-  out.push(...await samplerChecks());
-  out.push(...await fxChecks());
-  out.push(...await playChecks());
-  out.push(...await audioEditChecks());
-  out.push(...await mixChecks({ ...extras, fixture }));
-  out.push(...await masterChecks({ fixture, mix3: extras?.mix3 }));
   return out;
 }

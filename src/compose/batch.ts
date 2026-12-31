@@ -6,8 +6,10 @@ import { arrangePart } from './arrange';
 import { COMPOSERS } from './composers';
 import type { MusicalContext } from './context';
 import { evaluatePart, type PartEval } from './eval';
+import { paramsOf } from './levels';
 import { ngrams, overlap } from './eval/util';
 import { childSeed, type PlayerSettings, type TrackPart } from './part';
+import type { PersonalModel } from './personal';
 
 export interface Idea {
   /** the seed that writes this idea at the Musical level */
@@ -30,6 +32,8 @@ export interface BatchOptions {
   maxOverlap?: number;
   recent?: readonly (readonly number[])[];
   others?: readonly Pick<TrackPart, 'notes' | 'hits'>[];
+  /** the user's own style (Phase 13), used when the player gives it a weight */
+  personal?: PersonalModel | null;
 }
 
 /** Seed of idea i of a player's seed (well apart from the Expert level's candidate seeds). */
@@ -47,7 +51,7 @@ export function ideaBatch(ctx: MusicalContext, s: PlayerSettings, o: BatchOption
   const tries = Math.max(count, o.tries ?? 3 * count);
   const maxOverlap = o.maxOverlap ?? 0.5;
   const info = COMPOSERS[s.composer];
-  const params = { style: s.style, complexity: s.complexity, intensity: s.intensity, follow: s.follow, level: 'musical' as const };
+  const params = paramsOf({ ...s, level: 'musical' }, o.personal);
   const pool = Array.from({ length: tries }, (_, i) => {
     const seed = ideaSeed(s.seed, i);
     const part = inRange(arrangePart(info.compose(ctx, params, new Rng(seed)), ctx), o.range);
@@ -69,5 +73,5 @@ export function ideaBatch(ctx: MusicalContext, s: PlayerSettings, o: BatchOption
 export interface BatchJob { settings: PlayerSettings; count: number; maxOverlap?: number }
 
 /** Idea batches for several players, in order (each player's ideas from its own seed). */
-export const runBatches = (ctx: MusicalContext, batches: readonly BatchJob[], recent?: readonly (readonly number[])[]): Idea[][] =>
-  batches.map((b) => ideaBatch(ctx, b.settings, { count: b.count, recent, ...(b.maxOverlap !== undefined ? { maxOverlap: b.maxOverlap } : {}) }));
+export const runBatches = (ctx: MusicalContext, batches: readonly BatchJob[], recent?: readonly (readonly number[])[], personal?: PersonalModel | null): Idea[][] =>
+  batches.map((b) => ideaBatch(ctx, b.settings, { count: b.count, recent, personal, ...(b.maxOverlap !== undefined ? { maxOverlap: b.maxOverlap } : {}) }));

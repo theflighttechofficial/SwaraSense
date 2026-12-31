@@ -21,6 +21,7 @@ import { applyPick, auditionOf } from '../instruments/pick';
 import { patchSamples } from '../instruments/sampler';
 import { touchRecent, useLibrary } from '../library/library';
 import { useUserLookup } from './sounds';
+import { ArrangerLane } from './ArrangerLane';
 import { ChordLane } from './ChordLane';
 
 const ROW = 66;
@@ -297,6 +298,7 @@ export function Timeline() {
           </div>
         </div>
 
+        <ArrangerLane width={width} zoom={zoom} beatAt={beatAt} />
         <ChordLane width={width} zoom={zoom} beatAt={beatAt} />
 
         {project.tracks.map((t) => {

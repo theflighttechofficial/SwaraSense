@@ -12,7 +12,7 @@ Compose, record, edit, mix, master and export full songs in a multitrack studio 
 ![Platforms](https://img.shields.io/badge/platforms-Web%20PWA%20%C2%B7%20Windows%20%C2%B7%20Android-0c7c7a?style=flat-square)
 ![Offline](https://img.shields.io/badge/runs-100%25%20offline-2f9e44?style=flat-square)
 ![Ragas](https://img.shields.io/badge/ragas-137-a87200?style=flat-square)
-![Status](https://img.shields.io/badge/3.0-phase%2011%20of%2017-63534f?style=flat-square)
+![Status](https://img.shields.io/badge/3.0-phase%2013%20of%2017-63534f?style=flat-square)
 
 [Why SwaraSense](#why-swarasense) · [Feature map](#feature-map) · [Tour](#a-tour-of-the-studio) · [Indian music intelligence](#indian-music-intelligence) · [Run and build](#run-and-build) · [Quality](#how-it-is-tested) · [Roadmap](#roadmap) · [License](#license)
 
@@ -36,7 +36,9 @@ SwaraSense starts from the other end. Every part of the studio knows the song's 
 - session players write bass, keys, guitar, strings, drums, mridangam and fills that stay in the raga and keep the tala;
 - Flex-Pitch shows a singer's notes as swaras with cents, and fixes drift *to the raga*, keeping the gamakas;
 - harmony voices move each sung note a number of raga notes, so a harmony in Mohanam stays in Mohanam;
-- the chord lane suggests chords made only from the raga's notes.
+- the chord lane suggests chords made only from the raga's notes;
+- live loops change on the next sama or anga of the tala, not only on the next bar;
+- every instrument can play the raga in just intonation, worked out from the 22 shrutis.
 
 Around that sits the kind of studio you would expect from a desktop DAW: multitrack recording with takes and comping, time-stretch and pitch-shift, an effects rack on every channel, buses, track stacks, VCA faders, sidechains, automation of any parameter, track freeze, and a mastering assistant that delivers a streaming-ready MP3 or WAV.
 
@@ -50,13 +52,22 @@ A Logic Pro user will recognise most of this. The right-hand column is honest ab
 
 | Area | In SwaraSense | Status |
 | :--- | :--- | :--- |
-| **Arrange view** | Tracks, regions, markers, sections, loop, snap, zoom, tempo and meter maps with ramps, a chord lane | Done |
+| **Arrange view** | Tracks, regions, markers, loop, snap, zoom, tempo and meter maps with ramps, a chord lane, and an arranger lane that moves, copies, splits and joins whole sections with everything in them | Done |
+| **Templates** | 30 starting points by film situation and style, from a hero entry to a kriti, each with its players, sounds, sections and mix. Any project can be kept as a template of your own | Done |
+| **Live loops** | Every track by every section as a grid you play by hand. Changes wait for the next sama, anga, bar or beat. What you played can be written to the timeline | Done |
 | **Session players** | Ten players (melody, hook, counter-melody, bass, keys, guitar, strings, drums, percussion, transitions) with styles, a complexity and intensity pad, four levels, and reasons for each choice | Done |
-| **Song wizard** | Scene, language, raga, style, form, voice, 12 ideas to compare, then a mixed song in the Studio | Done |
+| **Song wizard** | Scene, language, raga, one of 64 styles, form, voice, 12 ideas to compare, then a mixed song in the Studio | Done |
+| **Assistant** | Type what you want changed ("make the charanam sadder", "add a flute answer after every hook line"), in English or in Tamil, Telugu or Malayalam words in Latin letters. It shows its plan and what would change first; one undo takes it back. Rules and a word table, no model, no network | Done |
+| **Arrangement check** | Suggestions in plain words (a clash in the low register, a hook that never returns, no room to breathe), each with a one-tap fix that has been tried and raises its score | Done |
+| **Lyrics to melody** | Tamil, Telugu and Malayalam lines (script or Latin letters) set on the tune: long vowels on long notes, stress on strong beats; keep the tune, re-time it, or split the line. Words show on the notes and go into MusicXML and MIDI | Done |
+| **Guide vocal** | A synthetic voice sings the tune with its words, on a vowel or in swara names, so a singer can learn it. It follows the tune when the tune changes, and saves as a WAV of its own | Done |
+| **My style** | Learns your steps, rhythms and chord moves from songs you choose, on your device, and lets them shape new parts by a slider | Done |
+| **Tuning** | Equal temperament, just intonation for the raga, a scale's own tuning, or your own cents for each swara, on every instrument, in auto-tune and in MIDI | Done |
+| **World packs** | Arabic maqam and Javanese gamelan with their own scales, rhythm cycles, instruments and players, next to amapiano, K-pop and Hindustani basics | Done |
 | **Piano roll** | Raga snap, swara labels and typing, controller lanes, note chance, tuplets including khanda and misra, chord stamp, velocity curves, step input from MIDI | Done |
 | **Gamaka editor** | Draw a note's pitch curve or start from kampita, jaru, nokku, odukkal and others; exported to MIDI as pitch bend | Done |
-| **Drum machine** | Per-lane length, rate and swing; flams, rolls, chance; Euclidean fills; 16 kits from studio kit to Kerala melam | Done |
-| **Instruments** | 163 presets on 8 engines (physical-model piano, plucked strings and mallets; real-time synth, organ, bowed strings, winds), a sampler for your own samples, sound packs, amp and pedalboard | Done |
+| **Drum machine** | Per-lane length, rate and swing; flams, rolls, chance; Euclidean fills; 18 kits from studio kit to Kerala melam, darbuka and gamelan drums | Done |
+| **Instruments** | 174 presets on 8 engines (physical-model piano, plucked strings and mallets; real-time synth, organ, bowed strings, winds), a sampler for your own samples, sound packs, amp and pedalboard | Done |
 | **Recording** | Several inputs at once, punch in, loop recording into takes, swipe comping, MIDI capture, latency per device | Done |
 | **Flex and time** | Follow the song tempo with warp markers, pitch shift with formants kept, Flex-Pitch on sung notes, transient detection, audio quantise, slicing to a sampler | Done (Flex timing not yet) |
 | **Mixer and routing** | Inserts on every track, bus and the master; aux buses with pre or post-fader sends; track stacks; VCA faders; output routing; sidechain; routing loops refused with a clear message | Done |
@@ -135,7 +146,60 @@ Every value stays editable. **A: original** plays the unmastered mix turned to t
 
 <img src="docs/images/song-wizard.png" alt="The song wizard showing twelve idea cards to compare, each with a score, three plain reasons, and tune and groove choices" width="100%" />
 
-**Make a song** (`N`) walks through the situation (hero intro, romance, sad, folk celebration, devotional…), language, raga, style, form and voice. It then writes 12 tunes and 12 grooves, each scored for raga fit, singability, hook strength and groove, with three plain reasons on every card. Take the tune from one idea and the groove from another, and the song opens in the Studio, arranged and mixed. On the default choices that is eight taps.
+**Make a song** (`N`) walks through the situation (hero intro, romance, sad, folk celebration, devotional…), language, raga, style, form and voice. It then writes 12 tunes and 12 grooves, each scored for raga fit, singability, hook strength and groove, with three plain reasons on every card. Take the tune from one idea and the groove from another, and the song opens in the Studio, arranged and mixed. On the default choices that is eight taps. All 64 styles are there, from Cinema 2026 and Tamil 2020s to Kerala melam, Hindi ghazal, maqam and K-pop.
+
+### Templates and the arranger lane
+
+<img src="docs/images/studio-templates.png" alt="The template chooser: cards for film songs, dance and background score; on the right the Hero entry template with its sections drawn by their energy, its raga, Sa and tempo, its tracks, and the button that starts with it" width="100%" />
+
+**New from a template** opens one of 30 starting points, chosen by situation: a love duet, a hero entry, a lullaby, a kuthu number, a chase, a kriti, a temple festival, a ghazal evening, a tanpura to sing over. A template brings tracks with their players and sounds, sections with their energy, and a mix. Start with empty tracks and fill them one by one, or have every part written at once. Any project of yours can be kept as a template too.
+
+The **arranger lane** above the chords shows the song's sections as blocks. Drag a block to move that section with everything in it: every track, the chords, the automation, the tempo. `Ctrl`-drag plays it a second time in the new place. Pull an edge to move the border between two sections, or click a block to rename, split, join, loop or delete it.
+
+### Live loops
+
+<img src="docs/images/studio-live.png" alt="The Live loops tab: tracks down the side, the song's sections across the top as cells, some playing with progress bars and some waiting with a countdown, the counts of the tala above, and buttons to stop all and finish" width="100%" />
+
+The same song as a grid you can play. Press a cell and that track plays that section over and over; press the name of a section and every track goes there. A change waits for the tala: the next sama, anga, bar or beat, or the end of the section that is playing. Drum patterns have cells of their own. The number keys start sections and `0` stops every track.
+
+When you are done, **Write to timeline** turns the performance into an ordinary arrangement with sections, chords and regions, and it sounds as it did when you played it. The test suite records a performance and compares it with the arrangement written from it. One undo brings the old arrangement back.
+
+### An assistant that edits, and a second pair of ears
+
+<img src="docs/images/studio-assistant.png" alt="The Assistant tab: a request to make the charanam sadder and add flute answers, the plan it understood, the list of what would change, and the arrangement check with suggestions, scores and Fix buttons" width="100%" />
+
+Type a request and SwaraSense shows what it understood before it touches anything. **Preview changes** lists what would be different, and **Do it** is one undo step. It works on your song's own sections and tracks:
+
+- *make the charanam sadder* slows that section a little, softens and joins the tune (its notes stay the same), adds gamaka and thins the drums and bass;
+- *add a flute answer after every hook line* writes a new flute track with a short answer after each phrase of the hook;
+- *double the tempo in the drop*, *drums quieter and bass louder*, *change the lead to violin*, *repeat the pallavi at the end*, *change the raga to Kalyani*;
+- *charanathai sogama maathu*, *pallavi lo violin pettu*, *drums kurakkuka*: Tamil, Telugu and Malayalam words in Latin letters work too.
+
+There is no language model behind it and nothing leaves your device. It is a word table and a set of rules, so it says plainly when it does not understand.
+
+**Arrangement check** reads the song with the same scorers the players use and tells you what it finds: *"Guitar and Strings clash in the low register in Pallavi (bars 5-12)."* Each suggestion has a **Fix** that has already been tried on a copy of the song and raises its score.
+
+### Lyrics on the tune
+
+<img src="docs/images/studio-lyrics.png" alt="The Lyrics fit card: Tamil lines split into syllables with the long vowels underlined, each with its phrase, how many long vowels are held and the choices to keep the tune, fit the tune or split the line; next to it the My style card with a learned song" width="100%" />
+
+Type a line for each phrase, in Tamil, Telugu or Malayalam script or in Latin letters. SwaraSense splits it into syllables, marks the long vowels (nedil, deergha) and finds each word's stress. Then it sets the words: long vowels on notes of a beat or more, stress on strong beats, the line ending on one. Keep the tune as it is, let the phrase be re-timed for the words, or split a long line over two phrases. On the 90 test lines, every long vowel is held for a beat or more.
+
+**My style** learns from songs you choose: how your tunes step, the rhythms you use, which chord follows which. Turn up the slider in a melody, hook or counter-melody player and those habits shape the part, inside the raga and over the chords. At zero, the player writes exactly what it wrote before.
+
+### A guide vocal for your singer
+
+<img src="docs/images/studio-guide.png" alt="The Lyrics and guide vocal card: a guide vocal track under the melody, the choice of a higher or lower voice and of words, vowel or swara names, and buttons to hear it and to save it as a WAV" width="100%" />
+
+**Add guide vocal** sings a tune with its words, on one vowel or in swara names, gamakas included, so a singer can learn it. It sits on a track of its own, in the octave where the voice is comfortable, and follows the tune when you change it. **Save as WAV** writes the guide alone. The voice is made by the app from formants and noise. It is a guide and does not try to be a singer.
+
+### Tuning, maqam and gamelan
+
+<img src="docs/images/studio-tuning.png" alt="The tuning panel on a song in Maqam Rast: scale's own, equal, just or my own tuning, a slider in cents for each swara with G3 and N3 at minus 50, and buttons to hear the scale and to compare it with equal temperament" width="100%" />
+
+Click the raga's name in the toolbar to choose how the song is tuned: equal temperament, just intonation for the raga (chosen from the 22 shrutis), the scale's own tuning, or your own cents for each swara. Every instrument follows it, and so do auto-tune, Flex-Pitch and the stems. MIDI files carry it as pitch bend.
+
+Two packs go beyond the ragas. **Arabic maqam** has Rast, Bayati and Hijaz with their quarter tones, four rhythms, and oud, ney, qanun and darbuka. **Javanese gamelan** has slendro and pelog, the lancaran and ketawang cycles, and saron, bonang, gender and gongs. The musical facts behind both are listed in [docs/WORLD_PACKS.md](docs/WORLD_PACKS.md) and still need a musician's check. If you play this music, please tell us what is wrong.
 
 ### Chord lane, sections and players
 
@@ -175,7 +239,7 @@ The chord lane names every chord two ways (D6 and Sa-Ga-Pa-Da). Double-click a b
 | Screen | What it does |
 | :--- | :--- |
 | **Identify** (`1`) | Load an audio or video file, record from the microphone, or try a demo. SwaraSense finds Sa and ranks 137 ragas by how well the recording fits them, flags *graha bhedam* look-alikes, and turns the melody into a rough swara sketch you can open in Compose or the Studio. |
-| **Create** (`2`) | Make a full arrangement from a style, raga, tala and seed in one step, across 59 style profiles from Cinema 2026 and Tamil 2020s to Kerala melam, Hindi ghazal, amapiano and K-pop. Compare ideas, restyle a tune, get lyric suggestions. |
+| **Create** (`2`) | Make a full arrangement from a style, raga, tala and seed in one step, in 32 styles from Cinema 2026 and Tamil 2020s to the 80s film sound and the Carnatic concert. Compare ideas, restyle a tune, get lyric suggestions. |
 | **Compose** (`3`) | Write swara notation in English, Tamil, Telugu, Kannada, Malayalam or Hindi script with raga-locked note keys; continue a line; hear it with a backing band. |
 | **Tamil 2020s** (`4`) | Vibes from kuthu to lo-fi, a hook lab, block-based song structure, and a lyric helper in Tanglish, Tamil script or English that checks syllables against the notes. |
 | **Studio** (`5`) | Everything in the tour above. |
@@ -190,6 +254,7 @@ The chord lane names every chord two ways (D6 and Sa-Ga-Pa-Da). Double-click a b
 - **Raga grammar.** Melodies walk the raga's arohanam and avarohanam across octaves, including vakra (zig-zag) ragas. Players rest on the raga's favourite notes and end phrases where the raga likes to end them.
 - **Tala.** Adi, Rupakam, Misra Chapu, Khanda Chapu and others, with nadai. Percussion players write tihais that land on the sama.
 - **Gamaka.** Notes carry pitch curves (kampita, jaru, nokku and more) at 120 points a second. They get shallower at fast tempos, play on every instrument and export to MIDI as pitch bend.
+- **Tuning.** The 22 shrutis give a just tuning for each raga, picked by how many pure fifths, fourths, thirds and sixths it makes between the raga's notes. The notes themselves are not changed: the cents are added when they sound, so you can try another tuning at any time.
 - **Swaras everywhere.** Piano-roll rows, Flex-Pitch notes, chord names and the score view use swara names, in seven scripts.
 - **Scorers you can read.** Raga fit, chord-melody fit, singability, hook strength, groove and room for other parts are deterministic scorers. When the studio picks a version, it tells you why in plain words.
 - **No copied melodies.** Styles describe general traits (tempo range, metre, instruments, hook shape). SwaraSense never includes, samples or learns from the melodies, lyrics or recordings of film songs, and presets do not use real composers' names.
@@ -243,7 +308,7 @@ CI (`.github/workflows/build.yml`) builds the web app, an Android APK and the Wi
 
 ### Keyboard shortcuts in the Studio
 
-`Space` play/pause · `Enter` go to start · `R` record · `C` metronome · `L` loop · `S` split at playhead · `Ctrl+D` duplicate · `Del` delete · `Ctrl+Z` / `Ctrl+Y` undo / redo · `Ctrl+S` save · `+` / `-` zoom · arrows move or transpose notes (`Shift` = octave). Outside the Studio, `1`–`9` switch screens, `N` opens the song wizard and `?` lists every shortcut.
+`Space` play/pause · `Enter` go to start · `R` record · `C` metronome · `L` loop · `S` split at playhead · `Ctrl+D` duplicate · `Del` delete · `Ctrl+Z` / `Ctrl+Y` undo / redo · `Ctrl+S` save · `+` / `-` zoom · arrows move or transpose notes (`Shift` = octave). While Live loops is open, `1`–`9` start sections and `0` stops every track. Outside the Studio, `1`–`9` switch screens, `N` opens the song wizard and `?` lists every shortcut.
 
 ---
 
@@ -269,7 +334,7 @@ At Phase 11: 512 unit tests pass (one skipped: it needs Python), the audio suite
 - an MP3 that decodes back to the right length;
 - parallel and frozen renders that match the normal render to within −90 dB.
 
-Generator version 1 is frozen by 104 fingerprints.
+Generator version 1 is frozen by 104 fingerprints, version 3 of the session players by fingerprints of every player and style, and version 4 by fingerprints of what it changed. A song keeps the version it was written with.
 
 Progress, measured figures and known limitations for every phase are logged in [docs/STUDIO_2_ROADMAP.md](docs/STUDIO_2_ROADMAP.md). The Studio's architecture and module map are in [docs/STUDIO.md](docs/STUDIO.md).
 
@@ -289,9 +354,9 @@ SwaraSense 3.0 is built in phases. Each one ships with its tests and a log entry
 | 10 | Buses, routing, effects rack, sidechain, automation of any parameter, vocal tools | Done |
 | 11 | Mastering assistant, true-peak limiter, MP3 and float WAV, range export and report, MusicXML, track freeze, parallel rendering | Done |
 | 12 | Optional audio intelligence: stem separation, audio to MIDI, chords from audio | On hold |
-| 13 | Composition intelligence: learning from your songs, lyrics-to-melody fitting | Next |
-| 15 | Tuning systems and world music depth | Planned |
-| 16 | Guide vocal | Planned |
+| 13 | Composition intelligence: learning from your songs, lyrics-to-melody fitting, arrangement check, an assistant that edits | Done |
+| 15 | Tuning systems and world music: just intonation, custom tunings, Arabic maqam and Javanese gamelan | Done |
+| 16 | Guide vocal: a synthetic voice that sings the tune with its words | Done |
 | 17 | Workflow: clip launcher, arranger track, PDF score export, templates | Planned |
 
 Known limitations right now include: many tracks with heavy inserts still need freezing to play live on a mid-range laptop; Flex edits pitch but not timing; there is no DAWproject export yet; and the Studio is designed for a mouse and keyboard, so it is cramped on a phone.

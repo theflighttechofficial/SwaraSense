@@ -14,6 +14,7 @@ import { auditionNotes, chordsOf, melodyOf, withChords } from '../src/studio/cho
 import { projectFromSong } from '../src/studio/fromSong';
 import { blankProject, migrateProject, projectForFile } from '../src/studio/model';
 import { hashNotes } from './util/hashParts';
+import { check } from './util/check';
 
 const RAGAS10 = ['kalyani', 'mohanam', 'mayamalavagowla', 'shankarabharanam', 'kharaharapriya', 'hamsadhwani', 'hindolam', 'todi', 'abheri', 'charukesi'];
 
@@ -89,8 +90,8 @@ describe('harmoniser', () => {
         const cs = harmonise(ctx, { mode: 'modal', melody: lead }, new Rng(seed));
         for (const c of cs) {
           chords++;
-          expect(c.ragaSafe, `${ragaId}/${seed}`).toBe(true);
-          expect(anyaTones(c, notes), `${ragaId}/${seed} ${westernName(c, 60)}`).toEqual([]);
+          check(c.ragaSafe, () => `${ragaId}/${seed}: a chord is not marked raga-safe`);
+          check(anyaTones(c, notes).length === 0, () => `${ragaId}/${seed} ${westernName(c, 60)} has a note outside the raga`);
         }
       }
     }

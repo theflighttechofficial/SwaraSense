@@ -6,6 +6,7 @@ import type { MusicalContext } from '../compose/context';
 import { ngrams, overlap } from '../compose/eval/util';
 import { composePart, partDistance } from '../compose/levels';
 import type { PlayerSettings } from '../compose/part';
+import type { PersonalModel } from '../compose/personal';
 import type { Project, StudioNote, StudioHit, Track } from './model';
 import { applyPart, contextFor, playerOf, withPlayer } from './players';
 
@@ -76,7 +77,7 @@ export function mergeIdeas(jobs: readonly BatchJob[], batches: readonly Idea[][]
  * keeps the idea's seed at the Musical level, so "write part" gives the same idea again. With `follow`, the other
  * unlocked players are rewritten afterwards so they hear the new tune.
  */
-export function applyIdeas(p: Project, pick: { melody?: Idea | SlotIdea; groove?: Idea | SlotIdea }, follow = false): Project {
+export function applyIdeas(p: Project, pick: { melody?: Idea | SlotIdea; groove?: Idea | SlotIdea }, follow = false, personal?: PersonalModel | null): Project {
   const slots = ideaSlots(p);
   let q = p;
   const done = new Set<string>();
@@ -92,7 +93,7 @@ export function applyIdeas(p: Project, pick: { melody?: Idea | SlotIdea; groove?
     if (done.has(t.id)) continue;
     const s = playerOf(q, t);
     if (!s || s.locked || !t.player) continue;
-    q = applyPart(q, t.id, composePart(contextFor(q, t.id), s));
+    q = applyPart(q, t.id, composePart(contextFor(q, t.id), s, { personal }));
   }
   return q;
 }

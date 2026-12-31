@@ -149,6 +149,101 @@ try {
     await page.close();
   });
 
+  // Phase 13: the assistant with a request, what it would change and the arrangement check; lyrics on a tune
+  const builtSong = async (split) => {
+    const page = await studioWith(null, split);
+    await page.click('.st-tabs button:has-text("Generate")');
+    await page.selectOption('.st-profiles select >> nth=0', 'folkOrchestral80s');
+    await page.click('.st-profiles button:has-text("Build with players")');
+    await page.waitForFunction(() => [...document.querySelectorAll('.toast')].some((t) => /with the players/.test(t.textContent ?? '')), null, { timeout: 15000 });
+    await clearToasts(page);
+    return page;
+  };
+  await shot('studio-assistant', async (path) => {
+    const page = await builtSong(0.3);
+    await page.click('.st-tabs button:has-text("Assistant")');
+    await page.click('button:has-text("Check the arrangement")');
+    await page.waitForSelector('ul[aria-label="Suggestions"] li');
+    await page.fill('textarea[aria-label="Assistant request"]', 'make the charanam sadder and add a flute answer after every hook line');
+    await page.click('button:has-text("Preview changes")');
+    await page.waitForSelector('ul[aria-label="What would change"] li');
+    await page.waitForTimeout(300);
+    await page.screenshot({ path });
+    await page.close();
+  });
+  await shot('studio-lyrics', async (path) => {
+    const page = await builtSong(0.24);
+    await page.locator('.st-head').first().dispatchEvent('pointerdown');
+    await page.click('button:has-text("Learn from this project")');
+    await page.waitForSelector('ul[aria-label="Songs learned"] li');
+    await page.fill('textarea[aria-label="Lyrics to fit"]', '[Pallavi]\nகாலை நேரம் பூக்கள் பாடும்\nமேகம் போலே நானும் போவேன்\nThooram pogum rayilin osai');
+    await page.waitForSelector('.st-lyrow');
+    await clearToasts(page);
+    await page.locator('.st-lyrows').evaluate((el) => el.closest('.st-card').scrollIntoView({ block: 'start' }));
+    await page.waitForTimeout(300);
+    await page.screenshot({ path });
+    await page.close();
+  });
+
+  // Phase 16: the guide vocal under a song with words
+  await shot('studio-guide', async (path) => {
+    const page = await builtSong(0.42);
+    await page.locator('.st-head').first().dispatchEvent('pointerdown');
+    await page.fill('textarea[aria-label="Lyrics to fit"]', '[Pallavi]\nகாலை நேரம் பூக்கள் பாடும்\nமேகம் போலே நானும் போவேன்');
+    await page.waitForSelector('.st-lyrow');
+    await page.click('button:has-text("Fit all lines")');
+    await page.click('button:has-text("Add guide vocal")');
+    await page.waitForSelector('.st-guide [role=status]');
+    await clearToasts(page);
+    await page.locator('.st-guide').evaluate((el) => el.scrollIntoView({ block: 'end' }));
+    await page.waitForTimeout(300);
+    await page.screenshot({ path });
+    await page.close();
+  });
+
+  // Phase 15: a maqam song and its tuning, quarter tones and all
+  await shot('studio-tuning', async (path) => {
+    const page = await studioWith(null, 0.34);
+    await page.click('.st-tabs button:has-text("Generate")');
+    await page.selectOption('select[aria-label="Style built by players"]', 'maqamTarab');
+    await page.click('[aria-label="Scales this style is written for"] button:has-text("Maqam Rast")');
+    await page.click('.st-profiles button:has-text("Build with players")');
+    await page.waitForFunction(() => [...document.querySelectorAll('.toast')].some((t) => /with the players/.test(t.textContent ?? '')), null, { timeout: 15000 });
+    await clearToasts(page);
+    await page.locator('.st-profiles').evaluate((el) => el.scrollIntoView({ block: 'start' }));
+    await page.click('.st-raga');
+    await page.waitForSelector('.st-tuning');
+    await page.waitForTimeout(300);
+    await page.screenshot({ path });
+    await page.close();
+  });
+
+  // Phase 17: a project template, and live loops while they play (a section on, one track ahead of the others,
+  // another about to change)
+  await shot('studio-templates', async (path) => {
+    const page = await studioWith(null, 0.4);
+    await page.click('button[title^="New project from a template"]');
+    await page.locator('.st-tpl-cards button:has-text("Hero entry")').click();
+    await page.mouse.move(5, 5);
+    await page.waitForTimeout(400);
+    await page.screenshot({ path });
+    await page.close();
+  });
+  await shot('studio-live', async (path) => {
+    const page = await builtSong(0.2);
+    await page.click('.st-tabs button:has-text("Live loops")');
+    await page.click('.st-lv-scene >> nth=1');
+    await page.waitForFunction(() => document.querySelectorAll('.st-lv-cell.on').length > 0, null, { timeout: 40000 });
+    const row = (n) => page.locator(`.st-lv-grid tbody tr:nth-child(${n})`);
+    await row(3).locator('.st-lv-cell').nth(3).click();
+    await page.waitForFunction(() => document.querySelectorAll('.st-lv-grid tbody tr')[2].querySelectorAll('.st-lv-cell')[3].classList.contains('on'), null, { timeout: 20000 });
+    await page.waitForTimeout(900);
+    await page.click('.st-lv-scene >> nth=3');
+    await page.mouse.move(5, 5);
+    await page.waitForTimeout(500);
+    await page.screenshot({ path });
+    await page.close();
+  });
   // Phase 6: the chord lane, sections and the musical context; the Generate tab
   await shot('studio-chords', async (path) => {
     const page = await studioWith('tests/fixtures/project-3.0-context.swarastudio.json', 0.5);

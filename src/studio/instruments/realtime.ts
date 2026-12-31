@@ -3,6 +3,7 @@
 // note is held, so they are synthesised live rather than rendered to buffers.
 import { CURVE_RATE } from '../../generate/gamaka';
 import type { ParamValue } from '../model';
+import type { SingReq } from './phones';
 
 export type Params = Record<string, ParamValue>;
 
@@ -18,6 +19,8 @@ export interface NoteReq {
   glideFrom?: number | null;
   /** tempo at the note (for tempo-synced LFOs) */
   bpm: number;
+  /** 3.0 (Phase 16): what the guide voice sings on the note, and how it joins its neighbours */
+  sing?: SingReq;
 }
 
 export interface Voice {
@@ -666,9 +669,13 @@ export const WINDS: Record<string, WindDef> = {
   shehnai: { harm: [1, 0.7, 0.8, 0.5, 0.5, 0.35, 0.3, 0.2, 0.15], formants: [[1600, 2, 8], [3200, 2, 5]], breath: 0.12, vib: 20, vibRate: 6.4, attack: 0.03, scoop: -50 },
   harmonium: { harm: [1, 0.7, 0.55, 0.45, 0.35, 0.3, 0.22, 0.18, 0.12, 0.1], breath: 0.03, vib: 0, vibRate: 5, attack: 0.05 },
   shruti: { harm: [1, 0.65, 0.5, 0.35, 0.3, 0.2, 0.15], breath: 0.04, vib: 0, vibRate: 5, attack: 0.4 },
+  // 3.0 (Phase 15): an end-blown reed flute: airy, a strong octave, a slow wide vibrato and a scooped start
+  ney: { harm: [1, 0.42, 0.24, 0.1, 0.05, 0.03], formants: [[900, 1.4, 4]], breath: 1.1, vib: 16, vibRate: 4.6, attack: 0.09, scoop: -38 },
   whistle: { harm: [1, 0.04], breath: 0.25, vib: 16, vibRate: 5.8, attack: 0.03 },
   choir: { harm: [], formants: [[730, 6, 12], [1090, 8, 8], [2440, 10, 6]], breath: 0.06, vib: 9, vibRate: 4.8, attack: 0.3 },
   vocal: { harm: [], formants: [[730, 6, 12], [1090, 8, 8], [2440, 10, 6]], breath: 0.08, vib: 20, vibRate: 5.5, attack: 0.06 },
+  // 3.0 (Phase 16): sings words; guide.ts plays it, not windVoice()
+  guide: { harm: [], formants: [[730, 6, 12], [1090, 8, 8], [2440, 10, 6]], breath: 0.25, vib: 18, vibRate: 5.3, attack: 0.05 },
 };
 
 /** Narrow vowel bands pass little of the sawtooth's energy: this makeup gain brings formant voices level with the other winds. */

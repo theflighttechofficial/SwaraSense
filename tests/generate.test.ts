@@ -5,6 +5,7 @@ import { Grammar } from '../src/generate/grammar';
 import { getRaga, RAGAS } from '../src/theory/ragas';
 import { parseNotation, formatNotation } from '../src/generate/notation';
 import { TALAS } from '../src/generate/rhythm';
+import { check } from './util/check';
 
 describe('generator', () => {
   it('keeps every lead note inside the raga and mostly follows aro/avaro', () => {
@@ -19,11 +20,10 @@ describe('generator', () => {
         const lead = song.tracks.find((t) => t.id === 'lead')!.notes;
         expect(lead.length).toBeGreaterThan(10);
         for (const n of lead) {
-          expect(Number.isFinite(n.t) && Number.isFinite(n.d) && Number.isFinite(n.p)).toBe(true);
+          check(Number.isFinite(n.t) && Number.isFinite(n.d) && Number.isFinite(n.p), () => `${id}/${st.id}: a note is not finite`);
           const pc = ((n.p % 12) + 12) % 12;
           if (!r.notes.includes(pc)) throw new Error(`${id}/${st.id}: note ${n.p} outside raga at t=${n.t}`);
-          expect(n.t).toBeGreaterThanOrEqual(0);
-          expect(n.t).toBeLessThanOrEqual(song.lengthBeats + 1e-6);
+          check(n.t >= 0 && n.t <= song.lengthBeats + 1e-6, () => `${id}/${st.id}: note at ${n.t} is off the song`);
         }
         for (let i = 1; i < lead.length; i++) {
           const a = lead[i - 1], b = lead[i];
@@ -31,8 +31,8 @@ describe('generator', () => {
           pairs++;
           if (g.isLegal(a.p, b.p)) legal++;
         }
-        for (const tr of song.tracks) for (const n of tr.notes) expect(Number.isFinite(n.p) && n.d > 0).toBe(true);
-        for (const h of song.hits) expect(Number.isFinite(h.t)).toBe(true);
+        for (const tr of song.tracks) for (const n of tr.notes) check(Number.isFinite(n.p) && n.d > 0, () => `${id}/${st.id}: bad note in ${tr.id}`);
+        for (const h of song.hits) check(Number.isFinite(h.t), () => `${id}/${st.id}: bad hit`);
       }
     }
     const ratio = legal / pairs;

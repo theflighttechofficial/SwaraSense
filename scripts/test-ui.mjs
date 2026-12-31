@@ -3,10 +3,17 @@
 // modulation, sampler, project save with embedded samples, sound packs, reopening 2.0 projects (this build's and
 // 2.0.0-preview.2's) and the 1.4.0 fixture, and (preview.4) auto-tune, vocal sounds, quick mix, Cinema 2026 sounds,
 // idea mixing, restyle, the raga guide and the lyric helper; (3.0) buses, inserts, routing loops, automation of any
-// parameter, track stacks and automation writing.
-//   npm run test:ui              run the checks
-//   npm run test:ui -- --shots   also refresh the screenshots in docs/images (the README's main set comes from
-//                                scripts/screenshots.mjs)
+// parameter, track stacks and automation writing; (3.0 Phase 13) lyrics on a tune, my style, assistant and critic;
+// (Phase 15) tuning and world styles; (Phase 16) the guide vocal; (Phase 17) the arranger track, templates, live loops,
+// the score PDF and the play surface.
+//
+// The checks are in groups. Each group has a browser context of its own (its own storage, starting from a fresh app),
+// so groups do not depend on each other: up to three run side by side, and those that record in real time or measure
+// main-thread tasks run on their own afterwards.
+//   npm run test:ui                        run every group
+//   npm run test:ui -- --only=mix,master   run some groups
+//   npm run test:ui -- --shots             also refresh the screenshots in docs/images (the README's main set comes from
+//                                          scripts/screenshots.mjs)
 import { readFileSync, writeFileSync } from 'node:fs';
 import { createServer } from 'vite';
 import { chromium } from 'playwright-core';
@@ -22,14 +29,10 @@ for (const channel of ['msedge', 'chrome']) {
   } catch { /* try the next browser */ }
 }
 if (!browser) { console.error('No Edge or Chrome found for the UI tests.'); await server.close(); process.exit(2); }
-const errors = [];
 const shots = process.argv.includes('--shots');
+const only = process.argv.find((a) => a.startsWith('--only='))?.slice(7).split(',');
 const failures = [];
-function check(name, ok, detail = '') {
-  console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail === '' ? '' : `  (${detail})`}`);
-  if (!ok) failures.push(name);
-}
-const shot = async (page, path) => { if (shots) await page.screenshot({ path }); };
+let checks = 0;
 const SR = 44100;
 function wav(hz, sec = 1.2) {
   const n = Math.round(sec * SR), data = Buffer.alloc(44 + n * 2);
@@ -66,41 +69,41 @@ function voiceWav(hz, sec) {
   }
   return data;
 }
-try {
-  const page = await browser.newPage({ viewport: { width: 1360, height: 1000 }, deviceScaleFactor: 2, acceptDownloads: true });
-  page.on('pageerror', (e) => errors.push(e.message));
-  page.on('dialog', (d) => d.accept());
-  await page.goto(url);
-  await page.waitForTimeout(800);
-  for (let i = 0; i < 3 && await page.locator('.modal-back').count(); i++) {
-    await page.keyboard.press('Escape');
-    await page.waitForTimeout(200);
-    const close = page.locator('.modal-back button:has-text("Skip"), .modal-back button[aria-label="Close"], .modal-back button:has-text("Close")');
-    if (await page.locator('.modal-back').count() && await close.count()) await close.first().click();
-  }
-  await page.evaluate(() => localStorage.setItem('swarasense-studio-split', '0.22'));
-  const clearToasts = async () => { for (const b of await page.locator('.toasts .toast button').all()) await b.click().catch(() => {}); await page.waitForTimeout(350); };
-  await page.click('.nav-item:has-text("Studio")');
-  await page.waitForSelector('.studio');
-  await page.click('button[title="New project"]');
-  // select the first instrument track
-  await page.locator('.st-head').first().dispatchEvent('pointerdown');
 
+// ------------------------------------------------------------------------------------------------ groups
+
+const groups = {};
+
+/** A fixture cut to its first `beats` beats, so the checks that render the whole song (mastering, exports) take less time. */
+function shortSong(file, beats) {
+  const f = JSON.parse(readFileSync(file, 'utf8'));
+  const p = f.project;
+  p.lengthBeats = beats;
+  p.markers = p.markers.filter((m) => m.t < beats);
+  for (const t of p.tracks) {
+    t.regions = t.regions.filter((r) => r.start < beats).map((r) => { const length = Math.min(r.length, beats - r.start); return { ...r, length, ...(r.notes ? { notes: r.notes.filter((n) => n.t < length) } : {}), ...(r.hits ? { hits: r.hits.filter((h) => h.t < length) } : {}) }; });
+  }
+  if (p.compose) delete p.compose.context;
+  return { name: 'short.swarastudio.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(f)) };
+}
+
+// the sound browser to reopening old projects
+groups.studio = { alone: false, run: async ({ page, check, shot, clearToasts, studioSaved }) => {
   // --- sound browser
   await page.click('.st-tabs button:has-text("Sounds")');
   await page.waitForSelector('.st-sb-row');
   const rowsTrack = await page.locator('.st-sb-row').count();
-  check('browser lists the 147 instrument presets for an instrument track', rowsTrack === 147, rowsTrack);
+  check('browser lists the 156 instrument presets for an instrument track', rowsTrack === 156, rowsTrack);
   await page.selectOption('.st-sb-bar select >> nth=0', 'any');
   const rowsAll = await page.locator('.st-sb-row').count();
-  check('browser lists all 163 factory presets', rowsAll === 163, rowsAll);
+  check('browser lists all 174 factory presets', rowsAll === 174, rowsAll);
   await page.selectOption('.st-sb-bar select >> nth=0', 'drums');
   const rowsDrums = await page.locator('.st-sb-row').count();
-  check('browser lists the 16 drum kits', rowsDrums === 16, rowsDrums);
+  check('browser lists the 18 drum kits', rowsDrums === 18, rowsDrums);
   await page.selectOption('.st-sb-bar select >> nth=0', 'any');
   await page.fill('.st-sb-search input', 'flute');
   const flutes = await page.locator('.st-sb-row .st-sb-name b').allInnerTexts();
-  check('search "flute" finds only flutes', flutes.length >= 3 && flutes.every((n) => /flute|bansuri|piccolo/i.test(n)), flutes.join(', '));
+  check('search "flute" finds only flutes', flutes.length >= 3 && flutes.every((n) => /flute|bansuri|piccolo|\bney\b/i.test(n)), flutes.join(', '));
   await page.fill('.st-sb-search input', 'carnatic violin');
   const violin = await page.locator('.st-sb-row .st-sb-name b').allInnerTexts();
   check('search "carnatic violin" ranks Carnatic Violin first', violin[0] === 'Carnatic Violin', violin.slice(0, 3).join(', '));
@@ -108,7 +111,7 @@ try {
   await page.click('.st-chips button:has-text("Devotional")');
   await page.click('.st-chips button:has-text("Carnatic")');
   const both = await page.locator('.st-sb-row').count();
-  check('genre chips narrow the list', both > 0 && both < 163, both);
+  check('genre chips narrow the list', both > 0 && both < 174, both);
   await page.click('button:has-text("Clear filters")');
   await page.selectOption('.st-sb-bar select >> nth=1', 'Guitar');
   const subs = await page.locator('.st-sb-bar select >> nth=2 >> option').allInnerTexts();
@@ -229,7 +232,6 @@ try {
   await shot(page, 'docs/images/studio-articulations.png');
 
   // --- 3.0 (Phase 8): pro piano roll tools on the same region
-  const studioSaved = () => page.evaluate(() => JSON.parse(localStorage.getItem('swarasense-studio-project') || '{}'));
   // the region open in the piano roll: on the first track, starting near the left edge, with as many notes as it shows
   const regionOf8 = async () => {
     await page.waitForTimeout(800); // autosave is debounced
@@ -453,7 +455,13 @@ try {
   await page.waitForTimeout(1500);
   const saved30 = await page.evaluate(() => { const p = JSON.parse(localStorage.getItem('swarasense-studio-project') || '{}'); return { schema: p.schema, sections: p.compose?.context?.sections?.length ?? 0, raga: p.compose?.context?.raga }; });
   check('its context survives autosave at schema 2', saved30.schema === 2 && saved30.sections === 6 && saved30.raga === 'mohanam', JSON.stringify(saved30));
+} };
 
+// chord lane and players
+groups.players = { alone: false, run: async ({ page, check, clearToasts, info }) => {
+  // starts from the 3.0 project that carries a musical context
+  await page.setInputFiles('.st-toolbar input[type=file]', 'tests/fixtures/project-3.0-context.swarastudio.json');
+  await page.waitForTimeout(800);
   // --- 3.0 (Phase 6b): the chord lane: add, change, resize, delete, suggest, undo
   await clearToasts();
   const chordLane = page.locator('.st-chordlane');
@@ -487,7 +495,7 @@ try {
   await page.evaluate(() => { window.__longest = 0; new PerformanceObserver((l) => { for (const e of l.getEntries()) window.__longest = Math.max(window.__longest, e.duration); }).observe({ type: 'longtask' }); });
   await page.click('button[title="Suggest chord progressions"]');
   await page.waitForSelector('.st-chordsuggest[aria-busy="false"]');
-  console.log(`INFO  longest main-thread task while suggesting: ${Math.round(await page.evaluate(() => window.__longest))} ms (0 = none over 50 ms)`);
+  info(`INFO  longest main-thread task while suggesting: ${Math.round(await page.evaluate(() => window.__longest))} ms (0 = none over 50 ms)`);
   const variants = await page.locator('.st-cs-row').count();
   await page.locator('.st-cs-row').first().locator('button:has-text("Use")').click();
   await page.waitForTimeout(300);
@@ -543,7 +551,7 @@ try {
   const st4 = await status();
   const allMs = Number(/in (\d+) ms/.exec(st4)?.[1] ?? NaN);
   check('Write all parts writes every unlocked track', /^\d+ parts/.test(st4), st4);
-  console.log(`INFO  write all parts (5 tracks, ${Math.round(await page.evaluate(() => JSON.parse(localStorage.getItem('swarasense-studio-project') || '{}').lengthBeats ?? 0))} beats) in the worker: ${allMs} ms (budget 300 ms)`);
+  info(`INFO  write all parts (5 tracks, ${Math.round(await page.evaluate(() => JSON.parse(localStorage.getItem('swarasense-studio-project') || '{}').lengthBeats ?? 0))} beats) in the worker: ${allMs} ms (budget 300 ms)`);
   await page.locator('.st-pl-ctx summary').click();
   const ctx0 = await page.locator('.st-pl-ctx summary').innerText();
   await page.selectOption('.st-pl-ctx label.st-field select', '3');
@@ -561,7 +569,13 @@ try {
   await page.click('.st-tabs button:has-text("Instrument")');
   const classic = (await page.locator('.st-dock-body').innerText()).replace(/\s+/g, ' ');
   check('1.4 tracks keep their classic voice', classic.includes('classic 1.4 voice'), classic.slice(0, 80));
+} };
 
+// styles built by players and the production wizard (measures main-thread tasks, so it runs alone)
+groups.wizard = { alone: true, run: async ({ page, check, clearToasts, info }) => {
+  // starts from the 1.4.0 project (7 tracks)
+  await page.setInputFiles('.st-toolbar input[type=file]', 'tests/fixtures/project-1.4.0.swarastudio.json');
+  await page.waitForTimeout(800);
   // --- 3.0 (Phase 7b): build a project from a South Indian film style; every track is written by a player
   await clearToasts();
   await page.click('.st-tabs button:has-text("Generate")');
@@ -594,7 +608,7 @@ try {
   const tasks7c = await page.evaluate(() => window.__tasks);
   const longest7c = Math.round(Math.max(0, ...tasks7c.filter(([t]) => t >= batchShown7c - 5).map(([, d]) => d)));
   const buildLongest7c = Math.round(Math.max(0, ...tasks7c.filter(([t]) => t < batchShown7c - 5).map(([, d]) => d)));
-  console.log(`  (wizard draft build: longest main-thread task ${buildLongest7c} ms)`);
+  info(`  (wizard draft build: longest main-thread task ${buildLongest7c} ms)`);
   const cards7c = await page.locator('.idea-card').count();
   const tunes7c = await page.locator('.idea-card .idea-part:has-text("Tune")').count();
   const why7c = await page.locator(".idea-card .idea-why li").count();
@@ -628,7 +642,10 @@ try {
   await page.waitForTimeout(300);
   const after7c = await page.locator('.st-head .st-tname').count();
   check('the theme engine writes the theme on the scenes from the markers', scenes7c >= 5 && after7c === before7c + 2, `${scenes7c} scenes; ${before7c} -> ${after7c} tracks`);
+} };
 
+// auto-tune, Flex-Pitch, transients, loop recording (records in real time)
+groups.audio = { alone: true, run: async ({ page, check, clearToasts, studioSaved }) => {
   // --- 2.0.0-preview.4: auto-tune and vocal sounds on an imported vocal-like clip (a tone 40 cents sharp of A4)
   await clearToasts();
   await page.click('button[title="New project"]');
@@ -745,7 +762,10 @@ try {
     check('swiping across a take comps it in, baked into the region clip', !!first9 && first9.to - first9.from > 0.4 * (comped9.comp.at(-1).to) && comped9.comp.some((c) => c.take === offs9.length - 1) && comped9.audio.clipId !== takeRegion9.takes[0].clipId,
       JSON.stringify({ comp: comped9.comp, clip: comped9.audio.clipId }));
   }
+} };
 
+// buses, inserts, automation, vocal chain
+groups.mix = { alone: false, run: async ({ page, check, clearToasts, studioSaved }) => {
   // --- 3.0 (Phase 10): buses, inserts, routing loops, automation of any parameter, track stacks, automation writing
   await clearToasts();
   await page.setInputFiles('.st-toolbar input[type=file]', 'tests/fixtures/project-3.0-mix.swarastudio.json');
@@ -851,10 +871,13 @@ try {
   const shifts10 = harm?.regions?.[0]?.audio?.flex?.notes?.map((x) => x.shift) ?? [];
   check('a harmony track is added under the voice, each note moved two raga notes up', h10.tracks.length === nTracks10 + 1 && /third above/.test(harm?.name ?? '') && shifts10.length >= 1 && shifts10.every((x) => x >= 2.5 && x <= 5.3),
     JSON.stringify({ name: harm?.name, shifts10 }));
+} };
 
+// freeze, mastering, exports
+groups.master = { alone: false, run: async ({ page, check, clearToasts, studioSaved }) => {
   // --- 3.0 (Phase 11): freeze, mastering assistant, export formats, cancel, report, MusicXML
   await clearToasts();
-  await page.setInputFiles('.st-toolbar input[type=file]', 'tests/fixtures/project-3.0-mix.swarastudio.json');
+  await page.setInputFiles('.st-toolbar input[type=file]', shortSong('tests/fixtures/project-3.0-mix.swarastudio.json', 32));
   await page.waitForTimeout(900);
   await page.click('.st-tabs button:has-text("Mixer")').catch(() => {});
   const freezeBtn = page.locator('.st-head button[aria-label="Freeze track"]').first();
@@ -913,7 +936,10 @@ try {
   const xml = readFileSync(await xmldl.path(), 'utf8');
   check('Export score as MusicXML', xmldl.suggestedFilename().endsWith('.musicxml') && xml.includes('<score-partwise version="4.0">') && (xml.match(/<score-part /g) ?? []).length >= 3, `${xmldl.suggestedFilename()} ${xml.length} chars`);
   await clearToasts();
+} };
 
+// Create, Ragas and Tamil 2020s
+groups.pages = { alone: false, run: async ({ page, check, clearToasts }) => {
   // --- Create: Cinema 2026 sounds, brief, melody feel, ideas mix, restyle, lyrics
   await clearToasts();
   await page.click('.nav-item:has-text("Create")');
@@ -964,12 +990,610 @@ try {
   const lyr = await page.locator('textarea.lyrics').inputValue();
   check('lyric suggestions are added below the user\'s own lines', lyr.startsWith('[Hook]\nmy own line') && lyr.split('\n').length > 8, lyr.split('\n').length);
   if (shots) await page.locator('.lyric-helper').screenshot({ path: 'docs/images/tamil-lyric-helper.png' });
-} catch (e) {
-  console.error('UI test stopped:', e.message);
-  failures.push('script error');
+} };
+
+// 3.0 (Phase 13): assistant, arrangement check, lyrics on a tune, my style
+groups.compose2 = { alone: false, run: async ({ page, check, clearToasts, studioSaved }) => {
+  await page.click('.st-tabs button:has-text("Generate")');
+  await page.waitForSelector('.st-profiles');
+  await page.selectOption('.st-profiles select >> nth=0', 'folkOrchestral80s');
+  await page.click('.st-profiles button:has-text("Build with players")');
+  await page.waitForFunction(() => [...document.querySelectorAll('.toast')].some((t) => /with the players/.test(t.textContent ?? '')), null, { timeout: 15000 });
+  await clearToasts();
+  const wait = () => page.waitForTimeout(900);
+  const notesOf = (p, id) => p.tracks.find((t) => t.id === id)?.regions.reduce((a, r) => a + (r.notes?.length ?? 0) + (r.hits?.length ?? 0), 0) ?? 0;
+  await wait();
+  const p0 = await studioSaved();
+
+  // --- the assistant: plan, preview, do, undo
+  await page.click('.st-tabs button:has-text("Assistant")');
+  const ask = page.locator('textarea[aria-label="Assistant request"]');
+  await ask.fill('make the charanam sadder');
+  const plan = await page.locator('ul[aria-label="What will happen"] li').allInnerTexts();
+  check('the assistant says what it understood before it changes anything', plan.length === 1 && /Make Charanam 1, Charanam 2 sadder/.test(plan[0]), plan.join(' | '));
+  await page.click('button:has-text("Preview changes")');
+  const diff = await page.locator('ul[aria-label="What would change"] li').allInnerTexts();
+  await wait();
+  check('Preview changes lists the differences and leaves the song alone', diff.length >= 3 && diff.some((d) => /Tempo/.test(d)) && JSON.stringify((await studioSaved()).tracks) === JSON.stringify(p0.tracks), diff.slice(0, 3).join(' | '));
+  await page.click('.st-assist button:has-text("Do it")');
+  await wait();
+  const p1 = await studioSaved();
+  const energy = (p) => p.compose.context.sections.find((x) => x.name === 'Charanam 1').energy;
+  check('Do it applies the request as one edit', energy(p1) < energy(p0) && p1.schema === 2 && /last edit: Assistant/.test(await page.locator('.st-name').innerText()), `energy ${energy(p0)} -> ${energy(p1)}`);
+  await page.click('button:has-text("Undo this")');
+  await wait();
+  check('Undo this takes it back', JSON.stringify((await studioSaved()).tracks) === JSON.stringify(p0.tracks));
+  await ask.fill('pallavi la violin serthu');
+  await page.keyboard.press('Enter');
+  await wait();
+  const p2 = await studioSaved();
+  check('a request in Tamil words adds a violin to the pallavi', p2.tracks.length === p0.tracks.length + 1 && p2.tracks.at(-1).patch?.id === 'ind.violin' && notesOf(p2, p2.tracks.at(-1).id) > 4, `${p2.tracks.at(-1).name}, ${notesOf(p2, p2.tracks.at(-1).id)} notes`);
+  await ask.fill('make the kazoo purple');
+  const off = await page.locator('.st-assist button:has-text("Do it")').isDisabled();
+  check('a request it cannot read is refused in plain words', off && /did not understand/.test(await page.locator('ul[aria-label="What will happen"]').innerText()));
+  await ask.fill('make the charanam sadder and add a flute answer after every hook line');
+  await page.click('button:has-text("Preview changes")');
+
+  // --- the arrangement check
+  await page.click('button:has-text("Check the arrangement")');
+  await page.waitForSelector('ul[aria-label="Suggestions"] li');
+  const sug = await page.locator('ul[aria-label="Suggestions"] li').allInnerTexts();
+  await clearToasts();
+  const rule = await page.locator('ul[aria-label="Suggestions"] li').first().getAttribute('data-rule');
+  await page.locator('ul[aria-label="Suggestions"] li').first().locator('button:has-text("Fix")').click();
+  await wait();
+  const fixToast = await page.locator('.toast').last().innerText();
+  const sc = /: (\d+) to (\d+)/.exec(fixToast);
+  check('the arrangement check finds something and its fix raises the score', sug.length >= 1 && !!sc && Number(sc[2]) > Number(sc[1]), `${rule}: ${sug[0].split('\n')[0]} -> ${fixToast.split('\n')[0]}`);
+
+  // --- lyrics on the tune
+  await page.click('.st-tabs button:has-text("Generate")');
+  await page.locator('.st-head').first().dispatchEvent('pointerdown');
+  const lyr = page.locator('textarea[aria-label="Lyrics to fit"]');
+  await lyr.fill('[Pallavi]\nகாலை நேரம் பூக்கள் பாடும்\nMegam pole naanum poven');
+  await page.waitForSelector('.st-lyrow');
+  const rows = await page.locator('.st-lyrow').count();
+  const longs = await page.locator('.st-lyrow').first().locator('.st-syl.long').count();
+  const latin = (await page.locator('.st-lyrow').nth(1).locator('.st-syl.long').allInnerTexts()).join(' ');
+  check('each lyric line shows its syllables with the long vowels marked', rows === 2 && longs === 4 && latin === 'Me po le naa po ven', `${rows} lines; ${longs} long; ${latin}`);
+  await page.locator('.st-lyrow').first().locator('.st-syl').nth(1).click();
+  check('clicking a syllable corrects its length', await page.locator('.st-lyrow').first().locator('.st-syl.long').count() === 5);
+  await page.locator('.st-lyrow').first().locator('.st-syl').nth(1).click();
+  await page.click('button:has-text("Fit all lines")');
+  await wait();
+  const p3 = await studioSaved();
+  const sung = p3.tracks[0].regions.flatMap((r) => (r.notes ?? []).filter((n) => n.ly).map((n) => ({ ...n, r: r.id })));
+  const held = sung.filter((n) => /^(கா|நே|பூக்|பா)-?$/.test(n.ly));
+  check('Fit all lines writes the words into the tune, long vowels on a beat or more', sung.filter((n) => n.ly !== '_').length === 16 && held.length === 4 && held.every((n) => n.d >= 0.95), `${sung.length} notes sung; ${held.map((n) => `${n.ly}${n.d}`).join(' ')}`);
+  await page.locator('.st-lyrow .st-linkbtn').first().click();
+  await page.click('.st-tabs button:has-text("Editor")');
+  await page.waitForSelector('.st-pr .st-ly');
+  check('the piano roll shows the words under the notes', await page.locator('.st-pr .st-ly').count() >= 16);
+
+  // --- my style: learn a song, then let it shape a part and the chord suggestions
+  await clearToasts();
+  await page.click('.st-tabs button:has-text("Generate")');
+  await page.click('button:has-text("Learn from this project")');
+  await page.waitForSelector('ul[aria-label="Songs learned"] li');
+  const song = await page.locator('ul[aria-label="Songs learned"] li').innerText();
+  await page.locator('input[aria-label="My chord moves"]').fill('70');
+  await page.click('.st-tabs button:has-text("Player")');
+  await page.waitForSelector('.st-player');
+  await page.locator('input[aria-label="My style"]').fill('80');
+  await wait();
+  const before = await studioSaved();
+  await page.click('button:has-text("Write part")');
+  await page.waitForFunction(() => document.querySelector('.st-player')?.getAttribute('aria-busy') === 'false' && /ms/.test(document.querySelector('.st-pl-status')?.textContent ?? ''));
+  await wait();
+  const after = await studioSaved();
+  check('my style is learned from a song and shapes the part', /notes/.test(song) && after.tracks[0].player.personal === 0.8 && JSON.stringify(after.tracks[0].regions) !== JSON.stringify(before.tracks[0].regions), song.replace(/\n/g, ' '));
+  await page.click('button[title="Suggest chord progressions"]');
+  await page.waitForSelector('.st-chordsuggest[aria-busy="false"]');
+  check('chord suggestions say they use the user\'s chord moves', /your own chord moves/.test(await page.locator('.st-chordsuggest').innerText()));
+  await page.reload();
+  await page.waitForTimeout(800);
+  if (!await page.locator('.studio').count()) await page.click('.nav-item:has-text("Studio")');
+  await page.waitForSelector('.studio');
+  await page.click('.st-tabs button:has-text("Generate")');
+  await page.waitForSelector('ul[aria-label="Songs learned"] li');
+  check('the learned songs are still there after a reload', await page.locator('ul[aria-label="Songs learned"] li').count() === 1);
+  await page.click('button:has-text("Forget everything")');
+  await page.waitForTimeout(300);
+  check('and can be forgotten', await page.locator('ul[aria-label="Songs learned"] li').count() === 0);
+} };
+
+// ----------------------------------------------------------------- tuning and world packs (3.0 Phase 15)
+// 3.0 (Phase 16): the guide vocal: added, kept in step with the tune and its words, changed, updated, saved as a stem
+groups.guide = { alone: false, run: async ({ page, check, clearToasts, studioSaved }) => {
+  const wait = () => page.waitForTimeout(900);
+  await page.setInputFiles('.st-toolbar input[type=file]', shortSong('tests/fixtures/project-3.0-mix.swarastudio.json', 32));
+  await wait();
+  await page.click('.st-tabs button:has-text("Generate")');
+  const box = page.locator('.st-guide');
+  await box.scrollIntoViewIfNeeded();
+  const status = () => box.locator('[role=status]').innerText();
+  const tune = (await studioSaved()).tracks[0];
+  await page.fill('textarea[aria-label="Lyrics to fit"]', 'காலை நேரம் பூக்கள் பாடும்');
+  await page.waitForSelector('.st-lyrow');
+  await page.click('button:has-text("Fit all lines")');
+  await clearToasts();
+  await box.locator('button:has-text("Add guide vocal")').click();
+  await wait();
+  const p1 = await studioSaved();
+  const g1 = p1.tracks[1], t1 = p1.tracks[0];
+  const words = (t) => t.regions.flatMap((r) => (r.notes ?? []).map((n) => n.ly).filter(Boolean)).join(' ');
+  const pitches = (t) => t.regions.flatMap((r) => (r.notes ?? []).map((n) => n.p));
+  check('Add guide vocal makes a track that sings the tune with its words', g1.guideOf === tune.id && /^vox\.guide\./.test(g1.patch?.id) && words(g1).length > 10 && words(g1) === words(t1) && (pitches(g1)[0] - pitches(t1)[0]) % 12 === 0, `${g1.name}, ${g1.patch?.name}: ${words(g1).slice(0, 40)}`);
+  check('the toast and the panel say what it does', /Guide vocal added/.test(await page.locator('.toasts').innerText()) && /follows it when it changes/.test(await status()) && /a guide, not a singer/.test(await box.innerText()), await status());
+  check('the project still opens in older builds (no newer schema)', p1.schema === 2, p1.schema);
+  await clearToasts();
+
+  // the words change on the tune: the guide has them in the same undo step
+  await page.fill('textarea[aria-label="Lyrics to fit"]', 'மேகம் போலே நானும் போவேன்');
+  await page.click('button:has-text("Fit all lines")');
+  await wait();
+  const p2 = await studioSaved();
+  check('new words on the tune reach the guide', words(p2.tracks[1]) === words(p2.tracks[0]) && words(p2.tracks[1]) !== words(g1), words(p2.tracks[1]).slice(0, 40));
+  await page.keyboard.press('Control+z');
+  await wait();
+  const p3 = await studioSaved();
+  check('one undo takes both back', words(p3.tracks[0]) === words(t1) && words(p3.tracks[1]) === words(g1));
+
+  await page.selectOption('select[aria-label="Guide sings"]', 'swaras');
+  const other = g1.patch.id === 'vox.guide.low' ? 'high' : 'low';
+  await page.selectOption('select[aria-label="Guide voice"]', other);
+  await wait();
+  const g4 = (await studioSaved()).tracks[1];
+  const range = [Math.min(...pitches(g4)), Math.max(...pitches(g4))];
+  check('the other voice sings where it is comfortable, and still the swaras', g4.patch.id === `vox.guide.${other}` && g4.patch.params.words === 'swaras' && (other === 'low' ? range[1] <= 70 : range[0] >= 53), `${g4.patch.name}, ${range.join('-')}`);
+
+  // changed by hand it no longer follows, until it is updated
+  await box.locator('button:has-text("Show the track")').click();
+  await page.click('.st-tabs button:has-text("Editor")');
+  await page.waitForSelector('.st-pr .st-note');
+  const before = await page.locator('.st-pr .st-note').count();
+  await page.locator('.st-pr .st-note').first().click();
+  await page.locator('.st-pr').press('Delete');
+  await wait();
+  const cut = await page.locator('.st-pr .st-note').count();
+  await page.click('.st-tabs button:has-text("Generate")');
+  const says = await status();
+  check('a guide changed by hand says that it differs from the tune', cut === before - 1 && /have different notes/.test(says), says);
+  await box.locator('button:has-text("Update guide vocal")').click();
+  await wait();
+  const g5 = (await studioSaved()).tracks[1];
+  check('Update guide vocal brings it back to the tune', /follows it/.test(await status()) && pitches(g5).length === pitches(g1).length && g5.id === g1.id && await box.locator('button:has-text("Update guide vocal")').isDisabled());
+
+  // the stem for the singer
+  const [dl] = await Promise.all([page.waitForEvent('download', { timeout: 120000 }), box.locator('button:has-text("Save as WAV")').click()]);
+  const wavFile = readFileSync(await dl.path());
+  let peak = 0;
+  for (let i = 44; i + 2 < wavFile.length; i += 3) peak = Math.max(peak, Math.abs(wavFile.readIntLE(i, 3)) / 8388608);
+  check('the guide vocal is saved alone as a WAV', /-guide-vocal\.wav$/.test(dl.suggestedFilename()) && wavFile.toString('latin1', 0, 4) === 'RIFF' && peak > 0.02 && peak < 1, `${dl.suggestedFilename()}, ${(wavFile.length / 1e6).toFixed(1)} MB, peak ${peak.toFixed(2)}`);
+
+  // the assistant knows it
+  await page.click('.st-tabs button:has-text("Assistant")');
+  const ask = page.locator('textarea[aria-label="Assistant request"]');
+  const plan = () => page.locator('ul[aria-label="What will happen"]').innerText();
+  await ask.fill('sing the words in a female voice');
+  const sing = await plan();
+  await ask.fill('mute the guide vocal');
+  const mute = await plan();
+  await page.click('.st-assist button:has-text("Do it")');
+  await wait();
+  check('the assistant sings, and treats the guide as a track', /Let the guide vocal sing the words/.test(sing) && /Mute Guide vocal/.test(mute) && (await studioSaved()).tracks[1].mix.mute === true, `${sing} | ${mute}`);
+} };
+
+// 3.0 (Phase 17): the arranger track: sections dragged, copied, split, renamed, joined, deleted
+groups.arranger = { alone: false, run: async ({ page, check, clearToasts, studioSaved }) => {
+  const wait = () => page.waitForTimeout(850);
+  await page.click('.st-tabs button:has-text("Generate")');
+  await page.selectOption('.st-profiles select >> nth=0', 'folkOrchestral80s');
+  await page.click('.st-profiles button:has-text("Build with players")');
+  await page.waitForFunction(() => [...document.querySelectorAll('.toast')].some((t) => /with the players/.test(t.textContent ?? '')), null, { timeout: 15000 });
+  await clearToasts();
+  await page.evaluate(() => localStorage.setItem('swarasense-studio-split', '0.6'));
+  for (let i = 0; i < 6; i++) await page.click('button[title^="Zoom out"]');
+  await wait();
+  const blocks = () => page.locator('.st-arr').allInnerTexts();
+  const notes = (p) => p.tracks.map((t) => t.regions.reduce((a, r) => a + (r.notes?.length ?? 0) + (r.hits?.length ?? 0), 0));
+  const p0 = await studioSaved();
+  const names = await blocks();
+  check('the arranger shows every section', names.length === p0.markers.length && names[0] === p0.markers[0].name, names.join(' | '));
+  const drag = async (from, x, mod) => {
+    const a = await page.locator('.st-arr').nth(from).boundingBox();
+    const y = a.y + a.height / 2;
+    await page.mouse.move(a.x + 20, y);
+    if (mod) await page.keyboard.down(mod);
+    await page.mouse.down();
+    await page.mouse.move(a.x + 40, y, { steps: 3 });
+    await page.mouse.move(x, y, { steps: 6 });
+    const line = await page.locator('.st-arr-drop').count();
+    await page.mouse.up();
+    if (mod) await page.keyboard.up(mod);
+    await wait();
+    return line;
+  };
+  // the third section goes before the second
+  const second = await page.locator('.st-arr').nth(1).boundingBox();
+  const line = await drag(2, second.x + 3);
+  const p1 = await studioSaved();
+  const moved = await blocks();
+  check('dragging a block moves the section with every track', line === 1 && moved.join() === [names[0], names[2], names[1], ...names.slice(3)].join() && notes(p1).join() === notes(p0).join() && JSON.stringify(p1.tracks[0].regions) !== JSON.stringify(p0.tracks[0].regions) && p1.markers[1].name === names[2], moved.slice(0, 4).join(' | '));
+  check('the undo label says what happened', /last edit: Move section/.test(await page.locator('.st-name').innerText()));
+  await page.keyboard.press('Control+z');
+  await wait();
+  check('one undo puts it back', JSON.stringify((await studioSaved()).tracks) === JSON.stringify(p0.tracks));
+  // Ctrl-drag plays it again there
+  const end = await page.locator('.st-arr').last().boundingBox();
+  await drag(1, Math.min(end.x + end.width - 2, 1580), 'Control');
+  const p2 = await studioSaved();
+  check('Ctrl-drag plays the section again', p2.lengthBeats > p0.lengthBeats && (await blocks()).filter((x) => x === names[1]).length === names.filter((x) => x === names[1]).length + 1, `${p0.lengthBeats} to ${p2.lengthBeats} beats`);
+  await page.keyboard.press('Control+z');
+  // the menu: rename, kind, split at the playhead, join, loop
+  await page.locator('.st-arr').nth(1).click();
+  const menu = page.locator('.st-arrmenu');
+  await menu.locator('input').fill('Refrain');
+  await menu.locator('input').press('Enter');
+  await menu.locator('select').selectOption('drop');
+  await menu.locator('button:has-text("Loop")').click();
+  await wait();
+  const p3 = await studioSaved();
+  const sec = p3.compose.context.sections[1];
+  check('a section can be renamed, given a kind and looped', sec.name === 'Refrain' && sec.kind === 'drop' && p3.markers[1].name === 'Refrain' && p3.loop.on && p3.loop.start === sec.start && p3.loop.end === sec.end, JSON.stringify({ name: sec.name, kind: sec.kind, loop: p3.loop }));
+  const inside = await page.locator('.st-arr').nth(1).boundingBox();
+  await page.locator('.st-bars').click({ position: { x: inside.x + inside.width / 2 - (await page.locator('.st-bars').boundingBox()).x, y: 6 } });
+  await menu.locator('button:has-text("Split")').click();
+  await wait();
+  const p4 = await studioSaved();
+  check('Split starts a new section at the playhead and moves nothing', p4.compose.context.sections.length === p3.compose.context.sections.length + 1 && JSON.stringify(p4.tracks) === JSON.stringify(p3.tracks));
+  await menu.locator('button:has-text("Join")').click();
+  await wait();
+  check('Join takes the border away again', (await studioSaved()).compose.context.sections.length === p3.compose.context.sections.length);
+  await page.locator('.st-arr').nth(1).focus();
+  await page.keyboard.press('Delete');
+  await wait();
+  const p5 = await studioSaved();
+  check('Delete takes the section out and closes the gap', p5.lengthBeats === p3.lengthBeats - (sec.end - sec.start) && !p5.markers.some((m) => m.name === 'Refrain') && /Ctrl\+Z/.test(await page.locator('.toasts').innerText()), `${p3.lengthBeats} to ${p5.lengthBeats} beats`);
+  await page.click('button[aria-label="Fold the arranger"]');
+  check('the lane folds away', await page.locator('.st-arr').count() === 0);
+  await page.click('button[aria-label="Show the arranger"]');
+} };
+
+// 3.0 (Phase 17): starting from a template, and keeping a project as one
+groups.templates = { alone: false, run: async ({ page, check, clearToasts, studioSaved, shot }) => {
+  const wait = () => page.waitForTimeout(850);
+  const notes = (p) => p.tracks.reduce((a, t) => a + (t.role === 'drone' ? 0 : t.regions.reduce((b, r) => b + (r.notes?.length ?? 0) + (r.hits?.length ?? 0), 0)), 0);
+  const open = async () => { await clearToasts(); await page.click('button[title="New from a template"]'); await page.waitForSelector('.st-tpl'); };
+  await open();
+  const cards = await page.locator('.st-tpl-card').count();
+  const groups = await page.locator('.st-tpl-list h3').allInnerTexts();
+  check('the chooser shows the templates by situation', cards >= 28 && groups.join() === 'Film songs,Dance,Background score,Classical and devotional,World,Recording', `${cards} templates: ${groups.join(', ')}`);
+  await page.click('.st-tpl-card:has-text("Hero entry")');
+  const side = await page.locator('.st-tpl-side').innerText();
+  check('a card shows its style, sections, length and tracks', /Hero theme/.test(side) && /Pulse, Theme/.test(side) && /1:0\d/.test(side) && await page.locator('.st-tpl-form i').count() === 6 && await page.locator('.st-tpl-tracks li').count() >= 8);
+  await page.locator('.st-tpl-side select').first().selectOption('hamsadhwani');
+  await page.fill('.st-tpl-side input[type=number]', '96');
+  await shot(page, 'docs/images/studio-templates.png');
+  await page.click('.st-tpl-side button:has-text("Start with this")');
+  await page.waitForSelector('.st-tpl', { state: 'detached' });
+  await wait();
+  const p1 = await studioSaved();
+  check('it starts a project with sections, players and a mix, and no notes', p1.name === 'Hero entry in Hamsadhwani' && p1.bpm === 96 && p1.ragaId === 'hamsadhwani' && p1.markers.length === 6 && p1.tracks.every((t) => t.player) && notes(p1) === 0 && p1.buses.length >= 1, `${p1.tracks.length} tracks, ${p1.markers.map((m) => m.name).join(', ')}`);
+  check('the arranger shows its sections', (await page.locator('.st-arr').allInnerTexts()).join() === p1.markers.map((m) => m.name).join());
+  await clearToasts();
+  await page.click('.st-player button:has-text("Write all parts")');
+  await page.waitForFunction(() => /notes and hits in/.test(document.querySelector('.st-player')?.textContent ?? ''), null, { timeout: 20000 });
+  await wait();
+  const p2 = await studioSaved();
+  check('Write all parts fills every track', notes(p2) > 300 && p2.tracks.every((t) => t.regions.length > 0), `${notes(p2)} notes and hits`);
+  // its own template
+  await open();
+  await page.fill('input[aria-label="Template name"]', 'My hero');
+  await page.click('button:has-text("Keep as template")');
+  await page.waitForSelector('.st-tpl-list h3:has-text("Your templates")');
+  await page.click('.st-tpl-card:has-text("My hero")');
+  check('the open project is kept as a template', /Your own template/.test(await page.locator('.st-tpl-side').innerText()));
+  await page.click('.st-tpl-side button:has-text("Start with this")');
+  await page.waitForSelector('.st-tpl', { state: 'detached' });
+  await wait();
+  const p3 = await studioSaved();
+  check('it opens as a new project without the notes', p3.name === 'My hero' && p3.id !== p2.id && notes(p3) === 0 && p3.tracks.length === p2.tracks.length && p3.markers.length === 6);
+  // written at once
+  await open();
+  await page.click('.st-tpl-card:has-text("Reel hook")');
+  await page.click('.st-tpl-side label:has-text("Write every part now") input');
+  await page.click('.st-tpl-side button:has-text("Start with this")');
+  await page.waitForSelector('.st-tpl', { state: 'detached', timeout: 20000 });
+  await wait();
+  const p4 = await studioSaved();
+  check('a template can come with every part written', notes(p4) > 200 && p4.tracks.every((t) => t.regions.length > 0) && p4.lengthBeats === 72, `${notes(p4)} notes and hits, ${Math.round(p4.lengthBeats * 60 / p4.bpm)} s`);
+  await open();
+  await page.click('.st-tpl-card:has-text("My hero")');
+  await page.click('.st-tpl-side button:has-text("Delete template")');
+  await page.waitForFunction(() => !/Your templates/.test(document.querySelector('.st-tpl-list')?.textContent ?? ''));
+  await page.click('.st-tpl-card:has-text("Sing over a tanpura")');
+  await page.click('.st-tpl-side button:has-text("Start with this")');
+  await page.waitForSelector('.st-tpl', { state: 'detached' });
+  await wait();
+  const p5 = await studioSaved();
+  check('a recording template arms the voice and lays the tanpura', p5.tracks[0].kind === 'audio' && p5.tracks[0].armed === true && p5.tracks.some((t) => t.role === 'drone' && t.regions[0].notes.length > 30));
+  await open();
+  await page.keyboard.press('Escape');
+  check('Escape closes the chooser', await page.locator('.st-tpl').count() === 0);
+} };
+
+groups.world = { alone: false, run: async ({ page, check, clearToasts, studioSaved }) => {
+  const wait = () => page.waitForTimeout(700);
+  const row = (sw) => page.locator(`.st-tuning tbody tr:has(b:text-is("${sw}"))`);
+  const inView = () => page.evaluate(() => { const r = document.querySelector('.st-tuning').getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth && r.width > 200; });
+
+  await page.click('.st-raga');
+  await page.waitForSelector('.st-tuning');
+  const chosen = () => page.locator('.st-tuning [role=radio][aria-checked=true]').innerText();
+  check('a raga starts in equal temperament', await chosen() === 'Equal' && await inView());
+  await page.click('.st-tuning [role=radio]:has-text("Just")');
+  const ga = (await row('G3').innerText()).replace(/\s+/g, ' ');
+  check('just intonation shows each swara\'s ratio and cents', /−14 cents/.test(ga) && /5\/4/.test(ga), ga);
+  await page.click('.st-tuning [role=radio]:has-text("My own")');
+  const cell = page.locator('input[aria-label="Cents for G3"]');
+  check('my own tuning starts from the one in use', await cell.inputValue() === '-14', await cell.inputValue());
+  await cell.fill('-20');
+  await wait();
+  const mine = await studioSaved();
+  check('a swara can be moved by cents', mine.tuning?.mode === 'custom' && mine.tuning.cents['4'] === -20, JSON.stringify(mine.tuning));
+  await page.click('button[aria-label="Hear G3 against Sa"]');
+  await page.click('.st-tuning button:has-text("Hear the scale")');
+  await page.click('.st-tuning button:has-text("Compare with equal")');
+  await page.click('.st-tuning [role=radio]:has-text("Equal")');
+  await wait();
+  check('back to equal leaves nothing in the project', !('tuning' in await studioSaved()));
+  await page.click('button[aria-label="Close tuning"]');
+  check('the tuning panel closes', await page.locator('.st-tuning').count() === 0);
+
+  // --- a maqam style: brings its scale along, offers its other scales, builds and plays
+  await clearToasts();
+  await page.click('.st-tabs button:has-text("Generate")');
+  const style = page.locator('select[aria-label="Style built by players"]');
+  const raga = page.locator('.st-gen select').filter({ has: page.locator('option[value="maqam-rast"]') }).first();
+  const before = await raga.inputValue();
+  await style.selectOption('maqamTarab');
+  check('a maqam style picks its own scale', await raga.inputValue() === 'maqam-bayati', await raga.inputValue());
+  await page.click('[aria-label="Scales this style is written for"] button:has-text("Maqam Rast")');
+  await page.click('button:has-text("Build with players")');
+  await page.waitForSelector('.toasts .toast:has-text("with the players")', { timeout: 20000 });
+  await wait();
+  const song = await studioSaved();
+  const names = song.tracks.map((t) => t.name).join(', ');
+  check('the maqam song has the pack\'s instruments and scale', song.ragaId === 'maqam-rast' && /Oud/.test(names) && /Ney/.test(names) && song.tracks.some((t) => t.patch?.params?.kit === 'arabic'), names);
+  check('the toolbar says the song has its own tuning', /Maqam Rast\s+own tuning/.test(await page.locator('.st-raga').innerText()), await page.locator('.st-raga').innerText());
+  await page.click('.st-raga');
+  await page.waitForSelector('.st-tuning');
+  check('and the panel shows its quarter tones', /−50 cents/.test(await row('G3').innerText()) && await chosen() === 'Scale’s own');
+  await page.click('button[aria-label="Close tuning"]');
+  await page.click('button[title="Play / pause (Space)"]');
+  await page.waitForFunction(() => document.querySelector('.st-play')?.classList.contains('on'), null, { timeout: 20000 });
+  await page.waitForTimeout(1500);
+  const at = await page.locator('.st-lcd b').innerText();
+  await page.click('button[title="Stop"]');
+  check('a maqam song plays', at !== '1.1.1', at);
+
+  await style.selectOption('gamelanLancaran');
+  check('a gamelan style moves on to slendro', await raga.inputValue() === 'gamelan-slendro');
+  await style.selectOption('massHookAnthem').catch(() => {});
+  check('leaving the world styles gives the raga back', await raga.inputValue() === before, `${before}, now ${await raga.inputValue()}`);
+
+  // --- asked for in words
+  await clearToasts();
+  await page.click('.st-tabs button:has-text("Assistant")');
+  await page.fill('textarea[aria-label="Assistant request"]', 'make a calm gamelan piece');
+  const plan = await page.locator('ul[aria-label="What will happen"]').innerText();
+  await page.click('.st-assist button:has-text("Do it")');
+  await page.waitForFunction(() => /Ketawang/.test(document.querySelector('.st-name input')?.value ?? ''), null, { timeout: 20000 });
+  await wait();
+  const gam = await studioSaved();
+  check('the assistant writes a gamelan piece when asked', gam.ragaId === 'gamelan-pelog-lima' && gam.tracks.length === 5, `${plan.split('\n')[0]}; ${gam.name}`);
+} };
+
+// the score of a track as a PDF (Phase 17)
+groups.score = { alone: false, run: async () => {} };
+
+// the play surface (Phase 17)
+groups.surface = { alone: false, run: async () => {} };
+
+// live loops (Phase 17)
+groups.live = { alone: true, run: async ({ page, check, clearToasts, studioSaved, info }) => {
+  const wait = () => page.waitForTimeout(850);
+  await page.click('.st-tabs button:has-text("Live loops")');
+  check('an empty song says where sections come from', /no music yet/.test(await page.locator('.st-live').innerText()));
+  await page.click('.st-tabs button:has-text("Generate")');
+  await page.selectOption('.st-profiles select >> nth=0', 'folkOrchestral80s');
+  await page.click('.st-profiles button:has-text("Build with players")');
+  await page.waitForFunction(() => [...document.querySelectorAll('.toast')].some((t) => /with the players/.test(t.textContent ?? '')), null, { timeout: 15000 });
+  await clearToasts();
+  await wait();
+  await page.click('.st-tabs button:has-text("Live loops")');
+  await page.waitForSelector('.st-lv-grid');
+  const p0 = await studioSaved();
+  const secs = p0.compose.context.sections;
+  const scenes = await page.locator('.st-lv-scene b').allInnerTexts();
+  check('the grid has a column for each section and a row for each track', scenes.join() === secs.map((s) => s.name).join() && await page.locator('.st-lv-grid tbody tr').count() === p0.tracks.length, `${scenes.length} sections, ${p0.tracks.length} tracks`);
+
+  const lit = () => page.locator('.st-lv-cell.on').count();
+  const says = () => page.locator('.st-lv-says').innerText();
+  const cell = (track, sec) => page.locator(`.st-lv-cell[aria-label^="${track}, ${sec}"]`).first();
+  const beats = async () => { const [bar, b] = (await page.locator('.st-lcd b').innerText()).split('.').map(Number); return (bar - 1) * 4 + b; };
+  // a section with every track in it, and the one after it
+  const full = secs.map((s) => p0.tracks.filter((t) => t.regions.some((r) => r.start < s.end && r.start + r.length > s.start)).length);
+  const i = full.indexOf(Math.max(...full.slice(0, 8)));
+  const j = i > 0 ? i - 1 : 1;
+
+  // --- started by a key; nothing else of the app takes the key
+  const t0 = Date.now();
+  await page.keyboard.press(String(i + 1));
+  await page.waitForFunction(() => document.querySelectorAll('.st-lv-cell.on').length > 0, null, { timeout: 30000 });
+  info(`first sound after ${((Date.now() - t0) / 1000).toFixed(1)} s`);
+  check('a number key starts that section on every track, and stays in the Studio', await page.locator('.st-live').isVisible() && await lit() === await page.locator(`.st-lv-grid tbody tr td:nth-child(${i + 2}) .st-lv-cell:not(.none)`).count(), `${await lit()} tracks in ${scenes[i]}`);
+  check('the display shows that live loops play', /LIVE/.test(await page.locator('.st-lcd').innerText()) && await page.locator('.st-play.on').count() === 1);
+
+  // --- one track goes ahead to another section, on the next sama
+  await page.evaluate(() => { window.__long = []; new PerformanceObserver((l) => window.__long.push(...l.getEntries().map((e) => Math.round(e.duration)))).observe({ type: 'longtask' }); });
+  const track = p0.tracks.find((t, k) => k > 0 && [i, j].every((n) => t.regions.some((r) => (r.notes?.length || r.hits?.length) && r.start < secs[n].end && r.start + r.length > secs[n].start)));
+  await cell(track.name, scenes[j]).click();
+  const waits = await cell(track.name, scenes[j]).getAttribute('class');
+  const b0 = await beats();
+  await page.waitForFunction((l) => document.querySelector(`.st-lv-cell[aria-label^="${l}"]`)?.classList.contains('on'), `${track.name}, ${scenes[j]}`, { timeout: 15000 });
+  const b1 = await beats();
+  check('a cell waits for the next sama and then takes over', /waits/.test(waits) && !/ on/.test(waits) && b1 % 8 === 1 && b1 > b0 && !/ on/.test(await cell(track.name, scenes[i]).getAttribute('class')), `tapped on beat ${b0}, changed on beat ${b1}`);
+  await cell(track.name, scenes[j]).press('Enter');
+  const stopping = await cell(track.name, scenes[j]).getAttribute('aria-label');
+  await cell(track.name, scenes[j]).click();
+  check('a second tap takes a change back', /about to stop/.test(stopping) && /, playing$/.test(await cell(track.name, scenes[j]).getAttribute('aria-label')), stopping);
+  await page.waitForTimeout(3000);
+  const long = await page.evaluate(() => window.__long);
+  info(`main-thread tasks over 50 ms while launching and playing (development build; the built app has none): ${long.length ? `${long.length}, longest ${Math.max(...long)} ms` : 'none'}`);
+
+  await page.click('button[title^="Go to start"]');
+  check('the playhead of the song stays, and the app says why', /Live loops are playing/.test(await page.locator('.toasts').innerText()) && await page.locator('.st-play.on').count() === 1);
+  await clearToasts();
+
+  // --- the song can be mixed and edited meanwhile
+  await page.selectOption('select[aria-label="Start on"]', 'bar');
+  await page.click('.st-tabs button:has-text("Mixer")');
+  await page.waitForSelector('.st-mixer');
+  const meters = await page.evaluate(async () => { await new Promise((r) => setTimeout(r, 400)); return document.querySelector('.st-play')?.classList.contains('on'); });
+  await page.click('.st-tabs button:has-text("Live loops")');
+  check('it goes on while another panel is open', meters && await lit() > 0);
+
+  // --- all tracks to another section, then stop, finish and write
+  await page.click(`.st-lv-scene:has-text("${scenes[j]}") >> nth=0`);
+  await page.waitForFunction((n) => document.querySelectorAll('.st-lv-scene')[n]?.classList.contains('on'), j, { timeout: 15000 });
+  await page.waitForTimeout(1200);
+  await page.keyboard.press('0');
+  await page.waitForFunction(() => !document.querySelector('.st-lv-cell.on'), null, { timeout: 15000 });
+  check('0 stops every track at the next change; the clock goes on', await page.locator('.st-play.on').count() === 1 && await page.locator('.st-lv-counts b.now').count() === 1);
+  await page.click('.st-live button:has-text("Finish")');
+  await page.waitForSelector('.st-live button:has-text("Write to timeline")');
+  const told = await says();
+  check('the performance is summed up', /You played \d+ bars? \(\d+:\d\d\)/.test(told) && told.includes(scenes[i]) && told.includes(scenes[j]), told.slice(0, 90));
+  await wait();
+  check('nothing in the song has changed yet', JSON.stringify((await studioSaved()).tracks.map((t) => t.regions.length)) === JSON.stringify(p0.tracks.map((t) => t.regions.length)));
+  await page.click('.st-live button:has-text("Write to timeline")');
+  await wait();
+  const p1 = await studioSaved();
+  const played = p1.compose.context.sections;
+  const bars = Number(/You played (\d+)/.exec(told)[1]);
+  check('it is on the timeline: the sections as played, from the first beat to the stop', played.map((s) => s.name).join() === [scenes[i], scenes[j]].join() && played[0].start === 0 && p1.lengthBeats === 4 * bars && p1.markers.length === played.length, `${played.map((s) => `${s.name} ${s.start}-${s.end}`).join(', ')}`);
+  const inTrack = p1.tracks.find((t) => t.id === track.id).regions.map((r) => r.start);
+  check('and the track that went ahead changes where it did', inTrack.some((x) => x === b1 - 1) && inTrack.every((x) => x < 4 * bars), `regions at ${inTrack.join(', ')}`);
+  check('the arranger shows them', (await page.locator('.st-arr').allInnerTexts()).join() === played.map((s) => s.name).join());
+  await page.click('button[title^="Undo"]');
+  await wait();
+  check('undo brings the old arrangement back', JSON.stringify((await studioSaved()).tracks) === JSON.stringify(p0.tracks));
+
+  // --- a performance that no longer fits, and one that is let go
+  await clearToasts();
+  await cell(track.name, scenes[i]).click();
+  await page.waitForFunction(() => document.querySelectorAll('.st-lv-cell.on').length === 1, null, { timeout: 15000 });
+  await page.waitForTimeout(1000);
+  await page.locator('.st-arr').first().focus();
+  await page.keyboard.press('ArrowRight');
+  await page.waitForSelector('.st-live button:has-text("Write to timeline")');
+  check('moving a section ends it, and it cannot be written over a song it does not fit', await page.locator('.st-live button:has-text("Write to timeline")').isDisabled() && /no longer fits/.test(await says()), await says());
+  await page.click('button[title^="Undo"]');
+  check('undoing the move makes it fit again', await page.locator('.st-live button:has-text("Write to timeline")').isEnabled());
+  await page.click('.st-live button:has-text("Discard")');
+  check('it can be let go', await page.locator('.st-live button:has-text("Discard")').count() === 0 && /tap a cell/.test(await says()));
+
+  // --- space ends it; the song plays as before
+  await page.locator('.st-lv-scene').nth(i).click();
+  await page.waitForFunction(() => document.querySelectorAll('.st-lv-cell.on').length > 0, null, { timeout: 15000 });
+  await page.waitForTimeout(700);
+  await page.locator('.st-lv-counts').click();
+  await page.evaluate(() => document.activeElement?.blur());
+  await page.keyboard.press('Space');
+  await page.waitForSelector('.st-live button:has-text("Discard")');
+  check('space ends the performance', await page.locator('.st-play.on').count() === 0);
+  await page.keyboard.press('Space');
+  await page.waitForFunction(() => document.querySelector('.st-play')?.classList.contains('on'), null, { timeout: 15000 });
+  await page.waitForTimeout(500);
+  check('and then plays the song', !/LIVE/.test(await page.locator('.st-lcd').innerText()) && await page.locator('.st-lcd b').innerText() !== '1.1.1');
+  await page.keyboard.press('Space');
+
+  // --- a drum pattern of its own
+  await page.click('button[title="New project"]');
+  await wait();
+  check('another project lets the performance go', await page.locator('.st-live button:has-text("Discard")').count() === 0);
+
+  // --- on a phone
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.click('button[title^="Undo"]');
+  await page.waitForSelector('.st-lv-grid');
+  const fit = await page.evaluate(() => { const g = document.querySelector('.st-lv-scroll').getBoundingClientRect(), c = document.querySelector('.st-lv-cell').getBoundingClientRect(); return { page: document.documentElement.scrollWidth <= innerWidth, grid: g.right <= innerWidth + 1, tall: c.height, room: Math.round(g.height) }; });
+  check('on a phone the grid scrolls inside the panel and has the room of the timeline', fit.page && fit.grid && fit.tall >= 38 && fit.room > 300, JSON.stringify(fit));
+  await page.click('.st-tabs button:has-text("Mixer")');
+  check('another tab brings the timeline back', await page.locator('.st-tl-wrap').isVisible());
+} };
+
+// ------------------------------------------------------------------------------------------------ running
+
+/** A fresh app in its own browser context, on the Studio tab with an empty project. */
+async function open(name) {
+  const context = await browser.newContext({ viewport: { width: 1360, height: 1000 }, deviceScaleFactor: 2, acceptDownloads: true });
+  const page = await context.newPage();
+  const errors = [], lines = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  page.on('dialog', (d) => d.accept());
+  await page.goto(url);
+  await page.waitForTimeout(800);
+  for (let i = 0; i < 3 && await page.locator('.modal-back').count(); i++) {
+    await page.keyboard.press('Escape');
+    await page.waitForTimeout(200);
+    const close = page.locator('.modal-back button:has-text("Skip"), .modal-back button[aria-label="Close"], .modal-back button:has-text("Close")');
+    if (await page.locator('.modal-back').count() && await close.count()) await close.first().click();
+  }
+  await page.evaluate(() => localStorage.setItem('swarasense-studio-split', '0.22'));
+  await page.click('.nav-item:has-text("Studio")');
+  await page.waitForSelector('.studio');
+  await page.click('button[title="New project"]');
+  // select the first instrument track
+  await page.locator('.st-head').first().dispatchEvent('pointerdown');
+  return {
+    context, errors, lines, page,
+    check: (what, ok, detail = '') => { checks++; lines.push(`${ok ? 'PASS' : 'FAIL'}  ${what}${detail === '' ? '' : `  (${detail})`}`); if (!ok) failures.push(`${name}: ${what}`); },
+    info: (x) => { lines.push(x); },
+    shot: async (pg, path) => { if (shots) await pg.screenshot({ path }); },
+    clearToasts: async () => { for (const b of await page.locator('.toasts .toast button').all()) await b.click().catch(() => {}); await page.waitForTimeout(350); },
+    studioSaved: () => page.evaluate(() => JSON.parse(localStorage.getItem('swarasense-studio-project') || '{}')),
+  };
+}
+
+async function runGroup(name) {
+  const t0 = Date.now();
+  let t = null;
+  try {
+    t = await open(name);
+    await groups[name].run(t);
+  } catch (e) {
+    failures.push(`${name}: stopped, ${e.message.split('\n')[0]}`);
+    t?.lines.push(`FAIL  the group stopped: ${e.message}`);
+  }
+  if (t) t.check('no page errors', t.errors.length === 0, t.errors.join(' | '));
+  console.log(`\n== ${name} (${Math.round((Date.now() - t0) / 1000)} s)\n${t ? t.lines.join('\n') : 'the app did not open'}`);
+  await t?.context.close();
+}
+
+const names = Object.keys(groups).filter((n) => !only || only.includes(n));
+for (const n of only ?? []) if (!groups[n]) { console.error(`No group "${n}" (there are: ${Object.keys(groups).join(', ')})`); failures.push(n); }
+const t0 = Date.now();
+try {
+  const together = names.filter((n) => !groups[n].alone);
+  const next = async () => { for (let n = together.shift(); n; n = together.shift()) await runGroup(n); };
+  await Promise.all([next(), next(), next()]);
+  for (const n of names.filter((x) => groups[x].alone)) await runGroup(n);
 } finally {
-  check('no page errors', errors.length === 0, errors.join(' | '));
-  console.log(failures.length ? `\n${failures.length} UI check(s) failed` : '\nAll UI checks passed');
+  console.log(failures.length ? `\n${failures.length} of ${checks} UI check(s) failed:\n${failures.join('\n')}` : `\nAll ${checks} UI checks passed`);
+  console.log(`${Math.round((Date.now() - t0) / 1000)} s`);
   if (failures.length) process.exitCode = 1;
   await browser.close();
   await server.close();

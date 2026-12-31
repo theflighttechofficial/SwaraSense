@@ -3,7 +3,7 @@
 // keyword tables only, and it reports exactly what it understood so the user can correct it.
 import { paramsForStyle, type GenParams } from '../generate/arrange';
 import { STYLES, type StyleId } from '../generate/styles';
-import { RAGAS } from '../theory/ragas';
+import { RAGAS, WORLD_SCALES } from '../theory/ragas';
 import { TALAS, type Kit } from '../generate/rhythm';
 import { INSTRUMENTS } from '../engine/voices';
 import { NOTE_NAMES } from '../theory/swaras';
@@ -92,7 +92,7 @@ function findRaga(text: string): { id: string; name: string } | null {
   const runs = new Set<string>();
   for (let i = 0; i < words.length; i++) for (let k = 1; k <= 3 && i + k <= words.length; k++) runs.add(words.slice(i, i + k).join(''));
   let best: { id: string; name: string; len: number } | null = null;
-  for (const r of RAGAS) {
+  for (const r of [...RAGAS, ...WORLD_SCALES]) {
     for (const n of [r.id, r.name, ...r.aliases]) {
       const k = norm(n);
       if (k.length < 4 || !runs.has(k)) continue;

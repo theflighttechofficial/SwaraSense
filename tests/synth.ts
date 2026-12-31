@@ -98,23 +98,29 @@ export function synthMix(r: Raga, tonicMidi: number, o: SynthOpts = {}): Float32
   const pickRoot = () => (rand() < 0.55 ? 0 : chordNotes[Math.floor(rand() * chordNotes.length)]);
   let padA = pickRoot();
   let padB = chordNotes[Math.floor(rand() * chordNotes.length)];
+  // frequencies that stay the same for the whole clip (or until the pad changes) are worked out once
+  const drone = ([[-12, 0.06], [droneP, 0.05], [0, 0.04]] as [number, number][]).map(([p, a]) => ({ f: hz(tonicMidi + p + det), a }));
+  const bassHi = hz(tonicMidi - 17 + det), bassLo = hz(tonicMidi - 24 + det), hasPa = r.notes.includes(7);
+  let padAf = hz(tonicMidi - 12 + padA + det), padBf = hz(tonicMidi - 12 + padB + det);
   for (let i = 0; i < n; i++) {
     const tt = i / sr;
     let v = 0;
-    for (const [p, a] of [[-12, 0.06], [droneP, 0.05], [0, 0.04]] as [number, number][]) {
-      const f = hz(tonicMidi + p + det);
+    for (let k = 0; k < 3; k++) {
+      const { f, a } = drone[k];
       for (let h = 1; h <= 6; h++) v += (a / h) * Math.sin(2 * Math.PI * f * h * tt);
     }
     const beat = tt % 1;
-    const bassP = Math.floor(tt) % 4 === 2 && r.notes.includes(7) ? -17 : -24;
-    v += 0.12 * Math.exp(-beat * 3) * Math.sin(2 * Math.PI * hz(tonicMidi + bassP + det) * tt);
+    const bassF = Math.floor(tt) % 4 === 2 && hasPa ? bassHi : bassLo;
+    v += 0.12 * Math.exp(-beat * 3) * Math.sin(2 * Math.PI * bassF * tt);
     if (o.poly !== false) {
       if (i % (sr * 4) === 0) {
         padA = pickRoot();
         padB = chordNotes[Math.floor(rand() * chordNotes.length)];
+        padAf = hz(tonicMidi - 12 + padA + det);
+        padBf = hz(tonicMidi - 12 + padB + det);
       }
-      v += 0.035 * Math.sin(2 * Math.PI * hz(tonicMidi - 12 + padA + det) * tt);
-      v += 0.035 * Math.sin(2 * Math.PI * hz(tonicMidi - 12 + padB + det) * tt);
+      v += 0.035 * Math.sin(2 * Math.PI * padAf * tt);
+      v += 0.035 * Math.sin(2 * Math.PI * padBf * tt);
     }
     v += (o.noise ?? 0.01) * (rand() * 2 - 1);
     out[i] += v;

@@ -4,6 +4,7 @@ import type { Idea } from '../compose/batch';
 import type { MusicalContext } from '../compose/context';
 import type { ComposeJob, ComposeResult } from '../compose/song';
 import type { BatchJob, WorkerRequest, WorkerResponse } from '../compose/worker';
+import type { PersonalModel } from '../compose/personal';
 
 let worker: Worker | null = null;
 let broken = false;
@@ -41,7 +42,7 @@ function getWorker(): Worker | null {
 }
 
 /** Writes parts for the jobs. Resolves in the same order as `jobs`. */
-export async function composeJobs(ctx: MusicalContext, jobs: ComposeJob[], recent?: number[][]): Promise<ComposeResult[]> {
+export async function composeJobs(ctx: MusicalContext, jobs: ComposeJob[], recent?: number[][], personal?: PersonalModel | null): Promise<ComposeResult[]> {
   const t0 = performance.now();
   const w = getWorker();
   if (w) {
@@ -49,7 +50,7 @@ export async function composeJobs(ctx: MusicalContext, jobs: ComposeJob[], recen
       const res = await new Promise<ComposeResult[]>((resolve, reject) => {
         const id = nextId++;
         waiting.set(id, { resolve: (r) => resolve(r as ComposeResult[]), reject });
-        w.postMessage({ id, ctx, jobs, recent } satisfies WorkerRequest);
+        w.postMessage({ id, ctx, jobs, recent, ...(jobs.some((j) => j.settings.personal) ? { personal } : {}) } satisfies WorkerRequest);
       });
       lastCompose.ms = performance.now() - t0;
       lastCompose.where = 'worker';
@@ -59,14 +60,14 @@ export async function composeJobs(ctx: MusicalContext, jobs: ComposeJob[], recen
     }
   }
   const { runJobs } = await import('../compose/song');
-  const res = runJobs(ctx, jobs, { recent });
+  const res = runJobs(ctx, jobs, { recent, personal });
   lastCompose.ms = performance.now() - t0;
   lastCompose.where = 'main';
   return res;
 }
 
 /** Idea batches for several players (Phase 7c), in the worker when there is one. Resolves in the order of `batches`. */
-export async function composeBatches(ctx: MusicalContext, batches: BatchJob[], recent?: number[][]): Promise<Idea[][]> {
+export async function composeBatches(ctx: MusicalContext, batches: BatchJob[], recent?: number[][], personal?: PersonalModel | null): Promise<Idea[][]> {
   const t0 = performance.now();
   const w = getWorker();
   if (w) {
@@ -74,7 +75,7 @@ export async function composeBatches(ctx: MusicalContext, batches: BatchJob[], r
       const res = await new Promise<Idea[][]>((resolve, reject) => {
         const id = nextId++;
         waiting.set(id, { resolve: (r) => resolve(r as Idea[][]), reject });
-        w.postMessage({ id, ctx, batches, recent } satisfies WorkerRequest);
+        w.postMessage({ id, ctx, batches, recent, ...(batches.some((b) => b.settings.personal) ? { personal } : {}) } satisfies WorkerRequest);
       });
       lastCompose.ms = performance.now() - t0;
       lastCompose.where = 'worker';
@@ -84,7 +85,7 @@ export async function composeBatches(ctx: MusicalContext, batches: BatchJob[], r
     }
   }
   const { runBatches } = await import('../compose/batch');
-  const res = runBatches(ctx, batches, recent);
+  const res = runBatches(ctx, batches, recent, personal);
   lastCompose.ms = performance.now() - t0;
   lastCompose.where = 'main';
   return res;

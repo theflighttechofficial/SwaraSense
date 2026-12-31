@@ -40,6 +40,9 @@ function ragaSuggestions(m: WizardMood | undefined): Raga[] {
   return [...picked, ...extra].slice(0, 9);
 }
 
+/** The raga a style plays in: the chosen one, or the style's own scale when it is written for other scales (maqam, gamelan). */
+const ragaForStyle = (p: StyleProfile | undefined, chosen: Raga): Raga => (p?.scales && !p.scales.includes(chosen.id) ? getRaga(p.scales[0]) : chosen);
+
 const PROFILE_BY_ID: Record<string, StyleProfile> = Object.fromEntries(PROFILES.map((p) => [p.id, p]));
 const groupName = (g: string) => STYLE_GROUPS.find((x) => x.id === g)?.name ?? g;
 
@@ -71,8 +74,9 @@ export function SongWizard() {
   const mood = useMemo(() => WIZARD_MOODS.find((m) => m.id === scene?.mood), [scene]);
   const sugg = useMemo(() => ragaSuggestions(mood), [mood]);
   const suggested = useMemo(() => (scene ? sceneProfiles(scene, lang).filter((id) => PROFILE_BY_ID[id]) : []), [scene, lang]);
-  const raga = ragaId ? getRaga(ragaId) : sugg[0] ?? getRaga('kalyani');
+  const chosen = ragaId ? getRaga(ragaId) : sugg[0] ?? getRaga('kalyani');
   const profile: StyleProfile | undefined = (profileId ? PROFILE_BY_ID[profileId] : undefined) ?? PROFILE_BY_ID[suggested[0] ?? 'film80s'];
+  const raga = ragaForStyle(profile, chosen);
   const tonic = voice === 'male' ? { pc: 1, oct: 3 } : voice === 'female' ? { pc: 8, oct: 3 } : { pc: store.tonicPc, oct: store.tonicOctave };
   const name = title.trim() || `${scene ? scene.name + ' · ' : ''}${raga.name}`;
 
@@ -119,7 +123,7 @@ export function SongWizard() {
     setMix(style);
     setSong(mixed);
     try { localStorage.setItem(LYRIC_KEY, lyrics); } catch { /* private mode */ }
-    store.setRaga(raga.id);
+    store.setRaga(chosen.id);
     store.setTonic(tonic.pc, tonic.oct);
     player.pause();
     studioEngine.stop();
@@ -155,10 +159,10 @@ export function SongWizard() {
     const [lo, hi, mid] = st.bpm;
     const bpm = speed === 'slow' ? Math.max(40, Math.round(lo * 0.95)) : speed === 'fast' ? Math.min(220, Math.round(hi)) : mid;
     const params = {
-      ...paramsForStyle(styleId, { ragaId: raga.id, tonicPc: tonic.pc, tonicOctave: tonic.oct, seed: randomSeed() }),
+      ...paramsForStyle(styleId, { ragaId: chosen.id, tonicPc: tonic.pc, tonicOctave: tonic.oct, seed: randomSeed() }),
       bpm, structure: st.structure === 'classical' || st.structure === 'ambient' ? st.structure : 'full' as const, title: name,
     };
-    store.setRaga(raga.id);
+    store.setRaga(chosen.id);
     store.setTonic(tonic.pc, tonic.oct);
     store.setGen(params);
     const s = generateSong(params);
@@ -212,22 +216,22 @@ export function SongWizard() {
             <p className="muted">These ragas suit a <b>{scene?.name.toLowerCase() ?? 'film'}</b> song. Tap ▶ to hear one. The meters show how each one colours a tune.</p>
             <div className="wiz-ragas">
               {sugg.map((r) => (
-                <div key={r.id} className="wiz-raga" aria-pressed={raga.id === r.id}>
+                <div key={r.id} className="wiz-raga" aria-pressed={chosen.id === r.id}>
                   <button className="wiz-raga-main" onClick={() => setRagaId(r.id)}>
                     <KolamMini raga={r} size={44} />
                     <span><b>{r.name}</b><span className="feel">{ragaFeel(r).tagline}</span><MeterBars raga={r} compact /></span>
-                    {raga.id === r.id && <Check size={18} className="wiz-check" />}
+                    {chosen.id === r.id && <Check size={18} className="wiz-check" />}
                   </button>
                   <button className="icon-btn" aria-label={`Hear ${r.name}`} onClick={() => playScale(r.id, 'both')}><Play size={16} /></button>
                 </div>
               ))}
             </div>
             <div className="row">
-              <button className="btn small" onClick={() => setRagaId(sugg[(sugg.findIndex((r) => r.id === raga.id) + 1) % sugg.length]?.id ?? 'kalyani')}><Shuffle size={14} /> Another one</button>
+              <button className="btn small" onClick={() => setRagaId(sugg[(sugg.findIndex((r) => r.id === chosen.id) + 1) % sugg.length]?.id ?? 'kalyani')}><Shuffle size={14} /> Another one</button>
               <button className="btn small ghost" onClick={() => setSearching(true)}><Search size={14} /> Choose any other raga</button>
-              {!sugg.includes(raga) && <span className="chip gold">{raga.name}</span>}
+              {!sugg.includes(chosen) && <span className="chip gold">{chosen.name}</span>}
             </div>
-            <p className="muted small">{ragaFeel(raga).describe}</p>
+            <p className="muted small">{ragaFeel(chosen).describe}</p>
             {searching && <RagaSearch onPick={(id) => { setRagaId(id); setSearching(false); }} onClose={() => setSearching(false)} />}
           </>
         )}
@@ -242,6 +246,7 @@ export function SongWizard() {
                 </button>
               ); })}
             </div>
+            {raga.id !== chosen.id && <p className="muted">This style is written for its own scale, so the song uses <b>{raga.name}</b> instead of {chosen.name}. {raga.about}</p>}
             <details className="wiz-more">
               <summary>All {PROFILES.length} styles</summary>
               {groups.map((g) => (

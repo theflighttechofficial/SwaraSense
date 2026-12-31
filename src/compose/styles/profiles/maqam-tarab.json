@@ -1,0 +1,267 @@
+{
+  "schema": 1,
+  "id": "maqamTarab",
+  "name": "Tarab song (maqsum)",
+  "group": "World: Arabic maqam",
+  "blurb": "A sung-style Arabic piece: an oud taqsim, a refrain shared by oud and ney, verses that climb the maqam, and a darbuka and riq in maqsum.",
+  "feel": "Warm and unhurried: the tune opens low, climbs to the octave and comes home, while the qanun plays the same line its own way.",
+  "tempo": {
+    "min": 84,
+    "max": 104,
+    "default": 92
+  },
+  "meter": {
+    "talas": [
+      "maqsum",
+      "baladi"
+    ],
+    "nadai": [
+      4
+    ],
+    "swing": 0,
+    "groove": "straight"
+  },
+  "forms": [
+    {
+      "id": "full",
+      "name": "Full song",
+      "sections": [
+        {
+          "kind": "alapana",
+          "name": "Taqsim",
+          "lines": 2,
+          "energy": 0.2,
+          "players": [
+            "melody"
+          ]
+        },
+        {
+          "kind": "pallavi",
+          "name": "Refrain (instruments)",
+          "lines": 2,
+          "energy": 0.55,
+          "players": [
+            "melody",
+            "hook",
+            "strings",
+            "bass",
+            "perc"
+          ]
+        },
+        {
+          "kind": "charanam",
+          "name": "Verse 1",
+          "lines": 4,
+          "energy": 0.5,
+          "players": [
+            "melody",
+            "counter",
+            "strings",
+            "bass",
+            "perc"
+          ]
+        },
+        {
+          "kind": "pallavi",
+          "name": "Refrain 2",
+          "lines": 2,
+          "energy": 0.65,
+          "players": [
+            "melody",
+            "hook",
+            "strings",
+            "bass",
+            "perc"
+          ]
+        },
+        {
+          "kind": "charanam",
+          "name": "Verse 2",
+          "lines": 4,
+          "energy": 0.65,
+          "players": [
+            "melody",
+            "counter",
+            "strings",
+            "bass",
+            "perc"
+          ]
+        },
+        {
+          "kind": "interlude",
+          "name": "Qanun and ney",
+          "lines": 2,
+          "energy": 0.45,
+          "players": [
+            "counter",
+            "hook",
+            "melody",
+            "bass",
+            "perc"
+          ]
+        },
+        {
+          "kind": "charanam",
+          "name": "High verse",
+          "lines": 4,
+          "energy": 0.8,
+          "players": [
+            "melody",
+            "counter",
+            "strings",
+            "bass",
+            "perc"
+          ]
+        },
+        {
+          "kind": "pallavi",
+          "name": "Refrain (all)",
+          "lines": 4,
+          "energy": 0.9
+        },
+        {
+          "kind": "outro",
+          "name": "Close",
+          "lines": 2,
+          "energy": 0.4
+        }
+      ]
+    },
+    {
+      "id": "short",
+      "name": "Short piece",
+      "sections": [
+        {
+          "kind": "intro",
+          "name": "Intro",
+          "lines": 1,
+          "energy": 0.4,
+          "players": [
+            "melody",
+            "strings",
+            "bass",
+            "perc"
+          ]
+        },
+        {
+          "kind": "charanam",
+          "name": "Verse",
+          "lines": 4,
+          "energy": 0.6,
+          "players": [
+            "melody",
+            "counter",
+            "strings",
+            "bass",
+            "perc"
+          ]
+        },
+        {
+          "kind": "pallavi",
+          "name": "Refrain (all)",
+          "lines": 4,
+          "energy": 0.8
+        }
+      ]
+    }
+  ],
+  "players": {
+    "melody": {
+      "style": "sayr",
+      "complexity": [
+        0.35,
+        0.65
+      ],
+      "intensity": [
+        0.45,
+        0.7
+      ],
+      "instrument": "world.oud"
+    },
+    "hook": {
+      "style": "heterophony",
+      "complexity": [
+        0.25,
+        0.5
+      ],
+      "intensity": [
+        0.5,
+        0.75
+      ],
+      "instrument": "world.ney"
+    },
+    "counter": {
+      "style": "heterophony",
+      "complexity": [
+        0.3,
+        0.6
+      ],
+      "intensity": [
+        0.4,
+        0.65
+      ],
+      "instrument": "world.qanun"
+    },
+    "strings": {
+      "style": "section",
+      "complexity": [
+        0.1,
+        0.35
+      ],
+      "intensity": [
+        0.35,
+        0.6
+      ],
+      "instrument": "str.chamber"
+    },
+    "bass": {
+      "style": "player",
+      "complexity": [
+        0.15,
+        0.4
+      ],
+      "intensity": [
+        0.45,
+        0.7
+      ],
+      "instrument": "ebass.upright"
+    },
+    "perc": {
+      "style": "iqa",
+      "complexity": [
+        0.45,
+        0.7
+      ],
+      "intensity": [
+        0.5,
+        0.75
+      ],
+      "instrument": "kit.arabic"
+    }
+  },
+  "chords": {
+    "mode": "drone"
+  },
+  "gamaka": {
+    "style": "film",
+    "depth": 0.4
+  },
+  "melody": {
+    "feel": "calm",
+    "hook": "aaa-resolve",
+    "register": "mid"
+  },
+  "mix": {
+    "reverb": 0.3,
+    "drone": false
+  },
+  "scales": [
+    "maqam-bayati",
+    "maqam-rast",
+    "maqam-hijaz"
+  ],
+  "notes": [
+    "Assumption to check: maqam intervals and iqa' strokes are the common textbook ones (docs/WORLD_PACKS.md); RESEARCH.md has no source for them.",
+    "The strings and bass hold Sa and Pa (the tonic and its fifth): maqam music moves by melody, not by chords."
+  ]
+}

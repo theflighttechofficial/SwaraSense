@@ -50,7 +50,7 @@ function release(key: string) {
 function watchStop() {
   if (watching) return;
   watching = true;
-  const tick = setInterval(() => { if (studioEngine.playing) lastBeat = studioEngine.position; }, 50);
+  const tick = setInterval(() => { if (studioEngine.playing && !studioEngine.live) lastBeat = studioEngine.position; }, 50);
   const off = studioEngine.onChange(() => {
     if (studioEngine.playing) return;
     // stop listening first: ending the gestures edits the project, which notifies again
@@ -74,7 +74,7 @@ function watchStop() {
  */
 export function writeAutomation(trackId: string, param: string, value: number): boolean {
   const mode = useWriteMode.getState().mode;
-  if (mode === 'read' || !studioEngine.playing) return false;
+  if (mode === 'read' || !studioEngine.playing || studioEngine.live) return false; // (live loops are not on the timeline)
   const p = useStudio.getState().project;
   const t = p.tracks.find((x) => x.id === trackId);
   if (!t) return false;

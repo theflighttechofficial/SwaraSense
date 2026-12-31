@@ -150,9 +150,9 @@ The plan was re-ordered on 2026-12-09, when the second 2.0 brief arrived after p
 | 9 | Audio editing (stretch, independent pitch shift, warping, slicing, transients, crossfades) and recording (inputs, meters, arming, takes, loop recording) |
 | 10 | Effects rack, buses, groups, folders, sends, sidechain, automation of any parameter (done in 3.0; folders not done) |
 | 11 | Mastering and export (MP3, float WAV, sample rates, selections, true-peak limiter, reports, cancellation), performance, final integration (done in 3.0; DAWproject deferred) |
-| 12 | Audio intelligence as an optional model pack: `.swaramodel` packs, on-device stem separation, audio to MIDI, Chord ID from audio, smarter Identify (planned (3.0)) |
-| 13 | Composition intelligence 2: learn from my songs, lyrics-to-melody fitting for Tamil, Telugu and Malayalam, arrangement critic, assistant that edits (planned (3.0)) |
-| 14 | Optional on-device symbolic ML, research track behind a feature flag and a listening-test gate: infill and continue, learned gamaka layer (planned (3.0)) |
+| 12 | Audio intelligence as an optional model pack: `.swaramodel` packs, on-device stem separation, audio to MIDI, Chord ID from audio, smarter Identify (waits for the developer's yes on its dependency and model licences) |
+| 13 | Composition intelligence 2: learn from my songs, lyrics-to-melody fitting for Tamil, Telugu and Malayalam, arrangement critic, assistant that edits (done in 3.0) |
+| 14 | Removed on 2026-12-18 (was: optional on-device symbolic ML) |
 | 15 | Tuning and world music depth: cents-based scales and tuning systems, maqam and other world packs (planned (3.0)) |
 | 16 | Voice: guide vocal from formant synthesis; singing voice synthesis stays research only (planned (3.0)) |
 | 17 | Workflow parity: clip launcher, arranger track, score export, project templates, touch performance surface (planned (3.0)) |
@@ -2050,3 +2050,296 @@ dependency, `@breezystack/lamejs` (LGPL-3.0, on demand; see the licence table). 
 - Unfrozen, 32 tracks with three inserts still drop out live (as in Phase 10); the budget is met by freezing.
 - Virtualised piano-roll lists (F11.3) were not built. The UI checks found no main-thread task over 50 ms in the
   flows they drive, but a region with thousands of notes was not measured.
+
+### Phase 13: plan
+
+Composition intelligence 2 (FEATURES.md F13.1-F13.4; PROMPTS.md Phase 13). Phase 12 waits for the developer's yes on
+its dependency (`onnxruntime-web`) and the model licences, so 13 comes first.
+
+1. Learn from my songs (`src/compose/personal.ts`, pure): a variable-order n-gram model over raga steps, one-beat
+   rhythm cells and chord moves, counted only from projects the user adds and kept on the device
+   (`src/studio/personal.ts`). It reaches the melody, hook and counter-melody players and the harmoniser as an optional
+   prior with a weight. Its random draws come from their own stream, so weight 0 (or no model) is the composer v3 path
+   untouched: the v3 fingerprints must not move, and the prior gets fingerprints of its own.
+2. Lyrics to melody: `src/theory/prosody.ts` splits Tamil, Telugu and Malayalam lines (their scripts or Latin letters)
+   into syllables with vowel length, weight and stress; `src/compose/lyricfit.ts` places them by dynamic programming,
+   either on the notes as they are or by re-timing the phrase, and offers a line split when a line is too long. Notes
+   carry their syllable (`StudioNote.ly`, optional: older builds keep it and ignore it).
+3. Whole-section edits (`src/studio/sections.ts`): move, repeat, delete and insert sections with every track, marker,
+   chord, tempo change and automation lane. Shared by the critic, the assistant and the Phase 17 arranger track.
+4. Assistant 2: typed `Action[]` as pure project transforms (`src/studio/actions.ts`) and an offline command grammar
+   (`src/studio/command.ts`, English plus transliterated Tamil, Telugu and Malayalam words), with a preview and one undo
+   step. The keyword parser stays for "make me a song" sentences.
+5. Arrangement critic (`src/studio/critic.ts`): rules that read the scorers, each finding with a one-tap fix made of
+   the same actions and a score that the fix must raise.
+
+No schema bump and no new dependency are planned.
+
+### Phase 13: composition intelligence 2
+
+Done on 2026-12-31. Not committed (the developer commits when they choose). No project schema bump and no new runtime
+dependency.
+
+**What was built**
+
+1. Learn from my songs (`src/compose/personal.ts`, `src/studio/personal.ts`, `ui/MyStylePanel.tsx`):
+   - The user picks the songs: the open project, or saved project files. A song is kept as sequences only (steps in raga
+     degrees, one-beat rhythm cells with their accent, chord moves), at most 60 songs, in the sound library's IndexedDB.
+     Songs can be forgotten one by one or all at once. Nothing is learned without being asked for.
+   - The model is three variable-order n-gram tables (up to three earlier steps, plus tables for the same raga and
+     swara; two earlier beats; two earlier chords), blended by Witten-Bell smoothing. It is rebuilt from the stored songs.
+   - The melody, hook and counter-melody players take it as an optional prior with a weight (`PlayerSettings.personal`,
+     the "My style" slider in the Player). With that probability a beat's rhythm or a step comes from the model instead
+     of the player's rule. Strong counts stay on chord tones, phrase ends on resting notes, and every move follows the
+     raga. The prior draws from its own random stream, so at weight 0, or with nothing learned, the parts are the
+     composer v3 parts bit for bit; composer version 3 and all its fingerprints are unchanged.
+   - Expert and Creative add up to 0.15 to the score of candidates that use the user's own figures, and say how many.
+   - The harmoniser takes the chord moves the same way (a cost on moves the user does not make); the chord lane's
+     Suggest uses it when "My chord moves in Suggest" is above 0.
+2. Lyrics to melody (`src/theory/prosody.ts`, `src/compose/lyricfit.ts`, `src/studio/lyrics.ts`, `ui/LyricsPanel.tsx`):
+   - Syllables for Tamil, Telugu, Malayalam (and Kannada, by the Telugu rules) in their scripts, or in Latin letters.
+     Each syllable has its sounds, vowel length (nedil/deergha, diphthongs, the shortened Tamil ai), weight (guru/laghu)
+     and stress (first syllable of a word, or the second when the first is short and open and the second long).
+   - Two dynamic programs over the same costs: words on the notes as they are (spare notes are held), or the phrase
+     re-timed on the tala's pulse grid with its own pitches. When neither fits, the line can be split at a word.
+   - The panel shows each line's syllables with the long vowels marked (a click corrects one), the phrase it goes to,
+     how well it sits and why, and the three choices. Headers such as [Pallavi] send lines to that section.
+   - Notes carry their syllable (`StudioNote.ly`, optional): shown and editable in the piano roll, exported as MusicXML
+     lyrics and MIDI lyric events. Older builds keep the field and ignore it.
+3. Whole-section edits (`src/studio/sections.ts`): one operation rebuilds the song from stretches of itself, so moving,
+   repeating, deleting, trimming and inserting sections take along notes, hits, drum patterns, audio (with its offset
+   and warp markers), controller lanes, automation of tracks, buses and the master, markers, chords, tempo changes and
+   ramps, and meter changes. The Phase 17 arranger track will use the same functions.
+4. Assistant 2 (`src/studio/actions.ts`, `command.ts`, `ui/AssistantPanel.tsx`, the new Assistant tab):
+   - 25 typed actions, each a pure project transform: tempo, key, raga, mood, rewrite (busier, simpler, a new idea),
+     add an instrument, answers after each line of the tune, harmony, change a sound, level (in a section: through
+     volume automation), pan, reverb and echo, mute, solo, silence in a section, remove, octave, gamaka, timing,
+     chords, section edits, loop, drone, and the fixes of the critic.
+   - A word table (English, and Tamil, Telugu and Malayalam in Latin letters) turns a sentence into tokens; clauses are
+     read by a fixed list of rules against the song's own sections and tracks. Sentences that ask for a new song go to
+     the 2.0 parser. It says what it could not do in plain words.
+   - The plan is shown as you type; Preview changes lists what would be different; Do it is one undo step, with Undo
+     this next to it.
+5. Arrangement critic (`src/studio/critic.ts`): eleven rules (notes outside the raga, phrases that do not come to rest,
+   no breath, out of a voice's reach, a hook that does not return, an empty section, clashes in the low register, chords
+   against the melody, loose drums, an arrangement that is busiest where it should be quiet, a second verse that copies
+   the first). A fix is offered only after it was tried on a copy of the project and its measure went up by 0.02 or more.
+
+**Also changed**
+
+- Unit tests took 75 s and three property tests sometimes hit their 30 s limit on a busy machine. Loops now use
+  `tests/util/check.ts` (the same checks; the message is only built when one fails), the raga identification cases run
+  in two files, and the test synthesiser works its fixed frequencies out once (its output is bit-identical). The suite
+  now takes about 40 s.
+- `scripts/test-ui.mjs` and `scripts/test-audio.mjs` run their checks in independent groups, several side by side;
+  what plays live, records or times something runs alone. `--only=` takes a list of groups.
+- The idea batch draws its cards three at a time. The "no main-thread task over 50 ms" check failed on this machine
+  before Phase 13 too (59 ms); its longest task is now 0 ms.
+- The Opus import check times its test recording on the audio clock, which ended its occasional failures.
+
+**Tests**
+
+- New Vitest files, 65 tests: `tests/lyrics13.test.ts` (syllables, vowel length, weight and stress per script and in
+  Latin letters; the 90 hand-made lines of `tests/fixtures/lyric-lines.json` set on tunes), `personal13.test.ts` (the
+  models, weight 0 bit for bit the composer v3 parts over 30 seeds, 200 seeds in the raga and in range, fingerprints of
+  the prior), `sections13.test.ts` (every kind of section edit, 200 random edits that keep a valid project),
+  `assistant13.test.ts` (62 sentences into the expected actions, every action a pure transform) and
+  `critic13.test.ts` (each rule on a planted fault, and every fix it offers on 40 songs raising its measure).
+- Lyrics: long vowels on a note of a beat or more: Tamil 112 of 112, Telugu 122 of 122, Malayalam 102 of 102. At
+  least 90% of the lines end on a strong beat.
+- `npx vitest run`: 578 passed, 1 skipped (it needs Python), 51 files, 41 s. Every generator and composer fingerprint
+  is unchanged. `npx tsc -b` clean; `npx oxlint` 0 errors, 35 warnings (unchanged).
+- `npm run test:ui`: 155 of 155 (154 s). `npm run test:audio`: 136 of 136 (465 s).
+- Performance (dev laptop): the arrangement check takes 10 ms a song on average and 30 ms at most over 34 songs. The
+  1.4 fixture rendered in 27.7 s (budget 30 s). 32 frozen tracks played with 0 underruns in 6.0 s; unfrozen, with
+  three inserts each, 396 underruns in 8.2 s (as before). Android not measured.
+
+**Not done / limitations**
+
+- Lyrics: no Hindi. Latin spelling does not show whether e and o are long, so a short word list and the word's ending
+  decide; a click corrects a syllable.
+- Assistant: whole sections and words in Latin letters only. Audio tracks do not follow a change of key or raga.
+- My style cannot tell a song written by the players from one written by hand. The melisma, chant and motif styles do
+  not take the prior.
+
+### Phase 15: plan
+
+Tuning and world music depth (FEATURES.md F15.1, F15.2; PROMPTS.md Phase 15):
+
+1. Scales with cents: a raga may carry an offset in cents per semitone above Sa (`Raga.cents`), so quarter tones and
+   gamelan steps fit the raga model without touching a single Carnatic raga (the generator and composer fingerprints
+   must not move). World scales live beside RAGAS, not in it, so Identify and the raga library stay as they are.
+2. Tuning of a project (`Project.tuning`, optional): equal, just (from the 22 shrutis, worked out per raga), the scale's
+   own cents, or custom cents per swara. Notes stay whole MIDI numbers; every engine adds the cents when it plays, live
+   and offline alike. Older builds ignore the field and play equal temperament, so no schema bump.
+3. MIDI: tuned notes leave as pitch bend, one channel for a single line, MPE member channels for chords, and come back
+   from the file as the same pitches. MusicXML writes quarter tones.
+4. Maqam pack (Rast, Bayati, Hijaz; the iqa'at maqsum, saidi and sama'i thaqil; oud, ney, qanun and a darbuka kit) and
+   gamelan pack (slendro, pelog; lancaran and ketawang cycles; saron, bonang, gender and gong), three style profiles
+   each, built with the pack recipe that `docs/WORLD_PACKS.md` will document. Neither tradition is in RESEARCH.md, so
+   every musical fact goes into the pack notes as an assumption for the developer to check.
+
+### Phase 15: tuning systems and world music depth
+
+Done on 2026-12-31. Not committed. No project schema bump and no new runtime dependency.
+
+**What was built**
+
+1. Tuning (`src/theory/tuning.ts`, `src/theory/scales.ts`, `src/studio/tuning.ts`, `ui/TuningPanel.tsx`):
+   - A scale may carry cents per semitone above Sa. No Carnatic raga does, so nothing older moved. World scales are kept
+     beside the ragas and do not show up in Identify or the raga library.
+   - A project plays in equal temperament, just intonation (chosen from the 22 shrutis by the number of pure intervals
+     it gives the raga), its scale's own cents, or cents set by hand per swara (`Project.tuning`, optional; older builds
+     ignore it and play equal temperament).
+   - Notes stay whole MIDI numbers. The engine adds the cents on all eight sound engines, live and offline alike, and
+     the freeze key includes them. Auto-tune, Flex-Pitch and harmony voices aim at the tuned notes.
+   - The panel opens from the raga name in the toolbar: each swara's cents and ratio, hear a swara against Sa, hear the
+     scale, compare with equal temperament.
+2. MIDI and scores (`src/studio/midi/bends.ts`, `exporter.ts`, `midi/musicxml.ts`): tuned notes leave as pitch bend, a
+   single line on one channel, chords with different bends on MPE member channels. Reading such a file into an empty
+   project gives the tuning back. MusicXML writes quarter tones. An equal-tempered project writes the same bytes as
+   before.
+3. World packs (`src/compose/composers/world.ts`, `src/compose/styles/packs.ts`, six profiles):
+   - Arabic maqam: Rast, Bayati and Hijaz; maqsum, baladi, sa'idi and sama'i; oud, ney, qanun and a darbuka kit; tarab,
+     dance and sama'i styles.
+   - Javanese gamelan: slendro and pelog; lancaran and ketawang; saron, bonang, gender, gong and a kendang kit;
+     lancaran, ketawang and film styles.
+   - New player styles for them: a melody that opens low and climbs to the octave (sayr) with one refrain that returns
+     unchanged, a second instrument that plays the tune its own way (heterophony), the iqa' strokes, the skeleton
+     melody, the paired notes of the bonang and the gong cycle. Older styles are untouched.
+4. The recipe for a pack, the tuning system and every musical fact that still needs a musician's eye are in
+   [WORLD_PACKS.md](WORLD_PACKS.md). RESEARCH.md has no source for either tradition, so they are assumptions.
+
+**Tests**
+
+- New Vitest files, 39 tests: `tests/tuning15.test.ts` (shrutis, just ratios, equal temperament untouched, MIDI and
+  MusicXML round trips) and `tests/world15.test.ts` (scales, strokes per cycle, the shape of the tune, the refrain,
+  the gong cycle, 12 whole-song fingerprints, the recipe page against the code).
+- `npx vitest run`: 617 passed, 1 skipped, 53 files, 46 s. No older fingerprint changed. `npx tsc -b` clean;
+  `npx oxlint` 35 warnings (unchanged).
+- Browser audio group `tuning` (18 checks): every engine within 0.04 cents of the scale; organ, synth and sampler
+  exact. The exporter before and after this phase wrote the same bytes for 21 equal-tempered projects.
+- UI group `world`: tunings chosen and edited, a maqam song built and played, a gamelan style chosen, and a gamelan piece
+  asked for in words.
+
+**Not done / limitations**
+
+- One scale and one tuning per project: no change of maqam or pathet inside a song. No irama.
+- The shehnai stands in for the mizmar and the bansuri for the suling. Drums and recorded audio are not retuned.
+- MTS-ESP is not supported (it needs a native plug-in). MusicXML can only write quarter tones.
+- The facts listed in WORLD_PACKS.md are not checked by a musician yet.
+
+### Phase 16: plan
+
+Guide vocal (FEATURES.md F16.1; PROMPTS.md Phase 16). F16.2, singing voice synthesis, is not in scope.
+
+1. A new model, `guide`, in the wind / voice engine: one voiced source and one noise source through five formant bands,
+   so it runs in the same graph live and offline and every wind control still works.
+   - `src/studio/instruments/phones.ts` (pure): the formants of each vowel, and for each consonant the place, the
+     closure or murmur, the burst or hiss and the breath after it. A planner turns a syllable, its length and its
+     neighbours into a timeline. The consonant is sung before the beat, so the vowel starts on the note.
+   - `src/studio/instruments/sing.ts` (pure): which sounds each note of a track sings. Words that go over several
+     notes are analysed as whole words with `theory/prosody.ts` (a Tamil k between vowels is a g); "_" holds the vowel.
+     A track without words sings one vowel, or the names of the swaras.
+   - `src/studio/instruments/guide.ts`: the timeline as Web Audio nodes: pitch with the gamaka curve, delayed vibrato,
+     breath, formant movement between vowels.
+2. Two presets, Guide Voice (higher) and Guide Voice (lower), labelled as a guide and not a singer.
+3. "Add guide vocal" in the Lyrics panel and "add a guide vocal" in the Assistant: a track that sings the tune, moved
+   by octaves to where the voice is comfortable, updated from the tune when asked again. Its stem can be exported
+   on its own.
+4. Tests: pitch by YIN within 25 cents, vowels on the note starts, the vowels told apart by their formants, silence in
+   the closures; every sound the prosody module can produce has an entry; the plan is monotonic for random syllables.
+
+No schema bump and no new dependency are planned.
+
+### Phase 16: guide vocal
+
+Done on 2026-12-31. Not committed. No project schema bump and no new runtime dependency. F16.2 (singing voice
+synthesis) was not started, as asked.
+
+**What was built**
+
+1. The voice (`src/studio/instruments/phones.ts`, `sing.ts`, `guide.ts`), a new model in the wind and voice engine:
+   - Each syllable becomes a timeline: consonants with their closure or murmur, burst or hiss and breath, then the
+     vowel, with the five formant bands moving between them. Consonants are sung before the beat, in the time of the
+     note before, so the vowel starts on the note.
+   - It sings the words on the notes (`StudioNote.ly`), one vowel, or the names of the swaras. A word over several
+     notes is read as a whole word by `theory/prosody.ts`, so a Tamil k between vowels is sung as a g. "_" holds the
+     vowel, and what closes the syllable waits for its last note.
+   - Pitch follows the note and its gamaka curve, with delayed vibrato (held back while a gamaka moves), a slide
+     between joined notes and a breath before a phrase that follows a rest.
+   - Two presets, Guide Voice (higher) and Guide Voice (lower). It works in every tuning, on any track, live and in
+     exports.
+2. The guide vocal track (`src/studio/guideVocal.ts`, `ui/GuideVocal.tsx` in the Lyrics card of the Generate tab):
+   - "Add guide vocal" copies a tune as one line (the top note of a chord) onto a track of its own, in the voice and the
+     octave it is most comfortable in. The words and gamakas come along.
+   - The guide follows the tune through every edit, words included, in the same undo step. Once its notes are changed by
+     hand it stays as it is, and the panel offers to update it.
+   - "Save as WAV" writes the guide alone, as long as the song, for the singer.
+   - The track points at its tune (`Track.guideOf`, optional; older builds ignore it). It is not taken for the lead, a
+     player does not write it and the arrangement check skips it.
+3. Assistant: "add a guide vocal", "sing the swaras", "add a guide vocal in a male voice", "mettu paadu"; and "mute the
+   guide vocal" like any other track.
+4. Everywhere the user meets it, it is called a guide and not a singer.
+
+**Assumptions for the developer to check**
+
+- Formants, burst and hiss frequencies and timings are general phonetics values, written from memory and checked by
+  measuring the output. RESEARCH.md has no source for them.
+- The comfortable ranges are A3 to E5 for the higher voice and B2 to F#4 for the lower one.
+
+**Tests**
+
+- New Vitest files, 21 tests: `tests/guide16.test.ts` (every sound the prosody module can name is there, 4000 random
+  plans stay in order, words over notes, holds, breaths, swara names) and `tests/guidevocal16.test.ts` (the track in
+  every style, range, following and not following the tune, saving, 21 ways to ask for it).
+- Browser audio group `voice` (13 checks), measured on the rendered sound: pitch by YIN within 0.1 cents of the note
+  on the median and within 2.5 cents for 95% of the frames of a held note (the limit in PROMPTS.md is 25); vowels start
+  within 24 ms of the beat, at a note a second and at 300 ms a note; voiceless stops fall at least 35 dB before the
+  vowel, nasals and liquids 11 to 24 dB; s and sh hiss in different places; all five vowels are told apart by their first two
+  formants and are within 1.5 dB of each other; a rest is silent; two renders are the same.
+- UI group `guide` (11 checks): the guide is added, follows new words and one undo, changes voice, is changed by hand and
+  updated, saved as a WAV, and asked for in the Assistant.
+- `npx vitest run`: 638 passed, 1 skipped (it needs Python), 55 files, 45 s. No older fingerprint changed. `npx tsc -b`
+  clean; `npx oxlint` 35 warnings (unchanged).
+- `npm run test:ui`: 181 of 181 (153 s). `npm run test:audio`: 173 checks. One failed at first: the filter sweep heard
+  live against the export (136 of 165 windows within 1 dB). It failed the same way on the code before this phase. The
+  fault was in the check, whose recording of live playback jittered from block to block. The check now records in an
+  AudioWorklet that counts samples (`src/studio/selftestCapture.ts`), and all 165 windows are within 0.3 dB. Its limit
+  went up from 90% to 98% of the windows.
+- Performance (dev laptop): three renders of 5 s with the guide voice took 1.8 s. The 1.4 fixture (119.4 s) rendered in
+  20.8 s (budget 30 s); its mastered export measured -14.00 LUFS and -2.92 dBTP, and the MP3 took 9.7 s to encode. 32
+  frozen tracks played with 0 underruns in 6.0 s; unfrozen, with three inserts each, 381 underruns in 8.1 s (as before).
+  Android not measured.
+- Bundle: main JS 507 kB gzip, 64 kB more than at Phase 11 over Phases 13, 15 and 16 (the budget is 150 kB a phase).
+
+**Not done / limitations**
+
+- It is a synthetic voice with plain vowels: good for learning a tune, not for a release. One mouth: only the top note
+  of a chord is sung.
+- Hindi words are not read (the prosody module has no Hindi). Latin e and o have the limits of Phase 13.
+- The comfortable range is judged by the notes, not by the gamakas.
+
+### Phase 17: plan
+
+Workflow parity (FEATURES.md F17.1-F17.5; PROMPTS.md Phase 17), in the order the prompt gives:
+
+1. Arranger track (F17.2): a lane of section blocks above the chords. Drag a block to move the section with every track;
+   repeat, trim, rename, insert, delete, loop and hear it from a small menu. It uses `src/studio/sections.ts` (Phase 13)
+   as it is.
+2. Project templates (F17.4, `src/studio/templates.ts`): a chooser by film situation and style. A template sets the
+   tracks with their players and sounds, the sections with their energy, tempo, raga and mix, and has no notes; the
+   parts can be written at once. The user can keep any project as a template of their own.
+3. Live loops (F17.1, `src/studio/live.ts`, pure): a grid of tracks by scenes, where a cell is what a track plays in a
+   section, or one of its drum patterns. A launch waits for the next sama, anga, bar or beat. A live set is a list of
+   stretches per track, turned into an ordinary project with the functions of the arranger, so the engine, the mixer and
+   the automation work as they do in the arrange view and the performance can be written to the timeline as it was
+   heard.
+4. Score PDF (F17.3, `src/studio/sheet/`): staff notation with swaras, words and chords, or swara notation with tala
+   marks, for one track. A small PDF writer of our own: notation symbols are drawn as shapes, Latin text uses the
+   standard PDF fonts, and Indian scripts are drawn by the browser and placed as images, so no font and no
+   dependency is added.
+5. Play surface (F17.5, `ui/PlaySurface.tsx`): pads with the raga's notes and glide strips that bend between them, for
+   several fingers, playing the selected track live and recording into it.
+
+No schema bump and no new dependency are planned.

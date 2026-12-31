@@ -1,6 +1,6 @@
 // SwaraSense Studio: a multitrack, offline DAW view (timeline + editor / mixer / generator / export dock).
 import { useEffect, useRef, useState } from 'react';
-import { Play, Pause, Square, SkipBack, Circle, Repeat, Undo2, Redo2, Timer, FilePlus2, FolderOpen, Save, Mic, Headphones, ZoomIn, ZoomOut, Gauge, History } from 'lucide-react';
+import { Play, Pause, Square, SkipBack, Circle, Repeat, Undo2, Redo2, Timer, FilePlus2, FolderOpen, Save, Mic, Headphones, ZoomIn, ZoomOut, Gauge, History, LayoutTemplate } from 'lucide-react';
 import { useStore } from '../../state/store';
 import { saveBlob } from '../../platform/platform';
 import { noteName } from '../../theory/swaras';
@@ -14,11 +14,19 @@ import { useStudio, updateTrack, findRegion, splitRegionAt, duplicateRegion, typ
 import { wireEngine, useEngineState, usePosition } from './hooks';
 import { Timeline } from './Timeline';
 import { TempoMapPanel } from './TempoMap';
+import { TemplateDialog } from './TemplateDialog';
+import { TuningPanel } from './TuningPanel';
+import { tuningModeOf } from '../tuning';
 import { tempoOf } from '../tempo';
 import { RegionEditor } from './PianoRoll';
 import { Mixer } from './Mixer';
 import { GeneratePanel } from './GeneratePanel';
+import { AssistantPanel } from './AssistantPanel';
+import { useMyStyle } from '../personal';
 import { PlayerPanel } from './PlayerPanel';
+import { LiveClock, LivePanel } from './LivePanel';
+import { useLive } from './liveStore';
+import { PlaySurface } from './PlaySurface';
 import { ExportPanel } from './ExportPanel';
 import { SoundBrowser } from './SoundBrowser';
 import { InstrumentEditor } from './InstrumentEditor';
@@ -37,7 +45,8 @@ const SNAPS: Snap[] = ['off', 'bar', 'beat', '1/2', '1/4', '1/8', '1/16', '1/3',
 const SNAP_LABELS: Partial<Record<Snap, string>> = { '1/3': '1/3 (tisra)', '1/6': '1/6 (tisra x2)', '1/5': '1/5 (khanda)', '1/10': '1/10 (khanda x2)', '1/7': '1/7 (misra)', '1/14': '1/14 (misra x2)' };
 const PANELS: { id: Panel; label: string }[] = [
   { id: 'editor', label: 'Editor' }, { id: 'sounds', label: 'Sounds' }, { id: 'instrument', label: 'Instrument' }, { id: 'mixer', label: 'Mixer' },
-  { id: 'player', label: 'Player' }, { id: 'generate', label: 'Generate' }, { id: 'master', label: 'Master & export' },
+  { id: 'player', label: 'Player' }, { id: 'generate', label: 'Generate' }, { id: 'assistant', label: 'Assistant' },
+  { id: 'live', label: 'Live loops' }, { id: 'surface', label: 'Play surface' }, { id: 'master', label: 'Master & export' },
 ];
 
 function fileSafe(s: string) { return s.replace(/[^\w\- ]+/g, '').trim().replace(/\s+/g, '-') || 'project'; }
@@ -48,7 +57,9 @@ export function StudioView() {
   const { past, future, lastLabel, snap, zoom, panel, setView, edit, undo, redo, dirty } = useStudio();
   const toast = useStore((s) => s.toast);
   const { playing, recording, monitoring, preparing } = useEngineState();
+  const live = useLive((s) => s.status === 'playing');
   const [tempoOpen, setTempoOpen] = useState(false);
+  const [tuningOpen, setTuningOpen] = useState(false);
   const pos = usePosition();
   const openRef = useRef<HTMLInputElement>(null);
   const [recErr, setRecErr] = useState('');
@@ -80,10 +91,11 @@ export function StudioView() {
   useEffect(() => { const id = setTimeout(bakeSoon, 300); return () => clearTimeout(id); }, [project]);
 
   // the sound library (user presets, packs, samples) lives in IndexedDB; load it once
-  useEffect(() => { if (!useLibrary.getState().ready) void initLibrary(); }, []);
+  useEffect(() => { if (!useLibrary.getState().ready) void initLibrary(); void useMyStyle.getState().load(); }, []);
 
   const secs = beatsToSeconds(project, pos);
   const raga = getRaga(project.ragaId);
+  const tuningMode = tuningModeOf(project);
 
   const play = () => { if (playing) studioEngine.pause(); else void studioEngine.play(); };
 
@@ -162,7 +174,7 @@ export function StudioView() {
   useEffect(() => {
     if (!midiListen || !midiInputSupported()) return;
     let stop: (() => void) | null = null, live = true;
-    void listenMidiNotes((n) => captured.current.push({ ...n, ...(studioEngine.playing ? { beat: studioEngine.position } : {}) }))
+    void listenMidiNotes((n) => captured.current.push({ ...n, ...(studioEngine.playing && !studioEngine.live ? { beat: studioEngine.position } : {}) }))
       .then((s) => { if (live) stop = s; else s(); }).catch(() => {});
     return () => { live = false; stop?.(); };
   }, [midiListen]);
@@ -236,6 +248,7 @@ export function StudioView() {
     } catch (e) { toast((e as Error).message, 'error'); }
   };
 
+  const [templatesOpen, setTemplatesOpen] = useState(false);
   const newProject = () => {
     if (dirty && !confirm('Start a new project? Unsaved changes stay in Undo history only.')) return;
     studioEngine.stop();
@@ -285,10 +298,11 @@ export function StudioView() {
   const end = projectEnd(project);
 
   return (
-    <div className="studio" ref={rootRef}>
+    <div className={`studio panel-${panel}`} ref={rootRef}>
       <div className="st-toolbar">
         <div className="st-group">
           <button className="st-btn" title="New project" onClick={newProject}><FilePlus2 size={17} /></button>
+          <button className="st-btn" title="New from a template" aria-haspopup="dialog" onClick={() => setTemplatesOpen(true)}><LayoutTemplate size={17} /></button>
           <button className="st-btn" title="Open project (.swarastudio.json)" onClick={() => openRef.current?.click()}><FolderOpen size={17} /></button>
           <button className="st-btn" title="Save project (Ctrl+S)" onClick={() => void save()}><Save size={17} />{dirty && <i className="st-dot" />}</button>
           <input ref={openRef} type="file" accept=".json,application/json" hidden onChange={(e) => { const f = e.target.files?.[0]; if (f) void open(f); e.target.value = ''; }} />
@@ -311,9 +325,11 @@ export function StudioView() {
           <button className={`st-btn ${monitoring ? 'on' : ''}`} aria-pressed={monitoring} title="Hear the microphone through the speakers (use headphones)" onClick={() => void toggleMonitor()}><Headphones size={17} /></button>
         </div>
         <div className="st-lcd" title="Position: bar.beat.sixteenth and minutes:seconds">
-          <b>{formatBarsBeats(project, pos)}</b>
-          <span>{Math.floor(secs / 60)}:{(secs % 60).toFixed(1).padStart(4, '0')}</span>
-          {project.tempoMap?.length ? <span title="Tempo at the playhead">{tempoOf(project).bpmAt(pos).toFixed(1)} BPM</span> : null}
+          {live ? <LiveClock project={project} /> : <>
+            <b>{formatBarsBeats(project, pos)}</b>
+            <span>{Math.floor(secs / 60)}:{(secs % 60).toFixed(1).padStart(4, '0')}</span>
+            {project.tempoMap?.length ? <span title="Tempo at the playhead">{tempoOf(project).bpmAt(pos).toFixed(1)} BPM</span> : null}
+          </>}
           {recording && <em className="st-recflag"><Mic size={12} /> REC</em>}
           {baking > 0 && <em className="st-prepflag" title="Baking time-stretched or pitch-edited audio from its original recording">Processing audio…</em>}
           {preparing && <em className="st-prepflag" title="Rendering instrument samples before playback">Preparing sounds {preparing[0]}/{preparing[1]}</em>}
@@ -333,10 +349,13 @@ export function StudioView() {
           </label>
           <label className="st-field" title="Sa (tonic) — sets swara labels, raga snapping and generated parts">Sa
             <select value={project.tonicMidi} onChange={(e) => set('Tonic', (p) => ({ ...p, tonicMidi: Number(e.target.value) }))}>
-              {Array.from({ length: 12 }, (_, i) => 55 + i).map((m) => <option key={m} value={m}>{noteName(m % 12)}</option>)}
+              {[...new Set([...Array.from({ length: 12 }, (_, i) => 55 + i), project.tonicMidi])].sort((a, b) => a - b).map((m) => <option key={m} value={m}>{noteName(m % 12)}</option>)}
             </select>
           </label>
-          <span className="st-raga" title="Raga used for swara labels and snapping (change it in Generate)">{raga.name}</span>
+          <span className="st-popwrap">
+            <button className="st-raga" aria-expanded={tuningOpen} title="Raga used for swara labels and snapping (change it in Generate). Click for its tuning." onClick={() => setTuningOpen(!tuningOpen)}>{raga.name}{tuningMode === 'equal' ? '' : <small> {tuningMode === 'just' ? 'just' : tuningMode === 'scale' ? 'own tuning' : 'custom tuning'}</small>}</button>
+            {tuningOpen && <TuningPanel project={project} onClose={() => setTuningOpen(false)} />}
+          </span>
         </div>
         <div className="st-group st-right">
           <label className="st-field" title="Grid / snap">Snap
@@ -347,6 +366,7 @@ export function StudioView() {
         </div>
       </div>
       {recErr && <div className="st-banner">{recErr}</div>}
+      {templatesOpen && <TemplateDialog onClose={() => setTemplatesOpen(false)} />}
       <div className="st-name">
         <input value={project.name} size={Math.max(12, Math.min(60, project.name.length + 2))} aria-label="Project name" onChange={(e) => set('Rename project', (p) => ({ ...p, name: e.target.value }), 'name')} />
         <span className="muted">{project.tracks.length} tracks · {Math.round(beatsToSeconds(project, end))} s · {lastLabel ? `last edit: ${lastLabel}` : 'no edits yet'}</span>
@@ -365,6 +385,9 @@ export function StudioView() {
           {panel === 'mixer' && <Mixer />}
           {panel === 'player' && <PlayerPanel />}
           {panel === 'generate' && <GeneratePanel />}
+          {panel === 'assistant' && <AssistantPanel />}
+          {panel === 'live' && <LivePanel />}
+          {panel === 'surface' && <PlaySurface />}
           {panel === 'master' && <ExportPanel />}
         </div>
       </div>

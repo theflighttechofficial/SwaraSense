@@ -1,0 +1,241 @@
+{
+  "schema": 1,
+  "id": "maqamSamai",
+  "name": "Taqsim and sama'i",
+  "group": "World: Arabic maqam",
+  "blurb": "An instrumental in the ten-count sama'i: a free oud taqsim, then four parts, each followed by the same refrain.",
+  "feel": "Graceful and long-breathed: the ten counts fall 3+2+2+3, oud, qanun and ney share the refrain, and each part climbs higher.",
+  "tempo": {
+    "min": 96,
+    "max": 140,
+    "default": 116
+  },
+  "meter": {
+    "talas": [
+      "samai"
+    ],
+    "nadai": [
+      4
+    ],
+    "swing": 0,
+    "groove": "straight"
+  },
+  "forms": [
+    {
+      "id": "full",
+      "name": "Taqsim, four parts and refrain",
+      "sections": [
+        {
+          "kind": "alapana",
+          "name": "Taqsim",
+          "lines": 2,
+          "energy": 0.2,
+          "players": [
+            "melody"
+          ]
+        },
+        {
+          "kind": "charanam",
+          "name": "Part 1",
+          "lines": 4,
+          "energy": 0.45,
+          "players": [
+            "melody",
+            "counter",
+            "bass",
+            "perc"
+          ]
+        },
+        {
+          "kind": "pallavi",
+          "name": "Refrain",
+          "lines": 4,
+          "energy": 0.6
+        },
+        {
+          "kind": "charanam",
+          "name": "Part 2",
+          "lines": 4,
+          "energy": 0.55,
+          "players": [
+            "melody",
+            "counter",
+            "bass",
+            "perc"
+          ]
+        },
+        {
+          "kind": "pallavi",
+          "name": "Refrain",
+          "lines": 4,
+          "energy": 0.65
+        },
+        {
+          "kind": "charanam",
+          "name": "Part 3",
+          "lines": 4,
+          "energy": 0.65,
+          "players": [
+            "melody",
+            "counter",
+            "bass",
+            "perc"
+          ]
+        },
+        {
+          "kind": "pallavi",
+          "name": "Refrain",
+          "lines": 4,
+          "energy": 0.7
+        },
+        {
+          "kind": "charanam",
+          "name": "Part 4",
+          "lines": 4,
+          "energy": 0.8,
+          "players": [
+            "melody",
+            "counter",
+            "bass",
+            "perc"
+          ]
+        },
+        {
+          "kind": "pallavi",
+          "name": "Last refrain",
+          "lines": 4,
+          "energy": 0.75
+        }
+      ]
+    },
+    {
+      "id": "short",
+      "name": "Two parts and refrain",
+      "sections": [
+        {
+          "kind": "charanam",
+          "name": "Part 1",
+          "lines": 4,
+          "energy": 0.5,
+          "players": [
+            "melody",
+            "counter",
+            "bass",
+            "perc"
+          ]
+        },
+        {
+          "kind": "pallavi",
+          "name": "Refrain",
+          "lines": 4,
+          "energy": 0.6
+        },
+        {
+          "kind": "charanam",
+          "name": "Part 2",
+          "lines": 4,
+          "energy": 0.65,
+          "players": [
+            "melody",
+            "counter",
+            "bass",
+            "perc"
+          ]
+        },
+        {
+          "kind": "pallavi",
+          "name": "Refrain",
+          "lines": 4,
+          "energy": 0.7
+        }
+      ]
+    }
+  ],
+  "players": {
+    "melody": {
+      "style": "sayr",
+      "complexity": [
+        0.3,
+        0.6
+      ],
+      "intensity": [
+        0.4,
+        0.65
+      ],
+      "instrument": "world.oud"
+    },
+    "hook": {
+      "style": "heterophony",
+      "complexity": [
+        0.3,
+        0.55
+      ],
+      "intensity": [
+        0.45,
+        0.7
+      ],
+      "instrument": "world.ney"
+    },
+    "counter": {
+      "style": "heterophony",
+      "complexity": [
+        0.2,
+        0.5
+      ],
+      "intensity": [
+        0.35,
+        0.6
+      ],
+      "instrument": "world.qanun"
+    },
+    "bass": {
+      "style": "player",
+      "complexity": [
+        0.1,
+        0.35
+      ],
+      "intensity": [
+        0.35,
+        0.6
+      ],
+      "instrument": "ebass.upright"
+    },
+    "perc": {
+      "style": "iqa",
+      "complexity": [
+        0.35,
+        0.65
+      ],
+      "intensity": [
+        0.4,
+        0.65
+      ],
+      "instrument": "kit.arabic"
+    }
+  },
+  "chords": {
+    "mode": "drone"
+  },
+  "gamaka": {
+    "style": "film",
+    "depth": 0.45
+  },
+  "melody": {
+    "feel": "calm",
+    "hook": "aaa-resolve",
+    "register": "mid"
+  },
+  "mix": {
+    "reverb": 0.32,
+    "drone": false
+  },
+  "scales": [
+    "maqam-rast",
+    "maqam-bayati",
+    "maqam-hijaz"
+  ],
+  "notes": [
+    "Assumption to check: maqam intervals and iqa' strokes are the common textbook ones (docs/WORLD_PACKS.md); RESEARCH.md has no source for them.",
+    "Assumption to check: a sama'i has four parts (khana), each followed by the refrain (taslim); the last part is usually in a faster metre, which is not modelled."
+  ]
+}

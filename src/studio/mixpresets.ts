@@ -7,12 +7,13 @@
 //   - 3.0 (Phase 10): quick mixes also put the drums in a stack bus with gentle glue compression, and dance mixes duck
 //     the bass under it (a sidechain compressor); the vocal chain adds inserts, a plate bus and delay throws.
 import { parsePlayer } from '../compose/part';
+import { isSinger } from './instruments/sing';
 import { newBus, type AutoPoint, type Bus, type FxSlot, type MasterMix, type Project, type Track, type TrackMix } from './model';
 
 export type MixRole = 'lead' | 'vocal' | 'counter' | 'pad' | 'bass' | 'arp' | 'drums' | 'drone' | 'other';
 
 export function roleOf(t: Track): MixRole {
-  if (t.kind === 'audio') return 'vocal';
+  if (t.kind === 'audio' || isSinger(t)) return 'vocal';
   if (t.kind === 'drums') return 'drums';
   if (t.instrument === 'tanpura') return 'drone';
   const r = t.role;

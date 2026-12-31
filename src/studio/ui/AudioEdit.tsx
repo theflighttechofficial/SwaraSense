@@ -3,7 +3,8 @@
 import { useRef, useState } from 'react';
 import { follows, sourceOfBeat } from '../audio/warp';
 import { fixDrift, flexCurve, segmentNotes, setEdit, type FlexEdit, type FlexNote } from '../audio/flex';
-import { detectPitch, type PitchTrack } from '../tune';
+import { detectPitch, nearestAllowed, type PitchTrack } from '../tune';
+import { tunedPcs } from '../tuning';
 import { cacheBuffer, getClipBlob, loadBuffer, peaksOf, putClip } from '../clips';
 import { unlockAudio } from '../../engine/context';
 import { getRaga, labelFor } from '../../theory/ragas';
@@ -110,7 +111,7 @@ export function FlexPitch({ track, region, project }: { track: Track; region: Re
     setFlex(label, (g) => ({ flex: { ...g, notes: setEdit(g.notes ?? [], { t0: x.t0, t1: x.t1, shift: old?.shift ?? 0, ...(old?.flatten ? { flatten: old.flatten } : {}), ...patch }) } }), merge);
   };
   const tonic = project.tonicMidi;
-  const pcs = raga.notes;
+  const pcs = tunedPcs(project);
 
   if (!data) {
     return (
@@ -142,8 +143,8 @@ export function FlexPitch({ track, region, project }: { track: Track; region: Re
     if (!d) return;
     const x = data.notes[d.i];
     const raw = d.shift0 + (d.y0 - e.clientY) / pxPerSemi;
-    // to the nearest raga note (or any semitone with Alt): the centre lands on a whole note
-    const target = d.free || e.altKey ? Math.round((x.centre + raw) * 10) / 10 : nearestIn(x.centre + raw, tonic, pcs);
+    // to the nearest raga note where the song tunes it (Alt: free): the centre lands on it
+    const target = d.free || e.altKey ? Math.round((x.centre + raw) * 10) / 10 : nearestAllowed(x.centre + raw, tonic, pcs);
     setNote(x, { shift: target - x.centre }, 'Move note', `flexmove-${region.id}-${d.i}`);
   };
   // every note's centre onto the raga; a flatten already set on a note stays
@@ -161,7 +162,7 @@ export function FlexPitch({ track, region, project }: { track: Track; region: Re
       </div>
       <svg ref={svgRef} className="st-flex-svg" viewBox={`0 0 ${W} ${H}`} width={W} height={H} onPointerMove={onMove} onPointerUp={() => { drag.current = null; }}>
         {Array.from({ length: hi - lo + 1 }, (_, k) => lo + k).map((m) => (
-          <line key={m} x1={0} x2={W} y1={Y(m)} y2={Y(m)} className={pcs.includes((((m - tonic) % 12) + 12) % 12) ? 'in' : ''} />
+          <line key={m} x1={0} x2={W} y1={Y(m)} y2={Y(m)} className={raga.notes.includes((((m - tonic) % 12) + 12) % 12) ? 'in' : ''} />
         ))}
         <path d={line.join(' ')} className="st-flex-line" />
         {data.notes.map((x, i) => {
@@ -188,16 +189,6 @@ export function FlexPitch({ track, region, project }: { track: Track; region: Re
       </div>
     </div>
   );
-}
-
-/** Nearest note of the raga (pitch classes from the tonic) to a fractional MIDI pitch. */
-function nearestIn(m: number, tonic: number, pcs: number[]): number {
-  let best = Math.round(m), d = Infinity;
-  for (let c = Math.floor(m) - 6; c <= Math.ceil(m) + 6; c++) {
-    if (!pcs.includes((((c - tonic) % 12) + 12) % 12)) continue;
-    if (Math.abs(c - m) < d) { d = Math.abs(c - m); best = c; }
-  }
-  return best;
 }
 
 const GRIDS: { id: Snap | 'grid'; name: string }[] = [
@@ -385,7 +376,7 @@ export function VocalTools({ track, project }: { track: Track; project: Project 
   const [steps, setSteps] = useState(HARMONY_INTERVALS[0].steps);
   const [busy, setBusy] = useState<string | null>(null);
   const raga = getRaga(project.ragaId);
-  const pcs = [...new Set(raga.notes.map((n) => ((n % 12) + 12) % 12))];
+  const pcs = tunedPcs(project);
   const makeHarmony = async () => {
     const regions = track.regions.filter((r) => r.audio);
     if (!regions.length) return;

@@ -1,6 +1,7 @@
 // Studio state: the open project, selection, view settings and snapshot undo/redo.
 // Projects are immutable values; every edit produces a new project object, so undo is a stack of references.
 import { create } from 'zustand';
+import { followTune } from './guideVocal';
 import { blankProject, migrateProject, projectForFile, secondsBetween, uid, type Project, type Region, type Track } from './model';
 import { meterOf } from './tempo';
 import { shiftFlexStart } from './audio/warp';
@@ -11,7 +12,7 @@ const UNDO_LIMIT = 120;
 export type Snap = 'off' | 'bar' | 'beat' | '1/2' | '1/4' | '1/8' | '1/16' | '1/3' | '1/6' | '1/5' | '1/7' | '1/10' | '1/14';
 export const SNAP_BEATS: Record<Snap, number> = { off: 0, bar: -1, beat: 1, '1/2': 0.5, '1/4': 0.25, '1/8': 0.125, '1/16': 0.0625, '1/3': 1 / 3, '1/6': 1 / 6, '1/5': 1 / 5, '1/7': 1 / 7, '1/10': 1 / 10, '1/14': 1 / 14 };
 
-export type Panel = 'editor' | 'sounds' | 'instrument' | 'mixer' | 'player' | 'generate' | 'master';
+export type Panel = 'editor' | 'sounds' | 'instrument' | 'mixer' | 'player' | 'generate' | 'assistant' | 'live' | 'surface' | 'master';
 
 export interface StudioState {
   project: Project;
@@ -71,7 +72,8 @@ export const useStudio = create<StudioState>((set, get) => ({
 
   edit: (label, fn, merge) => {
     const s = get();
-    const next = fn(s.project);
+    // a guide vocal goes on singing the tune when the tune changes (3.0, Phase 16)
+    const next = followTune(s.project, fn(s.project));
     if (next === s.project) return;
     const stamped = { ...next, updatedAt: Date.now() };
     const now = Date.now();
