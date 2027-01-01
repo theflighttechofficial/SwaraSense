@@ -1,0 +1,85 @@
+/* The play surface (Phase 17): pads, keys and strings with the notes of the raga. --u is the smaller side of a cell. */
+.st-surf { display: flex; flex-direction: column; height: 100%; min-height: 0; background: var(--s-bg); color: var(--s-ink); font-size: 13px; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
+.st-surf.fill { position: fixed; inset: 0; z-index: 45; height: auto; box-sizing: border-box; padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+.st-sf-bar { display: flex; align-items: center; gap: 10px; padding: 6px 10px; background: var(--s-panel); flex: none; }
+.st-sf-tools { display: flex; align-items: center; gap: 12px; flex: 1; min-width: 0; padding: 2px; overflow-x: auto; scrollbar-width: none; }
+.st-sf-tools::-webkit-scrollbar { display: none; }
+.studio .st-sf-track select { max-width: 190px; }
+.st-sf-num { min-width: 18px; text-align: center; font-family: var(--mono); color: var(--s-ink); }
+.st-sf-acts { display: flex; align-items: center; gap: 6px; flex: none; }
+.st-sf-acts .st-sf-rec svg { color: #ff6b62; }
+.st-sf-acts .st-sf-rec.on { background: var(--s-rec); border-color: var(--s-rec); color: #fff; animation: st-pulse 1s infinite; }
+.st-sf-acts .st-sf-rec.on svg { color: #fff; }
+.st-sf-acts .st-sf-pop { left: auto; right: 0; min-width: 0; width: max-content; max-width: min(92vw, 380px); display: flex; flex-direction: column; gap: 8px; }
+.st-sf-pop h4:first-child { margin-top: 0; }
+.st-sf-pop h4 { margin: 6px 0 0; }
+.st-sf-pop .st-inline { justify-content: space-between; gap: 14px; color: var(--s-ink); font-size: 12.5px; }
+.st-sf-pop .st-check { font-size: 12.5px; gap: 7px; }
+.st-sf-says { margin: 0; padding: 0 12px 5px; background: var(--s-panel); border-bottom: 1px solid var(--s-line); color: var(--s-ink2); font-size: 11.5px; line-height: 16px; min-height: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: none; }
+.st-sf-none { padding: 26px; text-align: center; color: var(--s-ink2); }
+
+.st-sf-area { position: relative; flex: 1; min-height: 0; margin: 5px 7px 7px; }
+.st-sf-field { position: absolute; inset: 0; display: flex; flex-direction: column; touch-action: none; cursor: pointer; }
+.st-sf-field canvas { position: absolute; inset: 0; z-index: 2; width: 100%; height: 100%; pointer-events: none; }
+.st-sf-row { flex: 1 1 0; min-height: 0; display: flex; }
+.st-sf-pad, .st-sf-gap { position: relative; box-sizing: border-box; flex: 1 1 0; min-width: 0; margin: 2.5px; }
+.st-sf-pad { --c: #8d92ab; display: grid; place-items: center; border-radius: 11px; overflow: hidden; color: var(--s-ink);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--c) 11%, #1b1c22), color-mix(in srgb, var(--c) 24%, #1b1c22)); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--c) 30%, transparent), inset 0 1px 0 rgb(255 255 255 / 8%); }
+.st-sf-pad.sa { --c: var(--s-accent); }
+.st-sf-pad.pa { --c: var(--s-sel); }
+.st-sf-pad:is(.sa, .pa) { background: linear-gradient(180deg, color-mix(in srgb, var(--c) 24%, #1b1c22), color-mix(in srgb, var(--c) 42%, #1b1c22)); }
+.st-sf-field .swara { font-size: clamp(16px, calc(var(--u) * .34), 32px); pointer-events: none; }
+.st-sf-pad[data-on] { color: #15161b; background: color-mix(in srgb, var(--c) 72%, #fff); box-shadow: 0 0 22px color-mix(in srgb, var(--c) 65%, transparent); z-index: 1; }
+.st-sf-way { position: absolute; top: 4px; right: 7px; font-style: normal; font-size: 12px; opacity: .7; cursor: help; }
+.st-sf-field kbd { position: absolute; left: 6px; bottom: 5px; min-width: 15px; text-align: center; font: 600 10px/15px var(--mono); border-radius: 4px; background: rgb(0 0 0 / 34%); color: rgb(255 255 255 / 82%); pointer-events: none; }
+
+/* keys: ivory, named at the lower end, where they are pressed */
+.st-sf-field.keys .st-sf-pad { --c: #b9b2a0; margin: 2px 1px; border-radius: 4px 4px 9px 9px; place-items: end center; padding-bottom: clamp(8px, calc(var(--u) * .22), 22px); color: #2a2823;
+  background: linear-gradient(180deg, #cfcabc, #f3f0e6 22%, #ece8dc 88%, #d3cdbd); box-shadow: inset 0 0 0 1px rgb(0 0 0 / 30%), 0 2px 0 #0c0d0f; }
+.st-sf-field.keys .st-sf-pad.sa { --c: #f2b705; background: linear-gradient(180deg, #d9b145, #ffe08a 22%, #f8d268 88%, #cf9f22); }
+.st-sf-field.keys .st-sf-pad.pa { --c: #4fc7c1; background: linear-gradient(180deg, #8cc9c5, #c9efec 22%, #b5e4e0 88%, #7fbdb9); }
+.st-sf-field.keys .st-sf-pad[data-on] { background: linear-gradient(180deg, var(--c), color-mix(in srgb, var(--c) 82%, #fff)); transform: translateY(2px); box-shadow: inset 0 0 0 1px rgb(0 0 0 / 40%), 0 0 24px color-mix(in srgb, var(--c) 70%, transparent); }
+.st-sf-field.keys kbd { bottom: auto; top: 7px; left: 50%; transform: translateX(-50%); }
+
+/* glide: a neck of dark wood with brass frets and one string */
+.st-sf-strip { position: relative; flex: 1 1 0; min-height: 0; margin: 4px 0; border-radius: 12px; overflow: hidden; background: linear-gradient(180deg, #2a1e16, #3d2b1e 42%, #332419 70%, #221710); box-shadow: inset 0 0 0 1px rgb(255 220 160 / 12%), inset 0 8px 18px rgb(0 0 0 / 35%); }
+.st-sf-strip::before { content: ''; position: absolute; left: 0; right: 0; top: 30%; height: 2px; background: linear-gradient(180deg, #fff4d6, #b99c63); box-shadow: 0 3px 3px rgb(0 0 0 / 45%); z-index: 1; }
+.st-sf-fret { --c: #c79d55; position: absolute; top: 0; bottom: 0; width: min(var(--u), 74px); transform: translateX(-50%); display: grid; place-items: end center; padding-bottom: 5px; box-sizing: border-box; color: #f0e3cd; }
+.st-sf-fret::before { content: ''; position: absolute; top: 0; bottom: calc(clamp(16px, var(--u) * .34, 32px) + 25px); left: 50%; width: 3px; margin-left: -1.5px; border-radius: 2px; background: linear-gradient(90deg, #7c5a26, #ecca85, #8a662d); }
+.st-sf-fret.sa { --c: #f2b705; color: #ffd75e; }
+.st-sf-fret.sa::before { width: 6px; margin-left: -3px; background: linear-gradient(90deg, #a87404, #ffe08a, #b57f08); }
+.st-sf-fret.pa { --c: #4fc7c1; color: #8fe6e1; }
+.st-sf-fret.pa::before { width: 4px; margin-left: -2px; background: linear-gradient(90deg, #2a7f7a, #a8efeb, #2f8a85); }
+.st-sf-fret[data-on] { background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--c) 42%, transparent), transparent); color: #fff; }
+.st-sf-fret .st-sf-way { top: auto; bottom: 7px; right: 1px; }
+.st-sf-fret kbd { left: 50%; bottom: auto; top: 5px; transform: translateX(8px); }
+
+/* the pads of a kit, by kind of drum */
+.st-sf-field.kit .st-sf-pad { padding: 4px 6px; text-align: center; font-size: clamp(11px, calc(var(--u) * .13), 15px); line-height: 1.2; font-weight: 600; overflow-wrap: anywhere; }
+.st-sf-field.kit .st-sf-pad span { pointer-events: none; }
+.st-sf-field.kit .kick { --c: #f2744f; }
+.st-sf-field.kit .snare { --c: #f2b705; }
+.st-sf-field.kit .hat { --c: #4fc7c1; }
+.st-sf-field.kit .cymbal { --c: #7fb2ff; }
+.st-sf-field.kit .tom { --c: #b48cf2; }
+.st-sf-field.kit .hand { --c: #e59a5b; }
+.st-sf-field.kit .perc { --c: #8fce7a; }
+
+@media (max-width: 760px), (max-height: 560px) {
+  .st-sf-bar { gap: 6px; padding: 5px 7px; }
+  .st-sf-bar .st-mini { height: 36px; min-width: 36px; justify-content: center; }
+  .studio .st-sf-bar select { height: 36px; }
+  .st-sf-acts > button > span { display: none; }
+  .st-sf-area { margin: 3px 3px 4px; }
+}
+/* a phone held upright: the track and the buttons, and below them what it looks like */
+@media (max-width: 760px) {
+  .st-sf-bar { flex-wrap: wrap; position: relative; }
+  /* the options hang from the whole bar: under their button they would reach past the left edge */
+  .st-sf-acts .st-popwrap { position: static; }
+  .st-sf-acts .st-sf-pop { top: calc(100% - 2px); right: 7px; }
+  .st-sf-bar .st-sf-track { flex: 1 1 0; min-width: 0; }
+  .studio .st-sf-bar .st-sf-track select { flex: 1 1 0; min-width: 0; width: 0; max-width: none; }
+  .st-sf-tools { order: 3; flex: 1 1 100%; gap: 9px; justify-content: space-between; }
+  :is(.st-sf-track, .st-sf-tools) > .st-sf-word, .st-sf-tools .st-sf-word { display: none; }
+}

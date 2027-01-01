@@ -3,7 +3,7 @@
 // loop), pitched by the distance from the zone's root note plus the note's gamaka curve, through an amplitude envelope,
 // an optional filter with its own envelope, and pan. Zone choice, round robins and drum pads are plain functions so
 // they can be tested without audio.
-import { CURVE_RATE } from '../../generate/gamaka';
+import { followCurve } from '../../engine/curve';
 import type { Patch, SampleZone } from '../model';
 import { fallbackFor } from './kits';
 import { num, str, velCurve, type NoteReq, type Params, type Voice, type VoiceHost } from './realtime';
@@ -79,8 +79,7 @@ export function samplerVoice(h: VoiceHost, P: Params, n: NoteReq, z: SampleZone,
   if (n.curve && n.curve.length >= 2 && z.track !== false) {
     const c = new Float32Array(n.curve.length);
     for (let i = 0; i < c.length; i++) c[i] = n.curve[i] + base;
-    src.detune.setValueAtTime(c[0], t);
-    src.detune.setValueCurveAtTime(c, t, Math.max(0.01, (c.length - 1) / CURVE_RATE));
+    followCurve(src.detune, c, t);
   } else if (n.glideFrom != null && glide > 0.001 && z.track !== false) {
     src.detune.setValueAtTime(base + (n.glideFrom - n.midi) * 100, t);
     src.detune.linearRampToValueAtTime(base, t + glide);

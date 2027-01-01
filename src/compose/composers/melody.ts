@@ -11,6 +11,7 @@ import { tihaiPlan } from '../groove';
 import type { PartNote, PlayerParams, TrackPart } from '../part';
 import { voiceOf, type StyleVoice } from '../personal';
 import { clamp01, clip, drawOf, effOf, EPS, grammarFor, grid, monophonic, pc, phraseBeats, spansOf, strengthAt, tonesOf, velOf, type Span } from './common';
+import { slowPhrase, type SlowHint } from './slow';
 
 export const MELODY_STYLES = [
   { id: 'film', label: 'Film song (sung phrases)' },
@@ -72,16 +73,19 @@ const STYLE_SUB: Record<string, number> = { lyrical: 1, film: 2, folk: 2, fast: 
 /**
  * Writes one phrase from t0 to t1 in a section: onsets, then pitches. Returns the notes and the last pitch. `mine` is
  * the user's own style (Phase 13): it may choose a beat's rhythm or a step instead of the rules here, never the phrase's
- * last note, and on strong counts only among the chord's tones.
+ * last note, and on strong counts only among the chord's tones. From composer version 5 on a slow phrase is written by
+ * slow.ts, and `how` is for that.
  */
-export function phrase(ctx: MusicalContext, params: PlayerParams, at: (t: number) => Span, g: Grammar, t0: number, t1: number, start: number, range: Range, rr: Rng, pr: Rng, style: string, mine: StyleVoice | null = null): { notes: PartNote[]; last: number } {
+export function phrase(ctx: MusicalContext, params: PlayerParams, at: (t: number) => Span, g: Grammar, t0: number, t1: number, start: number, range: Range, rr: Rng, pr: Rng, style: string, mine: StyleVoice | null = null, how?: SlowHint): { notes: PartNote[]; last: number } {
+  if (style === 'lyrical' && (params.version ?? 3) >= 5) return slowPhrase(ctx, params, at, g, t0, t1, start, range, rr, pr, mine, how);
   const draw = drawOf(params);
   const cx = clamp01(params.complexity);
   const nadai = ctx.tala.nadai;
   let sub = STYLE_SUB[style] ?? 2;
   if (cx > 0.6 && sub < 4) sub *= 2;
   if (nadai !== 4) sub = style === 'lyrical' ? 1 : nadai;
-  const breath = Math.min(1, (t1 - t0) / 4);
+  // a singer breathes between two phrases: half a beat from version 5 on, before that only a quarter
+  const v5 = (params.version ?? 3) >= 5, breath = Math.min(1, (t1 - t0) / (v5 ? 2 : 4)), pause = v5 ? Math.min(0.5, breath) : breath * 0.25;
   let onsets: { t: number; st: number }[] = [];
   for (const t of grid(t0, t1 - breath, sub)) {
     const u = draw(rr);
@@ -119,7 +123,7 @@ export function phrase(ctx: MusicalContext, params: PlayerParams, at: (t: number
       p = stepToward(g, cur, tgt, range, draw(pr));
     }
     if (mine && !last) p = mine.next(notes.map((n) => n.p), range, g, o.st >= 0.55 && chordPcs.length ? (x) => chordPcs.includes(pc(x)) : undefined) ?? p;
-    const end = last ? t1 - breath * 0.25 : onsets[i + 1].t;
+    const end = last ? t1 - pause : onsets[i + 1].t;
     notes.push({ t: o.t, d: Math.max(0.1, (end - o.t) * (last ? 1 : 0.95)), p, v: velOf(e, o.st, 0.42, 0.4, 0.1) });
     cur = p;
   });
@@ -147,7 +151,7 @@ export function composeMelody(ctx: MusicalContext, params: PlayerParams, rng: Rn
   if (params.style === 'call') return composeCall(ctx, params, rng);
   if (params.style === 'kriti') return composeKriti(ctx, params, rng);
   if (params.style === 'melisma') return composeMelisma(ctx, params, rng);
-  const style = MELODY_STYLES.some((s) => s.id === params.style) ? params.style : 'film';
+  const style = MELODY_STYLES.some((s) => s.id === params.style) ? params.style : 'film', slow = style === 'lyrical' && (params.version ?? 3) >= 5;
   const g = grammarFor(ctx.raga);
   const rr = rng.fork(1), pr = rng.fork(2), gr = rng.fork(3);
   const mine = voiceOf(params.prior, ctx, () => rng.fork(4));
@@ -166,12 +170,13 @@ export function composeMelody(ctx: MusicalContext, params: PlayerParams, rng: Rn
     const kept = byKind.get(sec.kind);
     const made: { t0: number; notes: PartNote[] }[] = [];
     // structure inside a section: low complexity repeats more (A A A' A), high complexity less (A B A' C)
-    const plan = cx < 0.4 ? ['A', 'A', "A'", 'A'] : cx < 0.75 ? ['A', "A'", 'B', "A'"] : ['A', 'B', "A'", 'C'];
+    // a slow tune asks and answers: every second phrase closes what the one before it left open
+    const plan = slow ? (cx < 0.5 ? ['A', 'B', 'A', "B'"] : ['A', 'B', "A'", 'C']) : cx < 0.4 ? ['A', 'A', "A'", 'A'] : cx < 0.75 ? ['A', "A'", 'B', "A'"] : ['A', 'B', "A'", 'C'];
     const bank = new Map<string, PartNote[]>();
     let k = 0;
     for (let t0 = sec.start; t0 < sec.end - EPS; t0 += L, k++) {
       const t1 = Math.min(sec.end, t0 + L);
-      const reuse = kept?.[k];
+      const reuse = kept?.[k], how: SlowHint = { end: k % 2 ? 'closed' : 'open', like: bank.get('A')?.map((n) => n.t) };
       let notes: PartNote[];
       if (reuse && Math.abs(t1 - t0 - L) < EPS) {
         notes = refit(ctx, at, reuse.notes.map((n) => ({ ...n, t: n.t - reuse.t0 + t0, g: undefined })), range);
@@ -182,14 +187,14 @@ export function composeMelody(ctx: MusicalContext, params: PlayerParams, rng: Rn
           notes = base.map((n) => ({ ...n, t: n.t + t0, g: undefined }));
           if (tag.endsWith("'")) {
             // variation: a new ending from the third-last note on
-            const cut = Math.max(1, notes.length - 3);
+            const cut = slow ? Math.ceil(notes.length / 2) : Math.max(1, notes.length - 3);
             const from = notes[cut]?.t ?? t1;
-            const tail = phrase(ctx, params, at, g, from, t1, notes[cut - 1]?.p ?? cur, range, rr, pr, style, mine).notes;
+            const tail = phrase(ctx, params, at, g, from, t1, notes[cut - 1]?.p ?? cur, range, rr, pr, style, mine, { end: how.end, on: true }).notes;
             notes = [...notes.slice(0, cut), ...tail];
           }
           notes = refit(ctx, at, notes, range);
         } else {
-          notes = phrase(ctx, params, at, g, t0, t1, cur, range, rr, pr, style, mine).notes;
+          notes = phrase(ctx, params, at, g, t0, t1, cur, range, rr, pr, style, mine, how).notes;
           if (Math.abs(t1 - t0 - L) < EPS) bank.set(tag[0], notes.map((n) => ({ ...n, t: n.t - t0 })));
         }
       }

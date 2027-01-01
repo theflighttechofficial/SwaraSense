@@ -143,7 +143,7 @@ describe('the prior keeps the players\' rules', () => {
   it('fingerprints the prior (personal style version 1)', () => {
     const out: Record<string, string> = {};
     for (const [id, style] of [['melody', 'film'], ['melody', 'kriti'], ['hook', 'loop4'], ['counter', 'answer']] as const) for (const w of [0.5, 1]) {
-      out[`${id} ${style} ${w}`] = [1, 2, 3].map((seed) => hashPart(composePart(songContext(RAGAS[seed], seed), settings(id, seed, { style, personal: w }), { personal: model }))).join(' ');
+      out[`${id} ${style} ${w}`] = [1, 2, 3].map((seed) => hashPart(composePart(songContext(RAGAS[seed], seed, undefined, 3), settings(id, seed, { style, personal: w, version: 3 }), { personal: model }))).join(' ');
     }
     expect(out).toMatchInlineSnapshot(`
       {

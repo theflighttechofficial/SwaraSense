@@ -260,6 +260,7 @@ export function StudioView() {
     const onKey = (e: KeyboardEvent) => {
       const el = e.target as HTMLElement | null;
       if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable)) return;
+      if (document.querySelector('.modal-back')) return; // a dialog has the keys: Enter presses its buttons
       const s = useStudio.getState();
       const mod = e.ctrlKey || e.metaKey;
       const k = e.key.toLowerCase();

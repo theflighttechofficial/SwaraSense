@@ -1,8 +1,8 @@
 // Master & export: the mastering assistant, master-channel presets, loudness targets, the mix as WAV (16/24/32-bit
 // float) or MP3 at 44.1/48/96 kHz for the song, the loop or the selected region (cancellable, with a report), stems,
-// MIDI, MusicXML, project files, and recording settings.
+// MIDI, MusicXML, the score as a PDF, project files, and recording settings.
 import { useEffect, useRef, useState } from 'react';
-import { Download, FileMusic, Layers, Save, Gauge, Mic, X, ScrollText } from 'lucide-react';
+import { BookOpenText, Download, FileMusic, Layers, Save, Gauge, Mic, X, ScrollText } from 'lucide-react';
 import { useStore } from '../../state/store';
 import { saveBlob } from '../../platform/platform';
 import { zipFiles } from '../../platform/zip';
@@ -22,6 +22,7 @@ import { useStudio } from '../store';
 import { bakeAll } from './baker';
 import { latencyFor, ROUND_TRIP_WARN_MS, setLatencyFor } from '../recording';
 import { MasterStrip } from './Mixer';
+import { ScoreDialog } from './ScoreDialog';
 import { useLevels } from './hooks';
 
 type Target = 'off' | '-14' | '-16' | '-9' | '-23';
@@ -58,6 +59,7 @@ export function ExportPanel() {
   const abortRef = useRef<AbortController | null>(null);
   const [abortable, setAbortable] = useState(false);
   const [midiWritten, setMidiWritten] = useState(false);
+  const [score, setScore] = useState(false);
   const [target, setTarget] = useState<Target>('-14');
   const [busy, setBusy] = useState<{ what: string; f: number } | null>(null);
   const [report, setReport] = useState<(ExportReport & { ms: number; file: string }) | null>(null);
@@ -252,9 +254,11 @@ export function ExportPanel() {
             <button className="btn small" disabled={!!busy || !hasNotes} onClick={() => void stems()} title="One WAV per track, without master processing, in a .zip"><Layers size={15} /> Export stems</button>
             <button className="btn small" disabled={!!busy || !hasNotes} onClick={() => void midi()} title="Standard MIDI File type 1: tempo, meter, markers, one track per instrument, drums on channel 10, gamakas and the project’s tuning as pitch bend. Strums, arpeggios, the pedal, note chance and drum patterns are written as they play."><FileMusic size={15} /> Export MIDI</button>
             <button className="btn small" disabled={!!busy || !hasNotes} onClick={() => void musicXml()} title="MusicXML score for notation programs (MuseScore, Dorico, Sibelius): one staff per instrument track, notes as written, tempo and meter changes"><ScrollText size={15} /> Export score (MusicXML)</button>
+            <button className="btn small" disabled={!!busy || !hasNotes} onClick={() => setScore(true)} title="A track on paper: staff notation or swara notation, with words, chord names and gamaka signs"><BookOpenText size={15} /> Score (PDF)</button>
             <label className="st-inline" title="Write the notes as they are stored, without strums, arpeggios, the pedal setting, note chance or drum patterns (for editing them again elsewhere)"><input type="checkbox" checked={midiWritten} onChange={(e) => setMidiWritten(e.target.checked)} /> MIDI as written</label>
             <button className="btn small" disabled={!!busy} onClick={() => void saveWithAudio()} title="Project file that also carries recorded / imported audio, for moving to another computer"><Save size={15} /> Save project + audio</button>
           </div>
+          {score && <ScoreDialog onClose={() => setScore(false)} />}
           {busy && (
             <div className="st-progress-row">
               <div className="st-progress" role="progressbar" aria-valuenow={Math.round(busy.f * 100)} aria-valuemin={0} aria-valuemax={100}>

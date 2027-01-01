@@ -262,7 +262,7 @@ const CONTOURS: readonly (readonly [number, number, number])[] = [[3, 2, 1], [2,
 /**
  * Balungan: the skeleton melody of a gamelan piece, one even note per count in groups of four that lean on their last
  * note. The last note of a cycle is Sa and meets the gong. Cycles repeat (A A B A) and return when a section comes
- * back. Low complexity plays every other note (long notes, two to a gatra). No gamakas: these are struck bars.
+ * back; from composer version 5 on the theme also returns in the full cue (a drop). Low complexity plays every other note (long notes, two to a gatra). No gamakas: these are struck bars.
  */
 export function composeBalungan(ctx: MusicalContext, params: PlayerParams, rng: Rng): TrackPart {
   const draw = drawOf(params);
@@ -272,21 +272,23 @@ export function composeBalungan(ctx: MusicalContext, params: PlayerParams, rng: 
   const long = clamp01(params.complexity) < 0.3;
   const C = ctx.tala.beats % 4 === 0 ? Math.max(8, ctx.tala.beats) : phraseBeats(ctx);
   const out: PartNote[] = [];
-  const byKind = new Map<string, number[][]>();
+  // each cycle as steps in the scale of the section it was written for
+  const byKind = new Map<string, { row: number[]; scale: number[] }[]>(), returns = (params.version ?? 3) >= 5;
   for (const sec of ctx.sections) {
     const range = sec.register.lead;
     const pitches = ragaPitches(ctx.raga, range);
     if (!pitches.length) continue;
     const e = effOf(params, sec);
     const near = (p: number) => pitches.reduce((b, x, i) => (Math.abs(x - p) < Math.abs(pitches[b] - p) ? i : b), 0);
-    const cycles = byKind.get(sec.kind) ?? [];
-    byKind.set(sec.kind, cycles);
+    const theme = returns && sec.kind === 'drop' ? 'pallavi' : sec.kind, cycles = byKind.get(theme) ?? [];
+    byKind.set(theme, cycles);
     let cur = near(Math.round(range.lo + (range.hi - range.lo) * (0.3 + 0.3 * e)));
     const home = near(nearestOf([0], range, pitches[cur]));
     out.push({ t: sec.start, d: 1, p: pitches[home], v: velOf(e, 1, 0.42, 0.36) });
     const line = (tag: number, t0: number): number[] => {
       // indexes into the section's scale, one per count 1..C (the last is the next gong)
-      if (cycles[tag]) return cycles[tag];
+      const known = cycles[tag];
+      if (known) return returns ? known.row.map((i) => { const p = known.scale[Math.min(i, known.scale.length - 1)]; return near(fitPc(pc(p), range, p)); }) : known.row;
       const row: number[] = [];
       for (let g = 0; g < C / 4; g++) {
         const end = t0 + 4 * (g + 1);
@@ -299,7 +301,7 @@ export function composeBalungan(ctx: MusicalContext, params: PlayerParams, rng: 
         row.push(goal);
         cur = goal;
       }
-      cycles[tag] = row;
+      cycles[tag] = { row, scale: pitches };
       return row;
     };
     let k = 0;

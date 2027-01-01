@@ -49,7 +49,7 @@ export const poly = (...p: readonly (readonly [number, number])[]): string => `M
 
 /** Signs of music in a text ("D♭m7", "♩ = 96"): the symbol, the room it takes, its scale and where it stands, at size 1. */
 const SIGNS: Record<string, { id: SymbolId; w: number; s: number; x: number; y: number }> = {
-  '♯': { id: 'sharp', w: 0.32, s: 0.25, x: 0.15, y: -0.36 }, '♭': { id: 'flat', w: 0.3, s: 0.29, x: 0.13, y: -0.2 }, '♩': { id: 'crotchet', w: 0.42, s: 0.25, x: 0.18, y: -0.09 },
+  '♯': { id: 'sharp', w: 0.37, s: 0.27, x: 0.2, y: -0.36 }, '♭': { id: 'flat', w: 0.38, s: 0.34, x: 0.21, y: -0.24 }, '♩': { id: 'crotchet', w: 0.42, s: 0.25, x: 0.18, y: -0.09 },
 };
 
 export interface Run { s: string; kind: 'text' | 'word' | 'sign'; w: number; up: number; down: number; x: number }
@@ -89,12 +89,16 @@ export function putText(ops: Op[], env: Lettering, x: number, y: number, s: stri
   }
 }
 
-/** An operation at another place on the page. */
-export function shift(op: Op, dx: number, dy: number): Op {
-  if (op.k === 'line') return { ...op, x1: op.x1 + dx, y1: op.y1 + dy, x2: op.x2 + dx, y2: op.y2 + dy };
-  if (op.k !== 'fill' && op.k !== 'stroke') return { ...op, x: op.x + dx, y: op.y + dy };
+/** An operation `k` times as large (from the corner of the page), then moved. */
+export function shift(op: Op, dx: number, dy: number, k = 1): Op {
+  const X = (x: number): number => x * k + dx, Y = (y: number): number => y * k + dy;
+  if (op.k === 'line') return { ...op, x1: X(op.x1), y1: Y(op.y1), x2: X(op.x2), y2: Y(op.y2), w: op.w * k };
+  if (op.k === 'sym') return { ...op, x: X(op.x), y: Y(op.y), s: op.s * k };
+  if (op.k === 'text') return { ...op, x: X(op.x), y: Y(op.y), size: op.size * k, w: op.w * k };
+  if (op.k === 'word') return { ...op, x: X(op.x), y: Y(op.y), size: op.size * k, w: op.w * k, up: op.up * k, down: op.down * k };
   let i = 0;
-  return { ...op, d: op.d.replace(/-?[\d.]+/g, (v) => String(r2(Number(v) + (i++ % 2 ? dy : dx)))) };
+  const d = op.d.replace(/-?[\d.]+/g, (v) => String(r2(i++ % 2 ? Y(Number(v)) : X(Number(v)))));
+  return op.k === 'fill' ? { ...op, d } : { ...op, d, w: op.w * k };
 }
 
 export type Box = [x0: number, y0: number, x1: number, y1: number];

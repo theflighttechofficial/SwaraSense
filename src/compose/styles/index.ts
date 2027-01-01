@@ -1,6 +1,7 @@
 // Style profiles for the 3.0 composers (FEATURES.md F7.1): look a profile up, build a MusicalContext from one of its
 // song forms, and the player settings it gives each role. Pure: no Web Audio, no DOM.
 import { harmonise } from '../chords/harmonise';
+import { freshChords } from '../chords/progression';
 import { CONTEXT_VERSION, defaultSection, talaInfo, type ContextSection, type MusicalContext, type Nadai } from '../context';
 import { childSeed, COMPOSER_IDS, COMPOSER_VERSION, type ComposerId, type Level, type PlayerSettings } from '../part';
 import { Rng } from '../../generate/rng';
@@ -32,6 +33,8 @@ export interface ProfileContextOptions {
   nadai?: Nadai;
   /** write the profile's chord mode into the chord track (default true) */
   chords?: boolean;
+  /** composer version (default: the newest): up to version 4 the chords come from the harmoniser, which had no tune to fit */
+  version?: number;
 }
 
 /**
@@ -77,7 +80,8 @@ export function contextFromProfile(p: StyleProfile, o: ProfileContextOptions = {
     generatorVersion: COMPOSER_VERSION,
   };
   if (o.chords === false) return ctx;
-  return { ...ctx, chordTrack: harmonise(ctx, { mode: p.chords.mode }, new Rng(childSeed(seed, 77))) };
+  const rng = new Rng(childSeed(seed, 77));
+  return { ...ctx, chordTrack: (o.version ?? COMPOSER_VERSION) >= 5 ? freshChords(ctx, p.chords.mode, rng) : harmonise(ctx, { mode: p.chords.mode }, rng) };
 }
 
 /**

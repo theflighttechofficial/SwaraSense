@@ -21,6 +21,7 @@ import { masterChecks } from './selftestMaster';
 import { tuningChecks } from './selftestTuning';
 import { voiceChecks } from './selftestVoice';
 import { liveChecks } from './selftestLive';
+import { touchChecks } from './selftestTouch';
 
 export interface Check { name: string; ok: boolean; detail: string }
 
@@ -171,7 +172,7 @@ export async function checkPresets(verbose = false): Promise<Check[]> {
  * effects), "play" (articulations, guitar, keyboard and synth performance features), "styles" or "styles:1/3" (every
  * player-built style, or a share of them), "mix" (Phase 10), "master" (Phase 11:
  * mastering, export, parallel render, freeze), "tuning" (Phase 15: the pitch of every engine off equal temperament),
- * "voice" (Phase 16: the guide voice), "live" (Phase 17: live loops), "presets" (every factory preset), "base" (the
+ * "voice" (Phase 16: the guide voice), "live" (Phase 17: live loops), "touch" (Phase 17: the play surface), "presets" (every factory preset), "base" (the
  * engines, tempo and kits) or "classic" (the 1.4.0 project in full). "mix" and "master" split into ":still" (offline renders) and ":live" (live
  * playback and timed renders, which want the machine to themselves).
  */
@@ -186,6 +187,7 @@ export async function run(fixture?: unknown, only?: string, extras?: { mixRef?: 
   if (only === 'tuning') return tuningChecks();
   if (only === 'voice') return voiceChecks();
   if (only === 'live') return liveChecks();
+  if (only === 'touch') return touchChecks();
   const part = /^(mix|master)(?::(still|live))?$/.exec(only ?? '');
   if (part?.[1] === 'mix') return mixChecks({ ...extras, fixture }, (part[2] ?? 'all') as 'all' | 'still' | 'live');
   if (part?.[1] === 'master') return masterChecks({ fixture, mix3: extras?.mix3 }, (part[2] ?? 'all') as 'all' | 'still' | 'live');

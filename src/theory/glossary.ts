@@ -40,6 +40,7 @@ export const GLOSSARY: GlossaryEntry[] = [
   { key: 'melisma', term: 'Melisma', plain: 'One syllable sung over several notes.' },
   { key: 'arranger', term: 'Arranger', plain: 'The row of song sections (intro, pallavi, interlude, charanam). Move a section and everything in it moves along: every track, chord, tempo change and automation.' },
   { key: 'live-loops', term: 'Live loops', plain: 'Playing a song by hand: you start its sections and patterns when you like, and each repeats until you start another. Changes wait for the beat, so it always stays in time.', more: 'What you played can be written to the timeline as a new arrangement.' },
+  { key: 'play-surface', term: 'Play surface', plain: 'Pads, keys or strings on the screen that you play with your fingers. Only the swaras of your raga are there, so nothing sounds wrong, and a finger can slide from one to the next.', more: 'What you play can be written into the track, with its slides as gamakas.' },
   { key: 'anga', term: 'Anga', plain: 'One part of a tala cycle. Adi tala has three: 4 beats, then 2, then 2. Each starts with a clap.' },
   { key: 'guide-vocal', term: 'Guide vocal', plain: 'A rough vocal that shows a singer the tune and the words before the real recording. Here a synthetic voice sings it.' },
   { key: 'section-energy', term: 'Section energy', plain: 'How big a section feels, from 0 (sparse, quiet) to 100 (everything playing). Players play louder and busier in sections with more energy.' },

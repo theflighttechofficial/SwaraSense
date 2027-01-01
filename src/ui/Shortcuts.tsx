@@ -12,6 +12,7 @@ const LIST: [string, string][] = [
   ['Esc', 'Close a window'],
   ['1 – 9', 'Identify, Create, Compose, Tamil 2020s, Studio, Ragas, Live, Practice, Settings'],
   ['1 – 9, 0', 'With Live loops open in the Studio: start a section, stop every track'],
+  ['Q, A, Z rows', 'On the play surface: play swaras, once that is switched on in its options'],
   ['/', 'Go to the raga library search'],
   ['N', 'Make a new song (song wizard)'],
   ['H', 'Help & music words'],

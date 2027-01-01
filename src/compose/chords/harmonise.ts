@@ -32,7 +32,7 @@ export interface HarmoniseOptions {
 }
 
 /** Cost of a chord move the user never makes, at full weight, is 4 x this: about a melody clash. */
-const PRIOR_COST = 0.35;
+export const PRIOR_COST = 0.35;
 
 interface ModeRules {
   shapes: (s: Shape) => boolean;
@@ -47,7 +47,7 @@ interface ModeRules {
 }
 
 const TRIADS = (s: Shape) => !s.extensions.length && ['maj', 'min', 'sus2', 'sus4', '5'].includes(s.quality);
-const RULES: Record<Exclude<HarmonyMode, 'drone'>, ModeRules> = {
+export const RULES: Readonly<Record<Exclude<HarmonyMode, 'drone'>, ModeRules>> = {
   modal: { shapes: TRIADS, inversions: false, pedal: false, bars: 0.5, repeat: 0.3, melody: 1 },
   film: { shapes: (s) => s.quality !== 'aug', inversions: true, pedal: true, bars: 0.5, repeat: 0.4, melody: 1 },
   pop: { shapes: (s) => !s.extensions.length && ['maj', 'min', 'sus2', 'sus4'].includes(s.quality), inversions: false, pedal: false, bars: 0.5, repeat: 0.5, melody: 0.8 },
@@ -161,7 +161,7 @@ function viterbi(local: number[][], cands: ChordCandidate[], repeat: number, rng
   return path;
 }
 
-function toEvent(c: ChordCandidate, t: number, d: number): ChordEvent {
+export function toEvent(c: ChordCandidate, t: number, d: number): ChordEvent {
   return {
     t, d, root: c.root, quality: c.quality, extensions: [...c.extensions],
     ...(c.bass !== undefined ? { bass: c.bass } : {}),
@@ -170,7 +170,7 @@ function toEvent(c: ChordCandidate, t: number, d: number): ChordEvent {
 }
 
 /** Joins neighbouring slots with the same chord inside one section into one event. */
-function merge(events: ChordEvent[], ctx: MusicalContext): ChordEvent[] {
+export function merge(events: ChordEvent[], ctx: MusicalContext): ChordEvent[] {
   const out: ChordEvent[] = [];
   const sectionOf = (t: number) => ctx.sections.findIndex((s) => t >= s.start - 1e-6 && t < s.end - 1e-6);
   for (const e of events) {

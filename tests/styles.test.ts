@@ -127,7 +127,7 @@ describe('style profiles', () => {
   it('profile -> composer v3 fingerprints', () => {
     const out: Record<string, string> = {};
     for (const p of [...PROFILES].sort((a, b) => (a.id < b.id ? -1 : 1))) {
-      const ctx = contextFromProfile(p as StyleProfile, { seed: 1 });
+      const ctx = contextFromProfile(p as StyleProfile, { seed: 1, version: 3 });
       const parts = playersFor(p, 1, 'musical', 3).map((s) => `${s.composer}:${hashPart(composePart(ctx, s))}`);
       out[p.id] = hashNotes(parts.map((x, i) => ({ t: i, d: 0, p: 0, v: 0, g: { part: x } })));
     }

@@ -1,6 +1,7 @@
 // Synthesised instruments (no samples, so the apps work fully offline).
 // Each voice takes a start time, duration, base frequency and an optional gamaka pitch curve in cents.
 import { CURVE_RATE } from '../generate/gamaka';
+import { followCurve } from './curve';
 import { timeHash } from './seeded';
 
 export interface VoiceCtx {
@@ -70,13 +71,7 @@ function osc(v: VoiceCtx, a: PlayArgs, type: OscillatorType | PeriodicWave, rati
   if (a.curve && a.curve.length >= 2) {
     const hz = new Float32Array(a.curve.length);
     for (let i = 0; i < hz.length; i++) hz[i] = f * Math.pow(2, a.curve[i] / 1200);
-    o.frequency.setValueAtTime(hz[0], a.t);
-    const curveDur = (a.curve.length - 1) / CURVE_RATE;
-    try {
-      o.frequency.setValueCurveAtTime(hz, a.t, Math.max(0.01, curveDur));
-    } catch {
-      o.frequency.setValueAtTime(f, a.t);
-    }
+    followCurve(o.frequency, hz, a.t);
   } else {
     o.frequency.setValueAtTime(f, a.t);
   }

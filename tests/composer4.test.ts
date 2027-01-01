@@ -4,7 +4,7 @@
 import { describe, expect, it } from 'vitest';
 import { COMPOSERS } from '../src/compose/composers';
 import { composePart } from '../src/compose/levels';
-import { COMPOSER_IDS, COMPOSER_VERSION, parsePlayer, type ComposerId, type PlayerSettings, type TrackPart } from '../src/compose/part';
+import { COMPOSER_IDS, parsePlayer, type ComposerId, type PlayerSettings, type TrackPart } from '../src/compose/part';
 import { PROFILE_BY_ID, PROFILES } from '../src/compose/styles';
 import { getRaga } from '../src/theory/ragas';
 import { projectFromProfile } from '../src/studio/fromProfile';
@@ -20,8 +20,7 @@ const heard = (p: Project, composer: ComposerId) => { const t = p.tracks.find((x
 const partIn = (p: Project, composer: ComposerId) => { const t = p.tracks.find((x) => parsePlayer(x.player)?.composer === composer)!; return partOf(p, t, playerOf(p, t)!); };
 
 describe('composer version 4', () => {
-  it('is the newest, and changes only the answering counter-melody and the fills of a loop', () => {
-    expect(COMPOSER_VERSION).toBe(4);
+  it('changes only the answering counter-melody and the fills of a loop', () => {
     const song = projectFromProfile(PROFILE_BY_ID.folkOrchestral80s, { seed: 9 });
     const loop = projectFromProfile(PROFILE_BY_ID.massHookAnthem, { seed: 9, form: 1 });
     const changed = new Set<string>();
@@ -82,15 +81,15 @@ describe('composer version 4', () => {
     }
   });
 
-  // Version 4 is frozen from Phase 17 on (CLAUDE.md §2.3): an improvement becomes version 5
+  // Version 4 is frozen (CLAUDE.md §2.3); version 5 has its own fingerprints in tests/composer5.test.ts
   it('fingerprints the answers and the loop fills in whole songs (2 seeds each)', () => {
     const out: Record<string, string> = {};
     for (const id of ['c26Melody', 'folkOrchestral80s', 'hindiGhazalLight', 'layeredFusion', 'malayalamMelody', 'tKuthu', 'tMelody', 'tSoup']) for (const seed of [1, 2]) {
-      const p = projectFromProfile(PROFILE_BY_ID[id], { seed });
+      const p = projectFromProfile(PROFILE_BY_ID[id], { seed, version: 4 });
       out[`${id} counter/${seed}`] = hashPart(partIn(p, 'counter'));
     }
     for (const id of ['edm', 'dappankuthu', 'heroOrchestral', 'lofi']) for (const seed of [1, 2]) {
-      const p = projectFromProfile(PROFILE_BY_ID[id], { seed, form: PROFILE_BY_ID[id].forms.length - 1 });
+      const p = projectFromProfile(PROFILE_BY_ID[id], { seed, form: PROFILE_BY_ID[id].forms.length - 1, version: 4 });
       out[`${id} loop fills/${seed}`] = hashPart(partIn(p, 'fills'));
     }
     expect(out).toMatchInlineSnapshot(`

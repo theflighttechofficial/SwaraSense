@@ -24,8 +24,8 @@ export function myTune(raga: string, bars = 32): NoteEv[] {
   return out;
 }
 
-export function songContext(raga: string, seed = 1, profile = 'folkOrchestral80s'): MusicalContext {
-  return contextFromProfile(PROFILE_BY_ID[profile], { raga, seed });
+export function songContext(raga: string, seed = 1, profile = 'folkOrchestral80s', version?: number): MusicalContext {
+  return contextFromProfile(PROFILE_BY_ID[profile], { raga, seed, version });
 }
 
 export function mySong(id: string, raga: string): SongSample {

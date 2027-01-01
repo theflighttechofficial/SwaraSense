@@ -6,6 +6,16 @@
 export type Face = 'serif' | 'serifB' | 'serifI' | 'sans' | 'sansB';
 export const FACES: Record<Face, string> = { serif: 'Times-Roman', serifB: 'Times-Bold', serifI: 'Times-Italic', sans: 'Helvetica', sansB: 'Helvetica-Bold' };
 
+/**
+ * The browser's font for a text: one with the widths of the PDF's for Latin letters, and for an Indian script the app's
+ * Tamil font or the one the system has.
+ */
+export function cssFont(s: string, face: Face): { family: string; weight: number; italic: boolean } {
+  const indian = /[\u0900-\u0DFF]/.test(s), bold = face.endsWith('B');
+  const family = indian ? "'Hind Madurai', 'Nirmala UI', sans-serif" : face.startsWith('serif') ? "'Times New Roman', 'Liberation Serif', Times, serif" : "Arial, 'Liberation Sans', Helvetica, sans-serif";
+  return { family, weight: bold ? (indian ? 600 : 700) : 400, italic: !indian && face === 'serifI' };
+}
+
 /** Widths of the characters 32 to 126, in thousandths of the size. */
 const ASCII: Record<Face, number[]> = Object.fromEntries(Object.entries({
   serif: '250 333 408 500 500 833 778 180 333 333 500 564 250 333 250 278 500 500 500 500 500 500 500 500 500 500 278 278 564 564 564 444 921 722 667 667 722 611 556 722 722 333 389 722 611 889 722 722 556 722 667 556 611 722 722 944 722 722 611 333 278 333 469 500 333 444 500 444 500 444 333 500 500 278 278 500 278 778 500 500 500 500 333 389 278 500 500 722 500 500 444 480 200 480 541',
@@ -53,6 +63,20 @@ export function latinWidth(s: string, face: Face): number {
   }
   return w / 1000;
 }
+
+/** What a PDF says about a font besides its name: the widths of all its characters, its box and its weight (from Adobe's published metrics). */
+export const DESCRIPTOR: Record<Face, string> = {
+  serif: '/Flags 34/FontBBox[-168 -218 1000 898]/ItalicAngle 0/Ascent 683/Descent -217/CapHeight 662/StemV 84',
+  serifB: '/Flags 262178/FontBBox[-168 -218 1000 935]/ItalicAngle 0/Ascent 683/Descent -217/CapHeight 676/StemV 139',
+  serifI: '/Flags 98/FontBBox[-169 -217 1010 883]/ItalicAngle -15.5/Ascent 683/Descent -217/CapHeight 653/StemV 76',
+  sans: '/Flags 32/FontBBox[-166 -225 1000 931]/ItalicAngle 0/Ascent 718/Descent -207/CapHeight 718/StemV 88',
+  sansB: '/Flags 262176/FontBBox[-170 -228 1003 962]/ItalicAngle 0/Ascent 718/Descent -207/CapHeight 718/StemV 140',
+};
+/** Widths of the WinAnsi codes 32 to 255. */
+export const winAnsiWidths = (face: Face): number[] => Array.from({ length: 224 }, (_, i) => {
+  const code = i + 32, ch = code < 128 || code > 159 ? String.fromCharCode(code) : HIGH[code - 128];
+  return code === 127 || ch === '\0' ? 0 : Math.round(latinWidth(ch, face) * 1000);
+});
 
 /** How far capitals and small letters with a tail go above and below the baseline, at size 1. */
 export const LATIN_UP = 0.72, LATIN_DOWN = 0.21;

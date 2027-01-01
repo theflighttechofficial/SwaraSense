@@ -3,8 +3,8 @@
 import { create } from 'zustand';
 import { useStore } from '../../state/store';
 import { prepareProject, studioEngine } from '../engine';
-import { cutsAfter, cycleOf, heardUntil, launch, launchScene, launchAt, liveProject, liveSounds, sameCell, tapCell, tapScene, writtenSet, type LiveCell, type LiveSet, type Quantise } from '../live';
-import { beatsPerBar, type Project } from '../model';
+import { cutsAfter, cycleOf, hasContent, heardUntil, launch, launchScene, launchAt, liveProject, liveSounds, sameCell, tapCell, tapScene, writtenSet, type LiveCell, type LiveSet, type Quantise } from '../live';
+import { beatsPerBar, type Project, type Track } from '../model';
 import { sectionsOf } from '../sections';
 import { useStudio } from '../store';
 
@@ -88,10 +88,10 @@ function change(first: (p: Project, set: LiveSet) => LiveSet, next: (p: Project,
 export function tapLive(track: string, cell: LiveCell | null): void {
   change((_, set) => launch(set, track, 0, sameCell(launchAt(set, track, 0)?.cell, cell) ? null : cell), (p, set, q, beat) => tapCell(p, set, q, beat, track, cell));
 }
-/** Starts section \`k\` on every track. */
+/** Starts section `k` on every track (a section with nothing in it cannot be started). */
 export function tapLiveScene(k: number): void {
-  const s = sectionsOf(song())[k];
-  if (!s) return;
+  const p = song(), s = sectionsOf(p)[k];
+  if (!s || !p.tracks.some((t) => hasContent(t, s.start, s.end))) return;
   const c = { from: s.start, to: s.end };
   change((p, set) => launchScene(p, set, 0, c), (p, set, q, beat) => tapScene(p, set, q, beat, c));
 }
@@ -131,7 +131,8 @@ export function liveSongChanged(p: Project, prev: Project): boolean {
     useStore.getState().toast('The live loops stopped, because the sections of the song were changed.', 'info');
     return false;
   }
-  if (p.tracks !== prev.tracks && studioEngine.live) {
+  const other = (t: Track, q: Track | undefined) => t.regions !== q?.regions || t.patterns !== q.patterns || t.patch !== q.patch;
+  if (studioEngine.live && p.tracks.some((t, i) => other(t, prev.tracks[i]))) {
     // sounds that an edit added to a cell that does not play yet are made now
     studioEngine.live.sounds = liveSounds(p);
     void prepareProject(studioEngine.live.sounds);

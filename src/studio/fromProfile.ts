@@ -15,8 +15,6 @@ export interface ProfileProjectOptions extends ProfileContextOptions {
   level?: Level;
   /** project name (default: the profile's name and the raga) */
   name?: string;
-  /** composer version of the players (default: the newest) */
-  version?: number;
 }
 
 /** Mix starting points per player: lead parts up front, the beds lower. */

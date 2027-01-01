@@ -1,0 +1,34 @@
+/* The score dialog (Phase 17, F17.3): options beside the pages on a desktop, above them on a phone. */
+.studio .modal:has(.st-sheet) { max-width: 1180px; }
+.st-sheet { display: grid; grid-template-columns: 288px minmax(0, 1fr); gap: 20px; align-items: stretch; }
+.st-sheet-side { display: flex; flex-direction: column; gap: 11px; }
+.st-sheet-field { display: flex; flex-direction: column; gap: 3px; color: var(--s-ink2); font-size: 11.5px; min-width: 0; }
+.studio .st-sheet-field > :is(select, input[type='text']) { width: 100%; height: 30px; box-sizing: border-box; }
+.st-sheet-kinds { display: flex; flex-direction: column; gap: 6px; }
+.st-sheet-kind { display: flex; flex-direction: column; gap: 2px; padding: 9px 11px; text-align: left; border-radius: 10px; border: 1px solid var(--s-line2); background: var(--s-raise); color: var(--s-ink); font: inherit; cursor: pointer; }
+.st-sheet-kind span { font-size: 11.5px; line-height: 1.35; color: var(--s-ink2); }
+.st-sheet-kind:hover { border-color: var(--s-ink3); }
+.st-sheet-kind.on { border-color: var(--s-accent); box-shadow: 0 0 0 1px var(--s-accent); }
+.st-sheet-ticks { margin: 0; padding: 0; border: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 7px; font-size: 12.5px; }
+.st-sheet-ticks legend { padding: 0 0 5px; font-size: 11.5px; color: var(--s-ink2); }
+.st-sheet-ticks .st-check { gap: 7px; }
+.st-sheet-row { display: inline-flex; align-items: center; gap: 6px; }
+.st-sheet-two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.st-sheet-two > :first-child { grid-column: 1 / -1; }
+.st-sheet-main { position: relative; min-width: 0; }
+.st-sheet-pages { height: calc(92vh - 110px); overflow: auto; padding: 16px; border-radius: 12px; border: 1px solid var(--s-line); background: #0f1013; box-sizing: border-box; }
+.st-sheet-pages:focus-visible { outline: 2px solid var(--s-sel); outline-offset: 1px; }
+.st-sheet-page { background: #fff; box-shadow: 0 2px 14px rgb(0 0 0 / 55%); user-select: text; content-visibility: auto; }
+.st-sheet-page + .st-sheet-page { margin-top: 16px; }
+.st-sheet-page svg { display: block; width: 100%; height: 100%; }
+.st-sheet-none { margin: 22vh auto 0; max-width: 38ch; text-align: center; line-height: 1.5; color: var(--s-ink2); font-size: 13.5px; }
+.st-sheet-zoom { position: absolute; z-index: 1; top: 10px; right: 22px; display: flex; gap: 2px; padding: 3px; border-radius: 9px; background: color-mix(in srgb, var(--s-panel) 92%, transparent); border: 1px solid var(--s-line2); }
+@media (max-width: 760px) {
+  .st-sheet { grid-template-columns: minmax(0, 1fr); gap: 14px; }
+  .st-sheet-kinds { flex-direction: row; }
+  .st-sheet-kind { flex: 1; }
+  .st-sheet-pages { height: auto; max-height: 78vh; padding: 8px; }
+  .st-sheet-none { margin: 40px auto; }
+  .studio .st-sheet-field > :is(select, input[type='text']) { height: 36px; }
+  .st-sheet-ticks .st-check { min-height: 28px; }
+}

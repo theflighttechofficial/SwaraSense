@@ -14,7 +14,7 @@
 //   npm run test:ui -- --only=mix,master   run some groups
 //   npm run test:ui -- --shots             also refresh the screenshots in docs/images (the README's main set comes from
 //                                          scripts/screenshots.mjs)
-import { readFileSync, writeFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { createServer } from 'vite';
 import { chromium } from 'playwright-core';
 
@@ -428,6 +428,8 @@ groups.studio = { alone: false, run: async ({ page, check, shot, clearToasts, st
   await page.click('.st-sb-srcbtn:has-text("Manage packs")');
   await page.click('.st-pk-list button:has-text("Remove")');
   await page.waitForFunction(() => !document.querySelector('.st-pk-list .st-card'));
+  // the message comes a moment after the card has gone
+  await page.waitForFunction(() => !/^Installed/.test([...document.querySelectorAll('.toast')].pop()?.textContent ?? 'Installed'), null, { timeout: 5000 }).catch(() => {});
   const removed = await page.locator('.toast').last().innerText();
   check('removing the pack keeps samples the project uses', removed.includes('4 kept'), removed.split('\n')[0]);
   await page.click('.st-sb-srcbtn:has-text("Sample library")');
@@ -464,7 +466,7 @@ groups.players = { alone: false, run: async ({ page, check, clearToasts, info })
   await page.waitForTimeout(800);
   // --- 3.0 (Phase 6b): the chord lane: add, change, resize, delete, suggest, undo
   await clearToasts();
-  const chordLane = page.locator('.st-chordlane');
+  const chordLane = page.locator('.st-chordlane:not(.st-arrlane)');
   check('the chord lane shows above the tracks, empty', await chordLane.count() === 1 && await page.locator('.st-chord').count() === 0);
   await chordLane.dblclick({ position: { x: 30, y: 18 } });
   await page.waitForTimeout(300);
@@ -473,7 +475,7 @@ groups.players = { alone: false, run: async ({ page, check, clearToasts, info })
   const swara1 = chord1 ? (await page.locator('.st-chord small').first().innerText()) : '';
   check('double-clicking the lane adds a raga chord', chord1 === 1 && /^[A-G]/.test(name1) && /Sa|Ri|Ga|Pa|Da/.test(swara1), `${name1} · ${swara1}`);
   const w0 = (await page.locator('.st-chord').first().boundingBox()).width;
-  const edge = await page.locator('.st-chord-edge').first().boundingBox();
+  const edge = await page.locator('.st-chord .st-chord-edge').first().boundingBox();
   await page.mouse.move(edge.x + edge.width / 2, edge.y + edge.height / 2);
   await page.mouse.down();
   await page.mouse.move(edge.x + edge.width / 2 + 70, edge.y + edge.height / 2, { steps: 5 });
@@ -990,6 +992,14 @@ groups.pages = { alone: false, run: async ({ page, check, clearToasts }) => {
   const lyr = await page.locator('textarea.lyrics').inputValue();
   check('lyric suggestions are added below the user\'s own lines', lyr.startsWith('[Hook]\nmy own line') && lyr.split('\n').length > 8, lyr.split('\n').length);
   if (shots) await page.locator('.lyric-helper').screenshot({ path: 'docs/images/tamil-lyric-helper.png' });
+
+  // --- a narrow phone: every section in the bar at the bottom
+  await page.setViewportSize({ width: 360, height: 740 });
+  const bar = await page.locator('.bottomnav button').evaluateAll((els) => els.map((e) => { const r = e.getBoundingClientRect(), s = e.querySelector('span').getBoundingClientRect(); return { name: e.textContent, ok: r.left >= 0 && r.right <= innerWidth + 0.5 && r.bottom <= innerHeight && s.width <= r.width }; }));
+  await page.click('.bottomnav button:has-text("Practice")');
+  const there = await page.locator('.bottomnav button[aria-current="page"]').innerText();
+  check('every section is within reach on a phone', bar.length === 8 && bar.every((b) => b.ok) && there.trim() === 'Practice', JSON.stringify(bar));
+  await page.setViewportSize({ width: 1360, height: 1000 });
 } };
 
 // 3.0 (Phase 13): assistant, arrangement check, lyrics on a tune, my style
@@ -1396,10 +1406,326 @@ groups.world = { alone: false, run: async ({ page, check, clearToasts, studioSav
 } };
 
 // the score of a track as a PDF (Phase 17)
-groups.score = { alone: false, run: async () => {} };
+groups.score = { alone: false, run: async ({ page, check, clearToasts, studioSaved, info, shot }) => {
+  const wait = () => page.waitForTimeout(850);
+  await page.click('.st-tabs button:has-text("Generate")');
+  await page.selectOption('.st-profiles select >> nth=0', 'folkOrchestral80s');
+  await page.click('.st-profiles button:has-text("Build with players")');
+  await page.waitForFunction(() => [...document.querySelectorAll('.toast')].some((t) => /with the players/.test(t.textContent ?? '')), null, { timeout: 15000 });
+  await page.fill('textarea[aria-label="Lyrics to fit"]', Array(4).fill('vaanam paadum neram vandhadhe\nகாற்றில் ஆடும் பூவின் வாசமே').join('\n'));
+  await page.waitForSelector('.st-lyrow');
+  await page.click('button:has-text("Fit all lines")');
+  await clearToasts();
+  await wait();
+  const song = await studioSaved();
+  const tab = () => page.click('.st-tabs button:has-text("Master")');
+  await tab();
+  const pages = page.locator('.st-sheet-page'), status = () => page.locator('.st-sheet-side [role=status]').innerText();
+  const texts = (role) => page.locator(`.st-sheet-page text[data-role="${role}"]`).allTextContents();
+  // the pages are made a moment after a change: wait until they stop changing
+  const settled = async () => { let was = ''; for (let i = 0; i < 40; i++) { await page.waitForTimeout(150); const html = await page.evaluate(() => [...document.querySelectorAll('.st-sheet-page')].map((x) => x.innerHTML.length).join()); if (html && html === was) return; was = html; } };
+  const choose = async (label, value) => { await page.locator(`.st-sheet-field:has-text("${label}") select`).selectOption(value); await settled(); };
+  const open = async () => { await page.click('button:has-text("Score (PDF)")'); await page.waitForSelector('.st-sheet-page svg'); await settled(); };
+  await open();
+  const n = await pages.count(), ly = song.tracks.flatMap((t) => t.regions.flatMap((r) => (r.notes ?? []).map((x) => x.ly ?? ''))).filter((x) => x && x !== '_').length;
+  check('the score opens with the melody on staff pages', n >= 1 && await status() === `${n} ${n === 1 ? 'page' : 'pages'}` && /Melody/.test(await page.locator('.st-sheet-field select').first().locator('option:checked').innerText()), await status());
+  check('it prints the title, the sections, the chord names and the words', (await texts('title')).join() === song.name && (await texts('section')).join() === song.markers.map((m) => m.name).join() && (await texts('chord')).length > 8 && (await texts('word')).length === ly && ly > 20, `${ly} syllables, ${(await texts('chord')).length} chord names`);
+  check('the words are there in both scripts', /vaa/.test((await texts('word')).join(' ')) && /வா/.test((await texts('word')).join(' ')));
+  const syllables = (await texts('word')).join(' ');
+  await shot(page, 'docs/images/studio-score.png');
+  await page.click('.st-sheet label:has-text("Words") input[type=checkbox]');
+  await settled();
+  check('a tick takes the words off', (await texts('word')).length === 0);
+  await page.click('.st-sheet label:has-text("Words") input[type=checkbox]');
+  await page.click('.st-sheet-kind:has-text("Swara notation")');
+  await settled();
+  const swaras = await texts('swara');
+  check('swara notation prints the raga, the swaras by tala and the same words', /Arohanam/.test(await pages.first().innerText().catch(() => '') || (await pages.first().textContent())) && swaras.length > 40 && swaras.every((s) => /^[SRGMPDN]$/.test(s)) && (await texts('word')).join(' ') === syllables, `${swaras.length} swaras`);
+  await choose('Swaras in', 'tamil');
+  check('the swaras change script', (await texts('swara')).includes('ஸ') && !(await texts('swara')).includes('S'));
+  await choose('Music', 'large');
+  const large = await pages.count();
+  await choose('Music', 'small');
+  const small = await pages.count();
+  check('larger music takes more pages', large > small, `large ${large}, small ${small}`);
+  await choose('Music', 'medium');
+  await page.locator('.st-sheet-field:has-text("Title") input').fill('மாலை நேரம் (demo)');
+  await page.locator('.st-sheet-field:has-text("Words and music by") input').fill('A test writer');
+  await settled();
+  check('the title and the credit line are printed as typed', /மாலை/.test((await texts('title')).join(' ')) && /A test writer/.test(await pages.first().textContent()));
+  const count = await pages.count();
+  const [dl] = await Promise.all([page.waitForEvent('download'), page.click('button:has-text("Save PDF")')]);
+  const file = await dl.path(), pdf = (await import('node:fs')).readFileSync(file).toString('latin1');
+  check('Save PDF writes those pages', dl.suggestedFilename() === `மாலை நேரம் (demo) - ${song.tracks[0].name}.pdf` && pdf.startsWith('%PDF-1.4') && pdf.trimEnd().endsWith('%%EOF') && pdf.includes(`/Count ${count}/`) && pdf.includes('/SMask') && pdf.length < 900e3, `${dl.suggestedFilename()}, ${Math.round(pdf.length / 1024)} kB, ${count} pages`);
+  if (process.env.SCORE_OUT) await dl.saveAs(process.env.SCORE_OUT);
+  await clearToasts();
+  // Enter and the letters belong to the dialog while it is open
+  await page.locator('.st-sheet-kind:has-text("Staff notation")').focus();
+  await page.keyboard.press('Enter');
+  await settled();
+  check('Enter presses the button that has the focus', await page.locator('.st-sheet-kind.on').innerText().then((t) => /Staff/.test(t)));
+  // on a phone
+  const size = page.viewportSize();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await settled();
+  const fits = await page.evaluate(() => { const m = document.querySelector('.modal'), b = [...document.querySelectorAll('.st-sheet-side :is(button, select, input)')].map((x) => x.getBoundingClientRect()); return m.scrollWidth <= m.clientWidth + 1 && b.every((r) => r.left >= 0 && r.right <= innerWidth) && document.querySelector('.st-sheet-page').getBoundingClientRect().width > 300; });
+  check('the dialog fits a phone', fits);
+  const covered = await page.evaluate(() => { document.querySelector('.modal').scrollTop = 0; const x = document.querySelector('.modal-head button').getBoundingClientRect(); return document.elementFromPoint(x.left + x.width / 2, x.top + x.height / 2)?.closest('button')?.getAttribute('aria-label'); });
+  check('the app’s own bars do not cover the dialog on a phone', covered === 'Close', covered);
+  await shot(page, 'docs/images/studio-score-phone.png');
+  await page.setViewportSize(size);
+  await page.keyboard.press('Escape');
+  await page.waitForSelector('.st-sheet', { state: 'detached' });
+  check('Escape closes it', true);
+  await open();
+  check('the kind of score is remembered, the credit line is not', /Staff/.test(await page.locator('.st-sheet-kind.on').innerText()) && await page.locator('.st-sheet-field:has-text("Words and music by") input').inputValue() === '');
+  await page.keyboard.press('Escape');
+  // a track without notes
+  await page.click('button[title="Add a software-instrument track"]');
+  await wait();
+  await tab();
+  await page.click('button:has-text("Score (PDF)")');
+  await page.waitForSelector('.st-sheet');
+  await page.locator('.st-sheet-field select').first().selectOption({ index: (await page.locator('.st-sheet-field select').first().locator('option').count()) - 1 });
+  await page.waitForTimeout(300);
+  check('a track without notes says so', /has no notes yet, so there is nothing to print\. Pick another track\./.test(await page.locator('.st-sheet-pages').innerText()) && await page.locator('button:has-text("Save PDF")').isDisabled(), await page.locator('.st-sheet-pages').innerText());
+  await page.keyboard.press('Escape');
+  info?.(`score: ${n} staff pages`);
+} };
 
-// the play surface (Phase 17)
-groups.surface = { alone: false, run: async () => {} };
+// the play surface (Phase 17). Its fingers are real touches of the browser, several at a time.
+groups.surface = { alone: false, run: async ({ page, check, clearToasts, studioSaved, info }) => {
+  const wait = (ms = 850) => page.waitForTimeout(ms);
+  const engine = (read) => page.evaluate(async (k) => (await import('/src/studio/engine.ts')).studioEngine[k], read);
+  /** Opens a song of an empty violin, a 1.4.0 flute, a kit and a voice, at 120 BPM on C. */
+  const open = async (ragaId) => {
+    const project = { name: ragaId, bpm: 120, ragaId, tonicMidi: 60, metronome: { on: false, countIn: false }, tracks: [
+      { id: 'lead', name: 'Violin', kind: 'instrument', patch: { id: 'ind.violin', engine: 'bowed', name: 'Violin', params: { model: 'violin' } } }, { id: 'old', name: 'Old flute', kind: 'instrument', instrument: 'flute' },
+      { id: 'kit', name: 'Kit', kind: 'drums', patch: { id: 'kit', engine: 'drumkit', name: 'Kit', params: { kit: 'studio' } } }, { id: 'voice', name: 'Voice', kind: 'audio' }] };
+    await page.setInputFiles('.st-toolbar input[type=file]', { name: 'song.swarastudio.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify({ app: 'SwaraSense', kind: 'studio', project })) });
+    await page.waitForFunction((n) => document.querySelector('.st-name input')?.value === n, ragaId);
+    await clearToasts();
+  };
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
+  const down = new Map();
+  const send = (type, points = down) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: [...points].map(([id, [x, y]]) => ({ id, x, y })) });
+  /** The middle of a pad, by row from the top and place in it, `over` pads farther to the right. */
+  const spot = async (cell, over = 0, low = 0.5) => { const b = await page.locator(`.st-sf-field [data-c="${cell}"]`).boundingBox(); return [b.x + b.width * (0.5 + over), b.y + b.height * low]; };
+  const press = async (id, at) => { down.set(id, at); await send('touchStart'); };
+  const move = async (id, at) => { down.set(id, at); await send('touchMove'); };
+  const lift = async (id) => { const at = down.get(id); down.delete(id); await send('touchEnd', [[id, at]]); };
+  const names = (sel) => page.locator(`.st-sf-field ${sel}`).evaluateAll((els) => els.map((e) => e.getAttribute('aria-label')));
+  const lit = () => names('[data-on]');
+  const regions = async (id) => (await studioSaved()).tracks.find((t) => t.id === id).regions;
+  const says = () => page.locator('.st-sf-says').innerText();
+  const pick = (name) => page.selectOption('.st-surf select[aria-label="Track"]', { label: name });
+
+  await open('mohanam');
+  await page.click('.st-tabs button:has-text("Play surface")');
+  await page.waitForSelector('.st-sf-pad');
+  const line = (await names('.st-sf-row:nth-child(2) .st-sf-pad')).join(' ').replace(/, octave/g, '');
+  check('the pads are the swaras of the raga, an octave to a row, where a violin is at home', line === 'S +1 R +1 G +1 P +1 D +1 S +2' && await page.locator('.st-sf-row').count() === 3, line);
+  check('only tracks that can be played by hand are offered', (await page.locator('.st-surf select[aria-label="Track"] option').allInnerTexts()).join() === 'Violin,Old flute,Kit');
+
+  // --- two fingers, each on a pad of its own
+  await press(1, await spot('1:0'));
+  await press(2, await spot('0:3'));
+  const both = await lit();
+  await lift(1);
+  const one = await lit();
+  await lift(2);
+  check('two fingers light two pads, and go by themselves', both.join() === 'P, octave +2,S, octave +1' && one.join() === 'P, octave +2' && !(await lit()).length, `${both.join(' and ')}, then ${one}`);
+  await wait(2300); // a pause ends the phrase
+
+  // --- a slide, kept as one note with a gamaka
+  await press(1, await spot('1:0'));
+  await wait(250);
+  const [x0, y] = await spot('1:0'), [x1] = await spot('1:2');
+  for (let i = 1; i <= 12; i++) { await move(1, [x0 + ((x1 - x0) * i) / 12, y]); await wait(16); }
+  const slid = await lit();
+  await wait(300);
+  await lift(1);
+  await page.click('button:has-text("Keep what I played")');
+  await wait();
+  const [kept] = await regions('lead'), note = kept?.notes?.[0], c = note?.g?.curve;
+  check('a slide is kept as one note with its gamaka', slid.join() === 'G, octave +1' && kept.notes.length === 1 && note.g?.kind === 'curve' && kept.start === 0 && [72, 74, 76].includes(note.p) && Math.abs(c.at(-1).c - c[0].c - 400) < 12, `on ${note?.p}: ${c?.[0].c} to ${c?.at(-1).c} cents in ${c?.length} points`);
+  await page.keyboard.press('Control+z');
+  await wait();
+  check('one undo takes it back', !(await regions('lead')).length);
+  await clearToasts();
+
+  // --- recording: the song starts, and the notes stand where they were played
+  await page.evaluate(async () => {
+    const { studioEngine } = await import('/src/studio/engine.ts');
+    // the beat that was heard when the finger came down: the page learns of a touch a little late, and a sound is heard late
+    const late = await studioEngine.deviceLatencyMs();
+    window.__beats = [];
+    for (const type of ['pointerdown', 'pointerup']) document.querySelector('.st-sf-field').addEventListener(type, (e) => window.__beats.push(studioEngine.position - (2 * (late + Math.min(100, performance.now() - e.timeStamp))) / 1000), true);
+  });
+  const three = [await spot('1:0'), await spot('1:1'), await spot('1:3')];
+  await page.click('.st-sf-rec');
+  await page.waitForSelector('.st-sf-rec.on');
+  for (const place of three) { await wait(320); await press(1, place); await wait(200); await lift(1); }
+  await wait(300);
+  await page.click('.st-sf-rec');
+  await wait();
+  const all = await page.evaluate(() => window.__beats), beats = all.filter((_, i) => i % 2 === 0), ends = all.filter((_, i) => i % 2);
+  const [rec] = await regions('lead'), at = (rec?.notes ?? []).map((n) => rec.start + n.t);
+  check('recording writes the notes where they were played', (rec?.notes ?? []).map((n) => n.p).join() === '72,74,79' && at.every((b, i) => Math.abs(b - beats[i]) < 0.05 && Math.abs(b + rec.notes[i].d - ends[i]) < 0.25) && rec.notes.every((n) => !n.g), `beats ${at.map((b) => b.toFixed(2)).join(', ')}, heard at ${beats.map((b) => b.toFixed(2)).join(', ')}`);
+  check('the song that recording started stops with it', !(await engine('playing')) && /Recorded 3 notes/.test(await page.locator('.toasts').innerText()));
+  await page.keyboard.press('Control+z');
+  await wait();
+  check('a recording is one step to undo', !(await regions('lead')).length);
+  await clearToasts();
+
+  // --- stopping the song ends the recording too; on a grid, with a note for each swara
+  await page.click('button[aria-label="Options"]');
+  await page.selectOption('.st-sf-pop select[aria-label="Notes start"]', '1/2');
+  await page.selectOption('.st-sf-pop select[aria-label="A slide becomes"]', 'each');
+  await page.keyboard.press('Escape');
+  check('Escape closes the options', await page.locator('.st-sf-pop').count() === 0);
+  await page.click('.st-sf-rec');
+  await page.waitForSelector('.st-sf-rec.on');
+  await wait(400);
+  await press(1, await spot('1:0'));
+  await wait(300);
+  await move(1, await spot('1:1'));
+  await wait(300);
+  await lift(1);
+  await page.keyboard.press('Space');
+  await wait();
+  const grid = (await regions('lead'))[0]?.notes ?? [];
+  check('on the grid, with a note for each swara that was held', grid.map((n) => n.p).join() === '72,74' && grid.every((n) => Number.isInteger(n.t * 2)) && grid[1].g?.kind === 'slide' && grid[1].g.ref === 72 && await page.locator('.st-sf-rec.on').count() === 0, JSON.stringify(grid.map((n) => [n.t, n.p, n.g?.kind])));
+  check('the settings are remembered on this device', await page.evaluate(() => { const s = JSON.parse(localStorage.getItem('swarasense-surface')); return s.grid === '1/2' && s.each === true && s.layout === 'pads'; }));
+  await clearToasts();
+
+  // --- a string: the pitch goes along with the finger; a sound that cannot bend says so
+  await page.click('.st-sf-tools button:has-text("Glide")');
+  await page.click('button[aria-label="Options"]');
+  await page.selectOption('.st-sf-pop select[aria-label="Notes start"]', 'off');
+  await page.selectOption('.st-sf-pop select[aria-label="A slide becomes"]', 'one');
+  await page.keyboard.press('Escape');
+  await page.locator('input[aria-label="Magnet, loose to tight"]').fill('0');
+  await wait(2300);
+  const row = Math.floor(await page.locator('.st-sf-strip').count() / 2), sa = await spot(`${row}:1`), ri = await spot(`${row}:2`);
+  await press(1, sa);
+  for (let i = 0; i <= 90; i++) { await move(1, [sa[0] + (ri[0] - sa[0]) * (0.5 - 0.5 * Math.cos((i / 90) * 6 * Math.PI)), sa[1]]); await wait(8); }
+  await lift(1);
+  await page.click('button:has-text("Keep what I played")');
+  await wait();
+  const shake = (await regions('lead')).at(-1)?.notes ?? [], turns = (shake[0]?.g?.curve ?? []).map((q) => q.c).filter((v, i, a) => i && i < a.length - 1 && (v - a[i - 1]) * (a[i + 1] - v) < 0).length;
+  check('a shake on a string is kept as a gamaka', shake.length === 1 && turns >= 4 && turns <= 8, `${turns} turns in ${shake[0]?.g?.curve?.length} points`);
+  await pick('Old flute');
+  const fixed = await says();
+  await pick('Violin');
+  check('a sound that cannot bend says so', /holds one pitch/.test(fixed) && /gamaka/.test(await says()), fixed);
+  await page.click('.st-sf-tools button:has-text("Keys")');
+  check('keys show two octaves', await page.locator('.st-sf-row').count() === 1 && await page.locator('.st-sf-pad').count() === 11);
+  await clearToasts();
+
+  // --- letters of the computer keyboard play, and are no shortcuts meanwhile
+  const on = () => page.locator('button[title^="Metronome click"][aria-pressed=true]').count();
+  await page.click('button[aria-label="Options"]');
+  await page.check('.st-sf-pop input[type=checkbox]');
+  await page.keyboard.press('Escape');
+  await page.keyboard.down('a');
+  await page.keyboard.down('e');
+  const keyed = await lit();
+  await page.keyboard.up('a');
+  await page.keyboard.up('e');
+  await page.keyboard.press('c');
+  const quiet = await on(), caps = await page.locator('.st-sf-pad kbd').allInnerTexts();
+  await page.click('button[aria-label="Options"]');
+  await page.uncheck('.st-sf-pop input[type=checkbox]');
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('c');
+  check('letters play the swaras, and are shortcuts again afterwards', keyed.join() === 'S,G, octave +1' && !(await lit()).length && !quiet && await on() === 1 && caps.slice(0, 3).join('') === 'ASD', `${keyed.join(' and ')}; ${caps.join('')}`);
+  await page.keyboard.press('c');
+
+  // --- drums
+  await pick('Kit');
+  await page.waitForSelector('.st-sf-field.kit');
+  const kit = await names('.st-sf-pad'), low = await page.locator('.st-sf-row').count() - 1;
+  await page.click('.st-sf-rec');
+  await page.waitForSelector('.st-sf-rec.on');
+  await wait(300);
+  for (const cell of [`${low}:0`, `${low}:1`, `${low}:0`]) { await press(1, await spot(cell, 0, 0.9)); await wait(60); await lift(1); await wait(160); }
+  await page.click('.st-sf-rec');
+  await wait();
+  const hits = (await regions('kit'))[0]?.hits ?? [];
+  check('a drum track shows its kit, and its hits are written', kit.length === 14 && hits.map((h) => h.s).join() === 'kick,snare,kick' && hits.every((h) => h.v > 0.8), `${kit.length} pads: ${hits.map((h) => h.s).join(', ')}`);
+  await clearToasts();
+
+  // --- live loops have the transport: nothing is recorded into the song then
+  await page.click('.st-tabs button:has-text("Live loops")');
+  await page.locator('.st-lv-cell:not(.none)').first().click();
+  await page.waitForFunction(() => document.querySelectorAll('.st-lv-cell.on').length > 0);
+  await page.click('.st-tabs button:has-text("Play surface")');
+  await page.click('.st-sf-rec');
+  check('while live loops play it says why nothing is recorded', /Live loops are playing/.test(await page.locator('.toasts').innerText()) && await page.locator('.st-sf-rec.on').count() === 0);
+  await page.click('button[title="Stop"]');
+  await clearToasts();
+
+  // --- other scales
+  await open('bilahari');
+  await page.click('.st-sf-tools button:has-text("Pads")');
+  check('swaras of one direction are marked', await page.locator('.st-sf-row:nth-child(2) .st-sf-way').count() === 2 && /only on the way up/.test(await says()), (await page.locator('.st-sf-row:nth-child(2) .st-sf-way').allInnerTexts()).join(' '));
+  await open('gamelan-slendro');
+  check('a scale of the world has its own pads', await page.locator('.st-sf-row:nth-child(2) .st-sf-pad').count() === 6);
+
+  // --- the whole screen, and a finger that is down when the track goes
+  await page.click('button[aria-label="Fill the screen"]');
+  const whole = await page.locator('.st-surf.fill').boundingBox(), top = await page.evaluate(() => document.elementFromPoint(20, 12)?.closest('.st-surf') !== null);
+  await page.keyboard.press('Escape');
+  check('it fills the screen, and Escape leads back', top && whole.width === 1360 && await page.locator('.st-surf.fill').count() === 0 && await page.locator('.st-tabs').isVisible());
+  await press(1, await spot('1:0'));
+  const held = await lit();
+  await page.evaluate(async () => (await import('/src/studio/store.ts')).useStudio.getState().edit('Delete track', (p) => ({ ...p, tracks: p.tracks.filter((t) => t.id !== 'lead') })));
+  await wait(150);
+  const after = await lit(), now = await page.locator('.st-surf select[aria-label="Track"]').inputValue();
+  check('a finger is let go when its track is deleted', held.length === 1 && !after.length && now === 'old', `${held} down, then ${after.length} on ${now}`);
+  await lift(1);
+
+  // --- phones: everything within reach, and no pad narrower than a finger
+  await open('bhairavi');
+  const fit = () => page.evaluate(() => {
+    const f = document.querySelector('.st-sf-field').getBoundingClientRect(), cells = [...document.querySelectorAll('.st-sf-pad')].map((e) => f.width / e.parentElement.children.length), bar = [...document.querySelectorAll('.st-sf-bar :is(button, select)')].map((e) => e.getBoundingClientRect());
+    return { least: Math.min(...cells), high: f.height / document.querySelectorAll('.st-sf-row').length, inside: f.left >= 0 && f.right <= innerWidth && bar.every((b) => b.left >= 0 && b.right <= innerWidth + 0.5 && b.width >= 30), fill: !!document.querySelector('.st-surf.fill'), bottom: f.bottom <= innerHeight };
+  });
+  const options = async () => {
+    await page.click('button[aria-label="Options"]');
+    const r = await page.evaluate(() => { const b = document.querySelector('.st-sf-pop').getBoundingClientRect(); return b.left >= 0 && b.right <= innerWidth && b.top >= 0 && b.bottom <= innerHeight; });
+    await page.keyboard.press('Escape');
+    return r;
+  };
+  await page.setViewportSize({ width: 390, height: 844 });
+  await wait(400);
+  const upright = await fit(), seen = [await options()];
+  await page.click('button[aria-label="Fill the screen"]');
+  seen.push(await options());
+  await page.keyboard.press('Escape');
+  await page.setViewportSize({ width: 844, height: 390 });
+  await wait(400);
+  const sideways = await fit();
+  seen.push(await options());
+  check('on a phone the options are on the screen, in the tab and when the surface fills it', seen.every(Boolean), seen.join(' '));
+  check('on a phone every control is there and the pads are wide enough', upright.inside && upright.least >= 40 && upright.high >= 60 && sideways.inside && sideways.least >= 40 && sideways.high >= 60 && sideways.fill && sideways.bottom, JSON.stringify([upright, sideways]));
+  await page.setViewportSize({ width: 1360, height: 900 });
+
+  // --- a finger costs next to nothing: no render, no layout
+  const cost = await page.evaluate(() => {
+    const f = document.querySelector('.st-sf-field'), r = f.getBoundingClientRect(), at = (type, x) => f.dispatchEvent(new PointerEvent(type, { pointerId: 77, pointerType: 'touch', clientX: r.left + r.width * x, clientY: r.top + r.height * 0.5, bubbles: true, button: type === 'pointermove' ? -1 : 0 }));
+    at('pointerdown', 0.05);
+    const t0 = performance.now();
+    for (let i = 0; i < 400; i++) at('pointermove', 0.05 + 0.9 * (i / 400));
+    const ms = (performance.now() - t0) / 400;
+    at('pointerup', 0.95);
+    return ms;
+  });
+  check('a move of a finger takes well under a millisecond', cost < 1, `${cost.toFixed(3)} ms (development build)`);
+  info(`least pad on a phone: ${upright.least.toFixed(0)} by ${upright.high.toFixed(0)} px upright, ${sideways.least.toFixed(0)} by ${sideways.high.toFixed(0)} px on its side`);
+} };
 
 // live loops (Phase 17)
 groups.live = { alone: true, run: async ({ page, check, clearToasts, studioSaved, info }) => {

@@ -222,7 +222,7 @@ try {
   // another about to change)
   await shot('studio-templates', async (path) => {
     const page = await studioWith(null, 0.4);
-    await page.click('button[title^="New project from a template"]');
+    await page.click('button[title="New from a template"]');
     await page.locator('.st-tpl-cards button:has-text("Hero entry")').click();
     await page.mouse.move(5, 5);
     await page.waitForTimeout(400);
@@ -241,6 +241,36 @@ try {
     await page.click('.st-lv-scene >> nth=3');
     await page.mouse.move(5, 5);
     await page.waitForTimeout(500);
+    await page.screenshot({ path });
+    await page.close();
+  });
+  await shot('studio-surface', async (path) => {
+    const page = await builtSong(0.22);
+    await page.click('.st-tabs button:has-text("Play surface")');
+    await page.waitForFunction(() => document.querySelector('.st-sf-pad') && !/Preparing/.test(document.querySelector('.st-sf-says').textContent), null, { timeout: 30000 });
+    // a finger that goes from one swara to the next
+    const at = async (row, n) => { const b = await page.locator('.st-sf-row').nth(row).locator('.st-sf-pad').nth(n).boundingBox(); return [b.x + b.width / 2, b.y + b.height * 0.6]; };
+    await page.mouse.move(...await at(1, 2));
+    await page.mouse.down();
+    await page.waitForTimeout(250);
+    await page.mouse.move(...await at(1, 4), { steps: 14 });
+    await page.screenshot({ path });
+    await page.mouse.up();
+    await page.close();
+  });
+  await shot('studio-score', async (path) => {
+    const page = await builtSong(0.42);
+    await page.locator('.st-head').first().dispatchEvent('pointerdown');
+    await page.fill('textarea[aria-label="Lyrics to fit"]', '[Pallavi]\nகாலை நேரம் பூக்கள் பாடும்\nமேகம் போலே நானும் போவேன்');
+    await page.waitForSelector('.st-lyrow');
+    await page.click('button:has-text("Fit all lines")');
+    await page.waitForTimeout(400);
+    await page.click('.st-tabs button:has-text("Master & export")');
+    await page.click('button:has-text("Score (PDF)")');
+    await page.click('.st-sheet-kind:has-text("Swara notation")');
+    await page.waitForSelector('.st-sheet-page svg');
+    await clearToasts(page);
+    await page.waitForTimeout(600);
     await page.screenshot({ path });
     await page.close();
   });

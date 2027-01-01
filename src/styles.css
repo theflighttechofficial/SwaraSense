@@ -158,7 +158,7 @@ main.content { padding: 16px max(16px, env(safe-area-inset-left)) calc(var(--nav
 
 .bottomnav {
   position: fixed; left: 0; right: 0; bottom: 0; z-index: 30;
-  display: grid; grid-template-columns: repeat(7, 1fr);
+  display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr);
   height: calc(var(--nav-h) + env(safe-area-inset-bottom));
   padding-bottom: env(safe-area-inset-bottom);
   background: color-mix(in srgb, var(--mica) 88%, transparent); backdrop-filter: blur(20px) saturate(1.4);
@@ -564,7 +564,7 @@ table.songs tbody tr:hover { background: var(--subtle2); }
 .ok-text { color: var(--teal); font-weight: 600; }
 .fav-star { color: var(--gold); margin-left: 6px; vertical-align: -1px; }
 .btn[aria-pressed='true'] .fav-star { margin-left: 0; animation: pop 0.4s var(--ease-spring); }
-@media (max-width: 599px) { .hide-sm { display: none; } .bottomnav button { font-size: 10.5px; } }
+@media (max-width: 599px) { .hide-sm { display: none; } .bottomnav button { font-size: 10.5px; } .bottomnav button svg { padding: 3px 10px; } }
 
 .today { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; border-color: var(--gold); background: linear-gradient(120deg, var(--panel), color-mix(in srgb, var(--gold-soft) 60%, var(--panel))); }
 .today-name { font-family: var(--display); font-size: 24px; line-height: 1.1; }

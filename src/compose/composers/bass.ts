@@ -72,6 +72,15 @@ export function toClassic(c: { t: number; d: number; root: number; quality: stri
   return { t: c.t, d: c.d, root: pc(c.root), tones: chordTones(c) };
 }
 
+/**
+ * The same for the bass line of composer version 5: it plays the note under the slash (V/7, or Sa held under the
+ * intro), where the older versions played the chord's root against the other players' bass note.
+ */
+function overSlash(c: { t: number; d: number; root: number; quality: string; extensions: string[]; bass?: number }): ClassicChord {
+  const plain = toClassic(c), low = bassPc(c);
+  return low === plain.root ? plain : { ...plain, root: low, tones: plain.tones.includes(low) ? [low, ...plain.tones.filter((x) => x !== low)] : [low] };
+}
+
 interface Pick { t: number; st: number; first: boolean }
 
 function playerLine(ctx: MusicalContext, params: PlayerParams, rng: Rng): PartNote[] {
@@ -147,7 +156,7 @@ export function composeBass(ctx: MusicalContext, params: PlayerParams, rng: Rng)
   if (style !== 'player') {
     const chords = spansOf(ctx, params).filter((s) => s.change || s.t === s.section.start).map((s, i, arr) => {
       const end = arr[i + 1]?.t ?? ctx.length;
-      return toClassic({ ...s.chord, t: s.t, d: end - s.t });
+      return ((params.version ?? 3) >= 5 ? overSlash : toClassic)({ ...s.chord, t: s.t, d: end - s.t });
     });
     // the 2.0 line, made one note at a time where a short chord (cut at a section start) let two notes overlap
     notes = monophonic(classicBass(grammarFor(ctx.raga), chords, style as ClassicBassStyle, rng));

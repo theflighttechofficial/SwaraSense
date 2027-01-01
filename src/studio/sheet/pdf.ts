@@ -1,7 +1,7 @@
 // The pages of a score as a PDF file (Phase 17, FEATURES.md F17.3): a small writer for just what page.ts can draw. Text
 // in Latin letters uses the readers' own fonts, a sign that repeats is stored once as a form and placed, a word in another
 // script is stored once as an image with soft edges. The same pages with the same date give the same bytes.
-import { FACES, winAnsi, type Face } from './fonts';
+import { DESCRIPTOR, FACES, winAnsi, winAnsiWidths, type Face } from './fonts';
 import { SYMBOLS, type SymbolId } from './glyphs';
 import type { Lettering, Op, Sheet, WordImage } from './page';
 
@@ -43,7 +43,11 @@ export async function pdfOf(sheet: Sheet, info: PdfInfo, env: Lettering): Promis
   const fonts = new Map<Face, number>(), symbols = new Map<SymbolId, number>(), words = new Map<string, { id: number; img: WordImage; px: number }>();
   const all = sheet.pages.flat();
   for (const op of all) {
-    if (op.k === 'text' && !fonts.has(op.face)) fonts.set(op.face, add(`<</Type/Font/Subtype/Type1/BaseFont/${FACES[op.face]}/Encoding/WinAnsiEncoding>>`));
+    if (op.k === 'text' && !fonts.has(op.face)) {
+      // with its widths, because a reader may show the text in a font that only looks like it
+      const about = add(`<</Type/FontDescriptor/FontName/${FACES[op.face]}${DESCRIPTOR[op.face]}>>`);
+      fonts.set(op.face, add(`<</Type/Font/Subtype/Type1/BaseFont/${FACES[op.face]}/Encoding/WinAnsiEncoding/FirstChar 32/LastChar 255/Widths[${winAnsiWidths(op.face).join(' ')}]/FontDescriptor ${about} 0 R>>`));
+    }
     if (op.k === 'sym' && !symbols.has(op.id)) {
       const { d, box } = SYMBOLS[op.id];
       symbols.set(op.id, add(stream(`/Type/XObject/Subtype/Form/BBox[${[box[0] - 0.05, box[1] - 0.05, box[2] + 0.05, box[3] + 0.05].map(num).join(' ')}]`, ascii(`${pathOps(d)} f`))));

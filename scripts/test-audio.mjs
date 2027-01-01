@@ -3,12 +3,12 @@
 // The checks are in groups, each in a page of its own: up to four render side by side, and the checks that play live or
 // time a render (live, mix:live, master:live) run on their own afterwards, so nothing else takes their processor time.
 // Usage: npm run test:audio            (all checks)
-//        npm run test:audio -- --only=sampler,fx   (some groups: classic, base, styles, play, presets, sampler, fx, audio, tuning, voice, live, mix, master)
+//        npm run test:audio -- --only=sampler,fx   (some groups: classic, base, styles, play, presets, sampler, fx, audio, tuning, voice, touch, live, mix, master)
 import { readFileSync } from 'node:fs';
 import { createServer } from 'vite';
 import { chromium } from 'playwright-core';
 
-const TOGETHER = ['classic', 'styles:1/3', 'styles:2/3', 'styles:3/3', 'mix:still', 'master:still', 'play', 'base', 'presets', 'sampler', 'fx', 'audio', 'tuning', 'voice'];
+const TOGETHER = ['classic', 'styles:1/3', 'styles:2/3', 'styles:3/3', 'mix:still', 'master:still', 'play', 'base', 'presets', 'sampler', 'fx', 'audio', 'tuning', 'voice', 'touch'];
 const ALONE = ['live', 'mix:live', 'master:live'];
 const only = process.argv.find((a) => a.startsWith('--only='))?.slice(7).split(',');
 const wanted = (g) => !only || only.includes(g) || only.includes(g.split(':')[0]);

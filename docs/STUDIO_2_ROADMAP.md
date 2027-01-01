@@ -153,9 +153,9 @@ The plan was re-ordered on 2026-12-09, when the second 2.0 brief arrived after p
 | 12 | Audio intelligence as an optional model pack: `.swaramodel` packs, on-device stem separation, audio to MIDI, Chord ID from audio, smarter Identify (waits for the developer's yes on its dependency and model licences) |
 | 13 | Composition intelligence 2: learn from my songs, lyrics-to-melody fitting for Tamil, Telugu and Malayalam, arrangement critic, assistant that edits (done in 3.0) |
 | 14 | Removed on 2026-12-18 (was: optional on-device symbolic ML) |
-| 15 | Tuning and world music depth: cents-based scales and tuning systems, maqam and other world packs (planned (3.0)) |
-| 16 | Voice: guide vocal from formant synthesis; singing voice synthesis stays research only (planned (3.0)) |
-| 17 | Workflow parity: clip launcher, arranger track, score export, project templates, touch performance surface (planned (3.0)) |
+| 15 | Tuning and world music depth: cents-based scales and tuning systems, maqam and gamelan packs (done in 3.0) |
+| 16 | Voice: guide vocal from formant synthesis; singing voice synthesis stays research only (done in 3.0) |
+| 17 | Workflow parity: arranger lane, project templates, live loops, score as PDF, play surface (done in 3.0) |
 
 Phases 6-11 keep their scope above; for 3.0 their detailed specs are in `docs/3.0/FEATURES.md`, the build prompts in
 `docs/3.0/PROMPTS.md`, the sources in `docs/3.0/RESEARCH.md`, and the build rules in `CLAUDE.md` at the repo root.
@@ -1843,7 +1843,7 @@ but not played until now. A VCA is a bus of kind `vca` (older builds read it as 
 
 ### Phase 10: buses, routing, effects and automation
 
-Done on 2026-12-19. Not committed yet (the developer commits when they choose). No project schema bump and no new
+Done on 2026-12-19. No project schema bump and no new
 runtime dependency. The project is now licensed AGPL-3.0 (`LICENSE`, `package.json`), at the developer's request;
 CLAUDE.md rule 10 now reads "no third-party GPL/AGPL code in the bundle".
 
@@ -1952,7 +1952,7 @@ Mastering, export and performance (FEATURES.md F11.1-F11.3; PROMPTS.md Phase 11)
 
 ### Phase 11: mastering, export and performance
 
-Done on 2026-12-19. Not committed (the developer commits when they choose). No project schema bump. One new runtime
+Done on 2026-12-19. No project schema bump. One new runtime
 dependency, `@breezystack/lamejs` (LGPL-3.0, on demand; see the licence table). DAWproject export is deferred.
 
 **What was built**
@@ -2077,7 +2077,7 @@ No schema bump and no new dependency are planned.
 
 ### Phase 13: composition intelligence 2
 
-Done on 2026-12-31. Not committed (the developer commits when they choose). No project schema bump and no new runtime
+Done on 2026-12-31. No project schema bump and no new runtime
 dependency.
 
 **What was built**
@@ -2181,7 +2181,7 @@ Tuning and world music depth (FEATURES.md F15.1, F15.2; PROMPTS.md Phase 15):
 
 ### Phase 15: tuning systems and world music depth
 
-Done on 2026-12-31. Not committed. No project schema bump and no new runtime dependency.
+Done on 2026-12-31. No project schema bump and no new runtime dependency.
 
 **What was built**
 
@@ -2254,7 +2254,7 @@ No schema bump and no new dependency are planned.
 
 ### Phase 16: guide vocal
 
-Done on 2026-12-31. Not committed. No project schema bump and no new runtime dependency. F16.2 (singing voice
+Done on 2026-12-31. No project schema bump and no new runtime dependency. F16.2 (singing voice
 synthesis) was not started, as asked.
 
 **What was built**
@@ -2343,3 +2343,177 @@ Workflow parity (FEATURES.md F17.1-F17.5; PROMPTS.md Phase 17), in the order the
    several fingers, playing the selected track live and recording into it.
 
 No schema bump and no new dependency are planned.
+
+### Phase 17: workflow parity
+
+Done on 2027-01-01. No project schema bump and no new runtime dependency.
+
+**What was built**
+
+1. Arranger lane (`src/studio/ui/ArrangerLane.tsx`, `src/studio/sections.ts`): the song's sections as blocks above the
+   chords, as wide as they last and with a bar for their energy.
+   - Drag a block to move the section with everything in it (every track, chords, markers, automation of tracks, buses
+     and the master, tempo and meter); Ctrl-drag or Alt-drag plays it a second time in the new place.
+   - Pull an edge to move the border to the next section. From a small menu: rename, change the kind, play, loop,
+     repeat, insert, split at the playhead, join, delete. Every change is one undo step.
+   - A song without stored sections shows its markers as sections; the first edit stores them.
+2. Project templates (`src/studio/templates.ts`, `ui/TemplateDialog.tsx`): 30 of them in six groups (film songs,
+   dance, background score, classical and devotional, world, recording).
+   - A template sets the tracks with their players and sounds, the sections with their energy, raga, Sa, tempo and
+     mix. The parts can be written at once, or one by one from the Player tab.
+   - Any project can be kept as a template, with or without its notes and recordings. These are stored on the device.
+3. Live loops (`src/studio/live.ts`, `ui/liveStore.ts`, `ui/LivePanel.tsx`): a grid of tracks by sections, with a row
+   of cells for each drum pattern.
+   - A launch waits for the next sama, anga, bar or beat, or for the end of the section that is playing. The tala's
+     counts are shown as they pass, and a cell counts down to its start. Keys 1 to 9 start sections, 0 stops every
+     track.
+   - A performance is a list of launches per track. From it `live.ts` makes an ordinary project with the arranger's
+     functions, which the engine plays like any other, always at least 16 beats ahead. The mixer and the editors work
+     as usual meanwhile.
+   - "Write to timeline" makes the arrangement from the same list, with the same copies of the regions under the same
+     names, so notes with a chance of playing fall the same way. Sections and chords are written too. One undo brings
+     the old arrangement back.
+4. Score as a PDF (`src/studio/sheet/`, `ui/ScoreDialog.tsx`; **Score (PDF)** in the Master and export tab): one
+   instrument track on A4 or Letter, in one of two layouts, with a preview that is drawn from the same pages as the
+   file.
+   - Staff notation: the clef and the key signature that need the fewest signs, two staves for a part that reaches far
+     both ways, beams by the beat, ties, rests, and tuplets where the notes are in threes, fives or sevens. Every note
+     of the raga keeps the letter of its swara. The swaras can be printed under the notes.
+   - Swara notation, the way Carnatic songs are printed: one cycle of the tala to a line, each count with its clap,
+     wave or finger, | after an anga and || after the cycle, commas for held units, a line over the notes that go
+     twice as fast, dots for the octaves, arohanam and avarohanam at the top.
+   - Words, chord names, section names and gamaka signs can be printed or left out, and the last page explains the
+     signs that were used. Swaras are in any of the seven scripts.
+   - Played notes are written as one would write them: each beat gets the simplest division that fits, and a small gap
+     before the next note is not a rest.
+   - The PDF writer is our own. The notation signs are drawn as shapes for this app, Latin text uses the standard PDF
+     fonts, and a word in an Indian script is drawn by the browser and stored once as an image.
+5. Play surface (`src/studio/surface.ts`, `touch.ts`, `ui/PlaySurface.tsx`, `ui/hands.ts`, `ui/surfaceStore.ts`): the
+   **Play surface** tab plays the selected instrument or drum track with several fingers, the mouse or the letters of
+   the computer keyboard. It shows only the notes of the raga, so there is no wrong note to hit.
+   - Pads (a row for each octave), keys without the notes outside the raga, or glide strips on which the pitch follows
+     the finger; a magnet sets how firmly a swara holds it. A drum kit shows its own pads, and the 1.4.0 percussion
+     its strokes in sets. Swaras that the raga has only on the way up or down carry an arrow.
+   - Sliding to the next swara bends the note on strings, winds, synths and the voice, and plays the next note on
+     pianos, organs and bells (or as the user chooses). Moving up and down makes vibrato where the sound has a mod
+     wheel. Lower on a pad is louder, or every touch is the same.
+   - While the song plays, a finger sounds through the strip of its track, with its effects. Otherwise it has a small
+     graph of its own.
+   - **Record** starts the song, with a count-in if the metronome has one, and writes what was played as one undo
+     step: slides become the gamaka of one note or a note for each swara, and notes start where they were played or on
+     a grid. The delay of the touch and of the output is taken off. **Keep what I played** writes the last phrase
+     without having recorded it.
+   - It can fill the screen, and does so by itself on a phone that lies on its side.
+6. Version 4 of the session players. Building the templates showed two holes in version 3: a counter-melody that
+   answers in the gaps wrote nothing when the tune never rests (in 33 of the 64 styles), and a loop had no fills at
+   all. In version 4 the counter-melody answers a busy tune in its long notes, and the fills of a loop lead back into
+   its start.
+7. Version 5 (`COMPOSER_VERSION`). Printing scores and running the app's own arrangement check over fresh songs showed
+   what was still weak in them. New songs use version 5; versions 3 and 4 are frozen. A part that exists keeps its
+   version, and the Player tab offers to change it.
+   - Slow tunes move (`src/compose/composers/slow.ts`). 15 styles often wrote one held note to a phrase, and 65 of 512
+     songs had fewer than four pitches. Now a slow phrase has a number of notes by the clock, a way to go and a
+     resting note to arrive at. No song of the 512 has fewer than four pitches.
+   - Every tune breathes. A phrase used to be held until a quarter beat before the next one, so the check found a
+     melody "without a breath" in 238 of 256 fresh songs (64 styles, 4 seeds). It now ends half a beat early: 0 of
+     256.
+   - A new song gets chords of its own (`src/compose/chords/progression.ts`). The harmoniser fits chords to a tune,
+     and a new song has none yet. With nothing to fit it wrote much the same for every seed: in film styles mostly two
+     chords over Sa, in pop two chords in 48 of 137 ragas, and in the cinematic styles one chord for the whole song in
+     102. Now the seed draws loops of four chords for the refrain, the verse, the pre-chorus and the interlude. In
+     film styles the refrain asks and answers and closes at home, the verse sets out from another chord and leads
+     back, and an intro may hold Sa in the bass. A chord lasts half a bar, a bar or two bars, whichever is nearest to
+     the style's pace. Every tone is in the raga, and 96% of the phrase ends have a chord that holds one of its
+     resting notes. "Suggest progression" and the Assistant do the same in a song without a tune. The rules are
+     textbook harmony and not from RESEARCH.md: assumptions, to be checked by ear.
+   - The classic bass styles play the note under a slash chord, where they used to play the root against the cellos.
+     The theme of the gamelan film cue returns in its climax.
+   - Over 192 songs, version 4 and then version 5: raga fit 0.928 and 0.966, singability 0.716 and 0.935, chord fit
+     0.982 and 0.973, hook strength 0.774 and 0.764, total 0.855 and 0.933. Suggestions of the arrangement check in
+     256 fresh songs: 360 and 88.
+
+**Found and repaired on the way**
+
+- Gamakas were flat in current Chromium. A pitch curve that starts at the same moment as another value on the same
+  parameter is left out by Chromium 159 (Edge, Chrome, and so very likely Android's WebView), and the note stays at
+  its first pitch. This hit every instrument that is rendered first (plucked strings, pianos, electric pianos, bells),
+  samplers, and players 2 to 6 of string ensembles and choirs. The Windows app (Electron 33, Chromium 130) was not
+  affected. `src/engine/curve.ts` now starts every curve, and a new audio check listens to 28 notes on every engine
+  and player. With the old code it fails on six of them.
+- Live loops needed a held note that can be cut at a beat: sounds that ring on their own (a bell, a plucked string)
+  ring out, and everything else ends with its own release, as at the end of its note.
+- Notes added to a playing song just ahead of the playhead were skipped when the scheduler had already looked past
+  them. It now remembers how far each track has been scheduled and starts such a note on time.
+- When something was recorded past the end of the song, the click stopped with the last region. It now goes on.
+- On phones the app's own bars covered the lower part of dialogs. Dialogs are now drawn above them, and the Studio's
+  shortcuts are off while one is open.
+- On phones the bar at the bottom had seven columns for eight sections since 1.4.0, so Practice was out of reach. It
+  now has as many columns as there are sections.
+- The arrangement check raised false alarms: the second voice of a maqam song counted as its hook, a hook that comes
+  back in the drop counted as missing, a gamelan's metal bars were asked to breathe, and a drone to fit the melody. A
+  tune two octaves too high had no fix, and has one now.
+- When the Assistant changed the raga of a song over a drone, the drone became film chords. It stays a drone now.
+- The audio checks record live playback in an AudioWorklet that counts samples (see Phase 16), from several places in
+  the mixer at once.
+
+**Tests**
+
+- New Vitest files, 111 tests: `arranger17`, `templates17`, `live17`, `sheet17`, `surface17`, `composer4`,
+  `composer5`, `progression17`. Among them: 384 random performances compared with the arrangement written from them;
+  every bar of 616 scores adds up and holds every note of its track; no pad narrower than 40 pixels in any raga on
+  seven sizes of screen; 200 random songs for the slow tunes; the chords of new songs in all 137 ragas and four kinds
+  of harmony.
+- New browser audio groups: `live` (5 checks: launches on the sama and on the beat within a sample, a performance and
+  its arrangement sound the same) and `touch` (25 checks: recorded glides within 4.0 cents of the finger on a
+  synthesizer, a violin and a plucked string).
+- New UI groups: `arranger`, `templates`, `live`, `score` and `surface`.
+- `npx vitest run`: 749 passed, 1 skipped (it needs Python), in 56 s. No older fingerprint changed. `npx tsc -b`
+  clean; `npx oxlint` 35 warnings (unchanged).
+- `npm run test:ui`: all 269 pass. `npm run test:audio`: all 204 pass.
+- Performance (dev laptop): ten players write a song in 6.0 ms at the Musical level and 68 ms at Expert, one track
+  takes 0.7 ms, 12 melody ideas 47 ms and 5 progressions 57 ms (medians). The 1.4 fixture (119.4 s) rendered in 25.7 s
+  (budget 30 s); its mastered export measured -14.00 LUFS and -2.92 dBTP, and the MP3 took 10.7 s to encode. 32 frozen
+  tracks played with 0 underruns in 6.0 s; unfrozen, with three inserts each, 395 underruns in 8.8 s (as before). A
+  score is laid out in 8 ms (median of 616; the slowest 47 ms), and a PDF of three pages with Tamil words is 56 kB.
+  Moving a finger costs 0.04 ms, and no task on the main thread was longer than 50 ms while recording from the play
+  surface. In headless Edge a touch arrived 27 to 72 ms after it happened and the output was 52 ms late; on real
+  devices this was not measured. Android not measured.
+- Bundle: main JS 569 kB gzip, 62 kB more than at Phase 16 (the budget is 150 kB a phase); CSS 25 kB.
+
+**Not done / limitations**
+
+- Guitar, cellos and bass still come close to each other in the low register in 47 of 256 fresh songs; the arrangement
+  check names the place and moves one of them with a click. Nobody has listened to the new chords and tunes yet: what
+  is checked is that they follow their rules.
+- Live loops play at one tempo (the song's first) and without the automation of buses and the master. A change can
+  come 0.3 s after a tap at the earliest. When a change is taken back after a long note has begun, that note still
+  ends where the change was to come (57 of 160,287 notes in the random performances); the written arrangement has it
+  in full.
+- A score shows one track, no drums and no recordings. MusicXML stays the way to a notation program.
+- On the play surface arpeggiators, guitar strums and the automatic pedal are heard on playback and not under the
+  fingers. 1.4.0 voices cannot bend. On sounds with one note at a time, a joined note that is followed by one with a
+  gamaka does not glide into it. Its settings are kept on the device, not in the project.
+- The words, signs and line breaks of both notations follow general practice and were not checked by a musician.
+
+### Phase 12: licences checked, waiting for a decision
+
+The brief asks for the developer's yes before any code. Nothing was written. What was found, read at the sources on
+2027-01-01:
+
+| Piece | Licence | Size | What to know |
+|---|---|---|---|
+| htdemucs weights (the 4-stem separation named in the brief) | Unclear | 126 MB (web port) | The code is MIT. About the weights the author writes: "The license of the weights is not clear: MusDB contains some data that were only usable for research purpose. I sadly cannot help granting a license, both coming from Meta custom data, or from the original MusDB data." ([README](https://github.com/adefossez/demucs#license)). The web port says MIT "matching demucs", which cannot give more than the author did. |
+| Mel-Band RoFormer Duality and KARA 2 student (vocals and instrumental) | Apache-2.0 | 235 MB | [Model card](https://huggingface.co/musetric/mel-band-roformer-duality-kara2-student-onnx). Trained on CC BY, CC0 and public domain tracks that it lists one by one. It starts from the weights of another model, [Duality](https://huggingface.co/Aname-Tommy/Mel-Band-Roformer_Duality), which is also Apache-2.0 but does not say what it was trained on. WebGPU only, 1.2 GB of graphics memory. Two stems and a weak split of lead and backing voices, no drums or bass. |
+| Basic Pitch (audio to notes) | Apache-2.0 | 230 kB | [Repository](https://github.com/spotify/basic-pitch). The [paper](https://arxiv.org/abs/2203.09893) lists its training sets: GuitarSet, MAESTRO, Slakh, iKala and a part of MedleyDB. [MAESTRO](https://magenta.tensorflow.org/datasets/maestro) is CC BY-NC-SA, so rule 10 of CLAUDE.md, read strictly, excludes these weights although Spotify publishes them as Apache-2.0. |
+| `onnxruntime-web` 1.31.1 (runs the models) | MIT | 14.8 MB (processor only) or 28.7 MB (with WebGPU), loaded on demand | Basic Pitch is small enough to run without it, in our own code. |
+
+Ways to go on:
+
+1. Without any model and without a new dependency: a recorded single line (voice, violin, flute) becomes an instrument
+   track with its gamakas, from the pitch tracker that Flex-Pitch and Identify already use; chords are read from audio with
+   our own analysis; and Identify also scores the phrases of the melody against each raga. No stems.
+2. The same, and Basic Pitch for notes of several voices at once, run by our own code (230 kB, no new dependency). It
+   needs an exception from rule 10.
+3. Everything in the brief: also stem separation, as a `.swaramodel` file that the user imports and that SwaraSense
+   neither ships nor recommends, with `onnxruntime-web` loaded on demand.
+4. Leave Phase 12 out. 3.0 is complete without it.

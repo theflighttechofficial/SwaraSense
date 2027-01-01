@@ -362,7 +362,7 @@ describe('levels on the scorers', () => {
   // Expert and Creative pick by the scorers, so their output is frozen with EVAL_VERSION as part of composer version 3
   it('fingerprints Expert and Creative (composer version 3, scorers version 1)', () => {
     const out: Record<string, string> = {};
-    for (const id of COMPOSER_IDS) for (const level of ['expert', 'creative'] as const) out[`${id}/${level}`] = hashPart(composePart(ctxFor(30), settings(id, 7, { level })));
+    for (const id of COMPOSER_IDS) for (const level of ['expert', 'creative'] as const) out[`${id}/${level}`] = hashPart(composePart(ctxFor(30), settings(id, 7, { level, version: 3 })));
     expect(out).toMatchInlineSnapshot(`
       {
         "bass/creative": "1e5bcb12baeaee",

@@ -103,13 +103,15 @@ describe('a guide vocal', () => {
   });
 
   it('follows the tune through edits until it is changed by hand', () => {
-    const { project: q, guide } = withGuideVocal(song)!;
+    // composer version 4 left no breaths between the phrases, so every edit here has something to change
+    const old = projectFromProfile(PROFILE_BY_ID.massHookAnthem, { raga: 'mohanam', seed: 5, version: 4 }), tune = leadTrackOf(old)!;
+    const { project: q, guide } = withGuideVocal(old)!;
     const k = octavesOf(q, guide)!;
     const secs = sectionsOf(q);
     const now = (p: Project) => octavesOf(p, p.tracks.find((t) => t.id === guide.id)!);
     const edits: Action[] = [
-      { do: 'key', semis: 3 }, { do: 'raga', raga: 'hamsadhvani' }, { do: 'mood', mood: 'sad' }, { do: 'rewrite', tracks: [lead.id], fresh: true }, { do: 'section', op: 'repeat', index: 1 }, { do: 'section', op: 'delete', index: 2 },
-      { do: 'section', op: 'move', index: 3, before: 1 }, { do: 'gamaka', tracks: [lead.id], more: true }, { do: 'octave', tracks: [lead.id], octaves: 1, spans: [{ from: secs[1].start, to: secs[1].end }] }, { do: 'fit', track: lead.id, how: 'breaths' }, { do: 'tempo', factor: 1.1 },
+      { do: 'key', semis: 3 }, { do: 'raga', raga: 'hamsadhvani' }, { do: 'mood', mood: 'sad' }, { do: 'rewrite', tracks: [tune.id], fresh: true }, { do: 'section', op: 'repeat', index: 1 }, { do: 'section', op: 'delete', index: 2 },
+      { do: 'section', op: 'move', index: 3, before: 1 }, { do: 'gamaka', tracks: [tune.id], more: true }, { do: 'octave', tracks: [tune.id], octaves: 1, spans: [{ from: secs[1].start, to: secs[1].end }] }, { do: 'fit', track: tune.id, how: 'breaths' }, { do: 'tempo', factor: 1.1 },
     ];
     for (const a of edits) {
       const done = applyActions(q, [a]);
@@ -119,21 +121,21 @@ describe('a guide vocal', () => {
     // moved by an octave it still follows, in its own octave
     const up = applyActions(q, [{ do: 'octave', tracks: [guide.id], octaves: -1 }]);
     expect(now(up)).toBe(k - 1);
-    expect(now(applyActions(up, [{ do: 'rewrite', tracks: [lead.id], fresh: true }]))).toBe(k - 1);
+    expect(now(applyActions(up, [{ do: 'rewrite', tracks: [tune.id], fresh: true }]))).toBe(k - 1);
     // changed by hand it stays as it is, until it is updated
     const hand: Project = { ...q, tracks: q.tracks.map((t) => (t.id === guide.id ? { ...t, regions: t.regions.map((r, i) => (i ? r : { ...r, notes: r.notes!.slice(1) })) } : t)) };
     const kept = followTune(q, hand);
     expect(kept).toBe(hand);
     expect(now(kept)).toBeNull();
-    const later = applyActions(kept, [{ do: 'rewrite', tracks: [lead.id], fresh: true }]);
+    const later = applyActions(kept, [{ do: 'rewrite', tracks: [tune.id], fresh: true }]);
     expect(later.tracks.find((t) => t.id === guide.id)!.regions).toEqual(kept.tracks.find((t) => t.id === guide.id)!.regions);
     const r = withGuideVocal(later)!;
     expect(r.made).toBe(false);
     expect(r.guide.id).toBe(guide.id);
     expect(now(r.project)).not.toBeNull();
     // a project without a guide vocal is passed on as it is
-    const other = { ...song, bpm: 90 };
-    expect(followTune(song, other)).toBe(other);
+    const other = { ...old, bpm: 90 };
+    expect(followTune(old, other)).toBe(other);
   });
 
   it('gets the words when they are put on the tune, and keeps its own settings', () => {

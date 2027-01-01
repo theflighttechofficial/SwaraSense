@@ -15,6 +15,8 @@
   font-size: 13px; box-shadow: 0 1px 2px rgb(0 0 0 / 10%), 0 8px 28px rgb(0 0 0 / 18%);
   user-select: none;
 }
+/* dialogs of the Studio stand in the body: this only carries the colours and sizes to them */
+.studio.st-dialogs { display: contents; }
 .studio .muted { color: var(--s-ink2); }
 
 /* form controls: undo the app's large touch-friendly sizes inside the studio */

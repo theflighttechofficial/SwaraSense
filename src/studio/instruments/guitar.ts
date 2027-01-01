@@ -262,7 +262,7 @@ function jitter(a: number, b: number): number {
 export interface GuitarSettings { tuning: Tuning | null; strum: string; speed: number; transpose: number; power: boolean; div: number; lead: boolean }
 
 /** Guitar settings of a track, or null when the track plays its notes as written. */
-export function guitarSettings(t: Track): GuitarSettings | null {
+export function guitarSettings(t: Pick<Track, 'patch'>): GuitarSettings | null {
   const P = t.patch?.engine === 'pluck' ? t.patch.params : null;
   if (!P) return null;
   const voicing = typeof P.voicing === 'string' ? P.voicing : 'off';
@@ -315,7 +315,7 @@ export function pickPattern(mode: 'travis' | 'arpeggio', strings: { p: number; v
  * The notes of a region as the track performs them (times relative to the region). Tracks without guitar settings get
  * the stored notes back unchanged. `bpmAt` converts the strum time from milliseconds at the local tempo.
  */
-export function performNotes(t: Track, r: Region, bpmAt: (beat: number) => number): StudioNote[] {
+export function performNotes(t: Pick<Track, 'patch'>, r: Region, bpmAt: (beat: number) => number): StudioNote[] {
   const notes = r.notes ?? [];
   const G = guitarSettings(t);
   if (!G || notes.length < 2) return notes;

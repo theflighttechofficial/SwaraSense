@@ -73,6 +73,9 @@ const sing = (p: Project, id: string): number => { const t = p.tracks.find((x) =
 /** Share of a tune's notes a voice can reach. */
 const reach = (p: Project, id: string): number => { const t = p.tracks.find((x) => x.id === id); const ns = t ? lineOf(p, t).notes : []; return ns.length ? ns.filter((n) => n.p >= VOICE.lo && n.p <= VOICE.hi).length / ns.length : 1; };
 
+/** Section kinds that carry the hook: a hook first heard in the refrain may come back in the drop. */
+const HOOK_SECTIONS: readonly string[] = ['pallavi', 'drop', 'rap'];
+
 /** How much of the first hook comes back after the last interlude (0 = not at all). */
 const hookReturn = (p: Project): number => {
   const ctx = contextFromProject(p);
@@ -81,16 +84,16 @@ const hookReturn = (p: Project): number => {
   const last = ctx.sections.map((s) => s.kind).lastIndexOf('interlude');
   const first = ngrams({ notes: h.line.notes.filter((n) => inside(n, h.section)), hits: [] });
   let best = 0;
-  ctx.sections.forEach((s, i) => { if (i > last && s.kind === h.section.kind) best = Math.max(best, overlap(first, ngrams({ notes: h.line.notes.filter((n) => inside(n, s)), hits: [] }))); });
+  ctx.sections.forEach((s, i) => { if (i > last && HOOK_SECTIONS.includes(s.kind)) best = Math.max(best, overlap(first, ngrams({ notes: h.line.notes.filter((n) => inside(n, s)), hits: [] }))); });
   return best;
 };
 
-/** The hook: the hook player's track (else the lead) and the first hook section it plays in. */
+/** The hook: the hook player's track (else the lead) and the first hook section it plays in. A second voice of the tune is no hook. */
 function hookOf(p: Project, ctx: MusicalContext): { line: Line; section: ContextSection } | null {
-  const t = p.tracks.find((x) => !x.mix.mute && playerOf(p, x)?.composer === 'hook' && x.regions.length) ?? leadTrackOf(p);
+  const t = p.tracks.find((x) => { const s = playerOf(p, x); return !x.mix.mute && s?.composer === 'hook' && s.style !== 'heterophony' && x.regions.length; }) ?? leadTrackOf(p);
   if (!t) return null;
   const line = lineOf(p, t);
-  const section = ctx.sections.find((s) => ['pallavi', 'drop', 'rap'].includes(s.kind) && line.notes.filter((n) => inside(n, s)).length >= 4);
+  const section = ctx.sections.find((s) => HOOK_SECTIONS.includes(s.kind) && line.notes.filter((n) => inside(n, s)).length >= 4);
   return section ? { line, section } : null;
 }
 
@@ -180,7 +183,8 @@ function findings(p: Project): Finding[] {
     if (bad.length) out.push({ rule: 'raga', key: t.id, trackId: t.id, measure: 'Raga fit', score: (q) => inRaga(q, t.id), text: `${bad.length} note${bad.length > 1 ? 's' : ''} of ${short(t)} ${bad.length > 1 ? 'are' : 'is'} outside ${raga.name} (the first at bar ${Math.floor(bad[0].t / Math.max(1, ctx.meter.num * (4 / ctx.meter.den))) + 1}).`, fixes: [[{ do: 'fit', track: t.id, how: 'raga' }]] });
   }
 
-  if (lead && !lead.mix.mute) {
+  // the skeleton melody of a gamelan is struck on metal bars, one even note after another: it has no phrases to breathe
+  if (lead && !lead.mix.mute && playerOf(p, lead)?.style !== 'balungan') {
     const l = lineOf(p, lead);
     const line = topLine(l.notes);
     if (line.length >= 8) {
@@ -192,7 +196,7 @@ function findings(p: Project): Finding[] {
       for (const s of secs) {
         const ns = line.filter((n) => inside(n, s));
         const high = ns.filter((n) => n.p > VOICE.hi).length, low = ns.filter((n) => n.p < VOICE.lo).length;
-        if (ns.length >= 4 && (high + low) / ns.length > 0.3) out.push({ rule: 'range', key: `${lead.id}@${s.start}`, trackId: lead.id, span: spanOf(s), measure: 'Easy to sing', score: (q) => reach(q, lead.id), text: `The melody sits too ${high > low ? 'high' : 'low'} for a voice in ${place(ctx, s)}.`, fixes: [[{ do: 'octave', tracks: [lead.id], octaves: high > low ? -1 : 1, spans: [spanOf(s)] }]] });
+        if (ns.length >= 4 && (high + low) / ns.length > 0.3) out.push({ rule: 'range', key: `${lead.id}@${s.start}`, trackId: lead.id, span: spanOf(s), measure: 'Easy to sing', score: (q) => reach(q, lead.id), text: `The melody sits too ${high > low ? 'high' : 'low'} for a voice in ${place(ctx, s)}.`, fixes: [1, 2].map((k) => [{ do: 'octave', tracks: [lead.id], octaves: high > low ? -k : k, spans: [spanOf(s)] }]) });
       }
     }
   }
@@ -204,7 +208,7 @@ function findings(p: Project): Finding[] {
     const back = hookReturn(p);
     if (back < 0.4) {
       const first = secs.indexOf(h.section);
-      const later = secs.findIndex((s, i) => i > lastInter && s.kind === h.section.kind);
+      const after = (kinds: readonly string[]) => secs.findIndex((s, i) => i > lastInter && kinds.includes(s.kind)), same = after([h.section.kind]), later = same >= 0 ? same : after(HOOK_SECTIONS);
       const copy: Action = later >= 0 ? { do: 'copy', track: h.line.track.id, from: spanOf(h.section), to: spanOf(secs[later]) } : { do: 'section', op: 'repeat', index: first, before: lastInter + 1 };
       out.push({ rule: 'hook-return', key: 'song', measure: 'Hook strength', score: hookReturn, text: later >= 0 ? `The hook of ${h.section.name} does not come back in ${place(ctx, secs[later])}: a listener waits for it.` : `The hook doesn't return after ${secs[lastInter].name || 'the last interlude'}.`, fixes: [[copy], [{ do: 'section', op: 'repeat', index: first, before: lastInter + 1 }]] });
     }
@@ -235,8 +239,8 @@ function findings(p: Project): Finding[] {
     });
   }
 
-  // chords under the tune
-  if (lead && ctx.chordTrack.length) {
+  // chords under the tune; a drone goes with every note of the raga
+  if (lead && ctx.chordTrack.some((c) => c.quality !== '5')) {
     const worst = secs.map((s) => ({ s, n: lineOf(p, lead).notes.filter((n) => inside(n, s)).length, v: chordFit(p, lead.id, s.start, s.end) })).filter((x) => x.n >= 6 && x.v < 0.6).sort((a, b) => a.v - b.v)[0];
     if (worst) {
       const one = ctx.chordTrack.find((c) => c.t < worst.s.end && c.t + c.d > worst.s.start);

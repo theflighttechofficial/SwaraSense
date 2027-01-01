@@ -3,7 +3,8 @@
 // from a project to a new project, so an edit can be previewed, compared and undone. Parts are written by the players
 // with the tracks' own seeds, so the same action on the same project always gives the same notes.
 import type { PersonalModel } from '../compose/personal';
-import { harmonise, type HarmonyMode } from '../compose/chords/harmonise';
+import type { HarmonyMode } from '../compose/chords/harmonise';
+import { chordsFor } from '../compose/chords/progression';
 import { COMPOSERS } from '../compose/composers';
 import { contextFromProject, type ContextSection, type MusicalContext } from '../compose/context';
 import { phrasesOf, topLine } from '../compose/eval/util';
@@ -11,6 +12,7 @@ import { composePart } from '../compose/levels';
 import { accentAt, singPhrases } from '../compose/lyricfit';
 import { COMPOSER_VERSION, type ComposerId, type PartNote, type PlayerSettings, type TrackPart } from '../compose/part';
 import { mergeRange } from '../compose/regen';
+import { profileFor } from '../compose/styles';
 import { degreeOf, pitchOfDegree } from '../compose/themes';
 import { Rng } from '../generate/rng';
 import type { SectionKind } from '../generate/types';
@@ -213,7 +215,11 @@ function applyRaga(p: Project, raga: string, o: ApplyOptions): Project {
   // cents set by hand belong to the raga they were set for; a scale with its own tuning is harmonised by its drone
   if (q.tuning?.mode === 'custom') delete q.tuning;
   const ctx = contextFromProject(q);
-  if (ctx.chordTrack.length) q = withChords(q, harmonise({ ...ctx, chordTrack: [], melodyGuide: melodyOf(q) }, { mode: getRaga(raga).cents ? 'drone' : 'film' }, new Rng(ctx.seed || 1)));
+  if (ctx.chordTrack.length) {
+    const melodyGuide = melodyOf(q), drone = !!getRaga(raga).cents || ctx.chordTrack.every((c) => c.quality === '5');
+    // a song over a drone stays over one; a song without a tune keeps its style's kind of harmony
+    q = withChords(q, chordsFor({ ...ctx, chordTrack: [], melodyGuide }, drone ? 'drone' : (!melodyGuide.length && profileFor(ctx.styleProfileId)?.chords.mode) || 'film', new Rng(ctx.seed || 1)));
+  }
   for (const t of p.tracks) if (t.player && !tunes.has(t.id) && t.kind === 'instrument' && !playerOf(q, t)?.locked) q = rewriteTrack(q, t.id, undefined, (x) => x, o);
   return q;
 }
@@ -391,7 +397,7 @@ export function applyAction(p: Project, a: Action, o: ApplyOptions = {}): Projec
     }
     case 'chords': {
       const ctx = contextFromProject(p);
-      const fresh = harmonise({ ...ctx, chordTrack: [], melodyGuide: melodyOf(p) }, { mode: a.mode }, new Rng(ctx.seed || 1));
+      const fresh = chordsFor({ ...ctx, chordTrack: [], melodyGuide: melodyOf(p) }, a.mode, new Rng(ctx.seed || 1));
       const kept = a.spans ? ctx.chordTrack.filter((c) => !within(a.spans, c.t)) : [];
       let q = withChords(p, [...kept, ...fresh.filter((c) => within(a.spans, c.t))]);
       // the parts that play the chords follow them

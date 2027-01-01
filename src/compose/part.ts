@@ -6,10 +6,12 @@ import type { PersonalPrior } from './personal';
 /**
  * Version of the 3.0 composers. Versions 1 and 2 are the 2.0 generator (src/generate), which stays frozen; 3 is the
  * first with players. 4 (Phase 17): the counter-melody that answers in the gaps also answers a tune that never rests, and
- * the fills of a loop lead back into its start.
+ * the fills of a loop lead back into its start. 5 (Phase 17): slow tunes move (composers/slow.ts), every tune breathes
+ * between its phrases, the bass plays the note under a slash chord, the theme of a gamelan cue returns in its climax, and
+ * a new song gets chords of its own before it has a tune (chords/progression.ts).
  * A player keeps the version it was made with (PlayerSettings.version), so its part can always be written again.
  */
-export const COMPOSER_VERSION = 4;
+export const COMPOSER_VERSION = 5;
 
 export type ComposerId = 'melody' | 'hook' | 'counter' | 'bass' | 'keys' | 'guitar' | 'strings' | 'drums' | 'perc' | 'fills';
 export const COMPOSER_IDS: readonly ComposerId[] = ['melody', 'hook', 'counter', 'bass', 'keys', 'guitar', 'strings', 'drums', 'perc', 'fills'];

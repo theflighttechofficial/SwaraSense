@@ -207,6 +207,34 @@ export async function playChecks(): Promise<Check[]> {
     add('A drawn gamaka curve plays as drawn (tracked with YIN, within 20 cents)', n >= 15 && worst <= 20, `${n} frames, worst ${f1(worst)} cents off the curve`);
   }
 
+  // 3.0 (Phase 17): and on every engine, with every player of an ensemble, wherever the note starts. Chromium can leave a
+  // curve out (src/engine/curve.ts); at 48 kHz a whole second is where one of its blocks begins
+  {
+    const g: StudioNote['g'] = { kind: 'curve', curve: [{ t: 0, c: 0 }, { t: 0.2, c: 0 }, { t: 0.4, c: 400 }, { t: 1, c: 400 }], tempo: false };
+    const sounds: [string, Patch | string][] = [
+      ...([['synth', {}], ['organ', {}], ['bowed', { model: 'violin' }], ['bowed', { model: 'violin', ensemble: 6 }], ['wind', { model: 'flute' }], ['wind', { model: 'choir', ensemble: 6 }],
+        ['wind', { model: 'guide' }], ['wind', { model: 'guide', ensemble: 6 }], ['piano', {}], ['epiano', { model: 'rhodes' }], ['pluck', { body: 'veena' }], ['mallet', { model: 'saron' }]] as [string, P][])
+        .map(([engine, params]): [string, Patch] => [`${params.model ?? params.body ?? engine}${params.ensemble ? ` x${params.ensemble}` : ''}`, { id: 'test.curve', engine, name: engine, params }]),
+      ['1.4 veena', 'veena'], ['1.4 violin', 'violin'],
+    ];
+    const weak: string[] = [], leads: number[] = [];
+    await Promise.all(sounds.map(async ([name, sound]) => {
+      const starts = [1, 4.3701], p = project(typeof sound === 'string' ? { id: '', engine: '', name: '', params: {} } : sound, starts.map((t) => ({ t, d: 2, p: 60, v: 0.8, g })));
+      p.bpm = 60;
+      if (typeof sound === 'string') { delete p.tracks[0].patch; p.tracks[0].instrument = sound; }
+      const b = await renderProject(p, { tail: 0.2, sampleRate: 48000 }), x = Float32Array.from(b.getChannelData(0), (v, i) => (v + b.getChannelData(1)[i]) / 2);
+      // the swara it goes to against the one it comes from, while it rests there
+      const partial = (hz: number, from: number) => {
+        let re = 0, im = 0;
+        const a = Math.round(from * 48000), n = 38400;
+        for (let i = 0; i < n; i++) { const w = 0.5 - 0.5 * Math.cos((2 * Math.PI * i) / (n - 1)), ph = (2 * Math.PI * hz * i) / 48000; re += x[a + i] * w * Math.cos(ph); im += x[a + i] * w * Math.sin(ph); }
+        return Math.hypot(re, im);
+      };
+      for (const t of starts) { const lead = dB(partial(329.63, t + 1) / partial(261.63, t + 1)); leads.push(lead); if (!(lead > 20)) weak.push(`${name} at ${t} s (${f1(lead)} dB)`); }
+    }));
+    add('Gamakas are heard on every engine and by every player', !weak.length, weak.length ? `stays behind: ${weak.join(', ')}` : `${leads.length} notes that go from Sa to Ga, Sa at least ${f1(Math.min(...leads))} dB below when they have arrived`);
+  }
+
   // Phase 8: a drum-machine region plays its pattern (a kick on each beat, 0.5 s apart at 120 BPM); a muted lane is silent
   {
     const kit: Patch = { id: 'test.kit', engine: 'drumkit', name: 'Kit', params: { kit: 'studio' } };

@@ -76,6 +76,37 @@ export function homeOctave(p: Scale, rows: number, [lo, hi]: readonly [number, n
   return Math.round(((lo + hi) / 2 - p.tonicMidi - middle) / 12) || 0;
 }
 
+/** A row of the surface. Its cells are as wide as each other; an empty one fills up the last row of a kit. */
+export type Row = { spots: Spot[] } | { strip: Strip } | { pads: (DrumPad | null)[] };
+
+/** The least a pad may be wide (pixels), so that a finger finds it. */
+export const PAD = 40;
+
+/** Rows, of an octave each, for which a field `h` pixels high has room. Keys always show two octaves. */
+const rowsIn = (layout: Layout, h: number) => (layout === 'keys' ? 2 : h >= (layout === 'glide' ? 270 : 180) ? 3 : h >= 110 ? 2 : 1);
+
+/** The octave to show: `shift` octaves from where the sound is at home, as far as MIDI notes go. */
+export const octaveFor = (p: Scale, layout: Layout, range: readonly [number, number], shift: number, h: number): number =>
+  clamp(homeOctave(p, rowsIn(layout, h), range) + shift, Math.ceil((24 - p.tonicMidi) / 12), Math.floor((96 - p.tonicMidi) / 12));
+
+/** What of a layout fits into `w` by `h` pixels: its rows, the highest notes first. */
+export function layOut(p: Scale, layout: Layout, octave: number, w: number, h: number): Row[] {
+  const notes = getRaga(p.ragaId).notes.length, rows = rowsIn(layout, h);
+  if (layout === 'glide') return strips(p, octave, rows).map((strip) => ({ strip })).reverse();
+  const own = layout === 'keys' ? keyRows(p, octave, w < PAD * (2 * notes + 1)) : padRows(p, octave, rows, w >= PAD * (notes + 1));
+  return own.map((spots) => ({ spots })).reverse();
+}
+
+/** Drum pads in rows, as near to square as they can be. The first one is at the bottom left, as on a drum machine. */
+export function drumRows(pads: readonly DrumPad[], w: number, h: number): Row[] {
+  let cols = 1, best = 0;
+  for (let c = 1; c <= pads.length; c++) {
+    const size = Math.min(w / c, h / Math.ceil(pads.length / c));
+    if (size > best) { best = size; cols = c; }
+  }
+  return Array.from({ length: Math.ceil(pads.length / cols) }, (_, r) => ({ pads: Array.from({ length: cols }, (_x, c) => pads[r * cols + c] ?? null) })).reverse();
+}
+
 /** Strokes of the classic percussion, by instrument. */
 export const STROKE_SETS: Record<string, string[]> = {
   'Drum kit': ['kick', 'snare', 'rim', 'clap', 'hat', 'ohat', 'tom', 'tom_hi', 'crash', 'shaker', 'tamb', 'snap', 'sub808', 'impact', 'riser'],
@@ -219,6 +250,8 @@ const HELD = 0.08, NEAR = 0.4;
 const SLIDE = 0.14;
 /** Cents a gamaka may leave the finger's path by, before it gets another point. */
 const TOL = 5;
+/** Beats a note goes on into the next one, when the finger did. */
+const JOIN = 1 / 64;
 
 /** The pitch of a touch at even steps from its start to its end. */
 function readPath(t: Touch): number[] {
@@ -389,10 +422,22 @@ export function placeTouches(p: Project, trackId: string, touches: readonly Touc
     }
   });
   if (!notes.length && !hits.length) return null;
+  const byTime = (a: { t: number }, b: { t: number }) => a.t - b.t, low = o.at ?? 0;
+  const played = notes.sort(byTime);
   if (o.grid) { const g = o.grid; notes = quantize(notes, g); hits = hits.map((h) => ({ ...h, t: r6(Math.round(h.t / g) * g) })); }
-  const byTime = (a: { t: number }, b: { t: number }) => a.t - b.t;
-  notes = notes.map((n) => ({ ...n, t: r6(Math.max(o.at ?? 0, n.t)) })).sort((a, b) => byTime(a, b) || a.p - b.p);
-  if (mono) notes = notes.map((n, i) => (notes[i + 1]?.t > n.t ? { ...n, d: Math.min(n.d, r6(notes[i + 1].t - n.t)) } : n));
+  notes = notes.map((n) => ({ ...n, t: r6(Math.max(low, n.t)) }));
+  if (mono) {
+    // two notes that land on one place of the grid: the second one keeps its distance
+    for (let i = 1; i < notes.length; i++) if (notes[i].t <= notes[i - 1].t) notes[i] = { ...notes[i], t: r6(notes[i - 1].t + Math.max(JOIN, played[i].t - played[i - 1].t)) };
+    // A note held until the next one began goes on a little into it, which makes an instrument that glides between joined
+    // notes do so again. Not when the next one has a gamaka: the glide would take its place.
+    notes = notes.map((n, i) => {
+      const next = notes[i + 1], gap = next ? r6(next.t - n.t) : Infinity;
+      const joined = !!next && played[i].t + played[i].d >= played[i + 1].t - 1e-3;
+      return joined ? { ...n, d: r6(gap + (next.g ? 0 : JOIN)) } : { ...n, d: Math.min(n.d, gap) };
+    });
+  }
+  notes.sort((a, b) => byTime(a, b) || a.p - b.p);
   const first = Math.min(...notes.map((n) => n.t), ...hits.map((h) => h.t)), end = Math.max(...notes.map((n) => n.t + n.d), ...hits.map((h) => h.t + 0.01));
   const home = o.at === undefined ? track.regions.find((r) => !r.audio && !r.pattern && first >= r.start - 1e-6 && end <= r.start + r.length + 1e-6) : undefined;
   const M = meterOf(p), start = home?.start ?? o.at ?? M.barAt(first).beat, bar = M.barAt(start).beats;

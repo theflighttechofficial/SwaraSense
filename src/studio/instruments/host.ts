@@ -7,7 +7,8 @@
 import { playStroke, STROKE_NAMES } from '../../engine/drums';
 import { tanpuraPluck } from '../../engine/tanpura';
 import { getInstrument } from '../../engine/voices';
-import { CURVE_RATE, gamakaCurve } from '../../generate/gamaka';
+import { followCurve } from '../../engine/curve';
+import { gamakaCurve } from '../../generate/gamaka';
 import type { NoteEv } from '../../generate/types';
 import { midiToHz } from '../../theory/swaras';
 import type { Patch, StudioHit, StudioNote, Track } from '../model';
@@ -86,7 +87,7 @@ function drumSpec(pad: PadDef, P: Params, layer: number, rr: number, tonicHz: nu
 }
 
 /** Every rendered sample a track needs, with as many round-robin variations as it has repeated notes. */
-export function trackSpecs(t: Track, tonicHz: number): RenderSpec[] {
+export function trackSpecs(t: Pick<Track, 'patch' | 'kind' | 'instrument' | 'regions' | 'patterns'>, tonicHz: number): RenderSpec[] {
   const patch = resolvePatch(t);
   const P = patch.params;
   const out: RenderSpec[] = [];
@@ -126,6 +127,20 @@ export function trackSpecs(t: Track, tonicHz: number): RenderSpec[] {
   return out;
 }
 
+/**
+ * 3.0 (Phase 17): a finger on the play surface. Its note follows a pitch (cents) and a vibrato (0..1) of its own, on top
+ * of the track's. The 1.4.0 voices follow neither.
+ */
+export interface Hand {
+  bend?: AudioNode;
+  mod?: AudioNode;
+  /** semitones it has slid since its note began: a sound that plays one note at a time glides on from there */
+  moved: number;
+}
+
+/** Seconds a note under a finger is started with; it ends when the finger lifts. */
+const HELD = 600;
+
 interface Active {
   start: number;
   /** note-off time */
@@ -137,6 +152,8 @@ interface Active {
   choke?: string;
   /** nothing damps it when its note ends: bells, drums and one-shot samples ring out */
   rings?: boolean;
+  /** the finger that plays it */
+  hand?: Hand;
   stop: (at: number, fast?: boolean) => void;
   taps: [AudioNode, AudioNode][];
 }
@@ -175,6 +192,8 @@ export class TrackHost {
   misses = 0;
   /** processing delay of the host's own nodes, compensated by starting voices earlier */
   private lead = 0;
+  /** the finger that plays the note being started (press) */
+  private hand: Hand | null = null;
 
   constructor(track: Pick<Track, 'patch' | 'kind' | 'instrument'>, env: HostEnv) {
     this.env = env;
@@ -265,11 +284,10 @@ export class TrackHost {
   /** Per-voice view of the host: modulation sources are tapped lazily so they can be disconnected when the voice ends. */
   private scope(taps: [AudioNode, AudioNode][]): VoiceHost {
     const { ctx } = this.env;
+    const hand = this.hand;
     const tap = (name: ModName): AudioNode => {
-      const s = this.mod(name);
       const g = ctx.createGain();
-      s.connect(g);
-      taps.push([s, g]);
+      for (const s of [this.mod(name), name === 'bend' ? hand?.bend : name === 'mod' ? hand?.mod : undefined]) if (s) { s.connect(g); taps.push([s, g]); }
       return g;
     };
     const cache: Partial<Record<ModName, AudioNode>> = {};
@@ -289,6 +307,11 @@ export class TrackHost {
     const c = (this.rrCount.get(key) ?? -1) + 1;
     this.rrCount.set(key, c);
     return c % n;
+  }
+
+  private add(v: Active): void {
+    if (this.hand) v.hand = this.hand;
+    this.voices.push(v);
   }
 
   /** Forget voices that have finished and disconnect their modulation taps. */
@@ -357,14 +380,20 @@ export class TrackHost {
     let glideFrom: number | null = null;
     if (sing) { /* singEvents() has joined the notes already */ } else if (mono) {
       for (const v of this.voices) {
-        if (v.off > time + 1e-4 && v.start < time) { glideFrom = v.midi; v.stop(time, true); v.end = Math.min(v.end, time + 0.06); v.off = time; }
+        if (v.off > time + 1e-4 && v.start < time) { glideFrom = v.midi + (v.hand?.moved ?? 0); v.stop(time, true); v.end = Math.min(v.end, time + 0.06); v.off = time; }
       }
     } else this.limitPolyphony(time, Math.max(1, num(P, 'poly', 16)));
     const taps: [AudioNode, AudioNode][] = [];
     const t0 = this.lead ? Math.max(this.env.ctx.currentTime, time - this.lead) : time;
     const tuned = midi + cents / 100;
     const voice = voiceFn(this.scope(taps), P, { time: t0, dur: sec, midi: tuned, vel: n.v, curve, art: n.a, glideFrom, bpm, ...(sing ? { sing } : {}) });
-    this.voices.push({ start: t0, off: t0 + sec, end: voice.end, midi: tuned, stop: (at, fast) => voice.stop(at, fast), taps });
+    this.add({ start: t0, off: t0 + sec, end: voice.end, midi: tuned, stop: (at, fast) => voice.stop(at, fast), taps });
+  }
+
+  /** 3.0 (Phase 17): a finger starts a note. It sounds until release(at, hand), or dies away by itself. */
+  press(hand: Hand, n: StudioNote, time: number, bpm: number, cents: number): void {
+    this.hand = hand;
+    try { this.note(n, time, HELD, (HELD * bpm) / 60, bpm, cents); } finally { this.hand = null; }
   }
 
   /** A gain that one 1.4.0 voice plays through, so that it can be stopped. */
@@ -372,7 +401,7 @@ export class TrackHost {
     this.prune();
     const g = this.env.ctx.createGain();
     g.connect(this.input);
-    this.voices.push({
+    this.add({
       start: time, off: time + sec, end: time + sec + 4, midi, taps: [[g, this.input]],
       stop: (at, fast) => { g.gain.setValueAtTime(1, at); g.gain.setTargetAtTime(0, at, fast ? 0.006 : 0.05); },
     });
@@ -397,13 +426,13 @@ export class TrackHost {
     let glideFrom: number | null = null;
     if (mono) {
       for (const v of this.voices) {
-        if (v.off > time + 1e-4 && v.start < time) { glideFrom = v.midi; v.stop(time, true); v.end = Math.min(v.end, time + 0.06); v.off = time; }
+        if (v.off > time + 1e-4 && v.start < time) { glideFrom = v.midi + (v.hand?.moved ?? 0); v.stop(time, true); v.end = Math.min(v.end, time + 0.06); v.off = time; }
       }
     } else this.limitPolyphony(time, Math.max(1, num(P, 'poly', 32)));
     const taps: [AudioNode, AudioNode][] = [];
     const at = this.lead ? Math.max(this.env.ctx.currentTime, time - this.lead) : time;
     const voice = samplerVoice(this.scope(taps), P, { time: at, dur: sec, midi, vel: n.v, curve, art: n.a, glideFrom, bpm }, z, buf, samplePeak(z.sample));
-    this.voices.push({ start: at, off: at + sec, end: voice.end, midi, pad: z.pad, choke: z.choke, ...(rings ? { rings } : {}), stop: (t, fast) => voice.stop(t, fast), taps });
+    this.add({ start: at, off: at + sec, end: voice.end, midi, pad: z.pad, choke: z.choke, ...(rings ? { rings } : {}), stop: (t, fast) => voice.stop(t, fast), taps });
   }
 
   /** Find a rendered sample: the exact one, another round robin, a neighbouring pitch group, or another layer. */
@@ -466,11 +495,10 @@ export class TrackHost {
     if (o.curve && o.curve.length >= 2) {
       const c = new Float32Array(o.curve.length);
       for (let i = 0; i < c.length; i++) c[i] = o.curve[i] + o.shift * 100;
-      src.detune.setValueAtTime(c[0], time);
-      src.detune.setValueCurveAtTime(c, time, Math.max(0.01, (c.length - 1) / CURVE_RATE));
+      followCurve(src.detune, c, time);
     } else if (o.shift) src.detune.value = o.shift * 100;
     const taps: [AudioNode, AudioNode][] = [];
-    if (this.mods.bend) { const s = this.scope(taps); s.bend.connect(src.detune); }
+    if (this.mods.bend || this.hand?.bend) { const s = this.scope(taps); s.bend.connect(src.detune); }
     src.connect(g);
     let out: AudioNode = g;
     if (panned) {
@@ -504,7 +532,7 @@ export class TrackHost {
         } catch { /* context closed */ }
       },
     };
-    this.voices.push(voice);
+    this.add(voice);
   }
 
   /** Play one drum hit. */
@@ -564,17 +592,23 @@ export class TrackHost {
 
   /**
    * 3.0 (Phase 17): every note that began before `at` (seconds) and is still held ends there with its own release, as at
-   * its note-off. What rings out by itself (bells, drums, one-shot samples) goes on.
+   * its note-off. What rings out by itself (bells, drums, one-shot samples) goes on. With `hand` only the notes of that
+   * finger. Comes back: when they are silent.
    */
-  release(at: number): void {
+  release(at: number, hand?: Hand): number {
     const t = at - this.lead;
+    let silent = at;
     for (const v of this.voices) {
-      if (v.rings || v.start >= t - 1e-4 || v.off <= t) continue;
-      const tail = Math.max(0.1, v.end - v.off);
-      v.stop(t, false);
-      v.off = t;
-      v.end = Math.min(v.end, t + tail);
+      if (hand && v.hand !== hand) continue;
+      if (!v.rings && v.start < t - 1e-4 && v.off > t) {
+        const tail = Math.max(0.1, v.end - v.off);
+        v.stop(t, false);
+        v.off = t;
+        v.end = Math.min(v.end, t + tail);
+      }
+      silent = Math.max(silent, v.end);
     }
+    return silent;
   }
 
   /** Stop everything (transport stop, panic). */

@@ -1,6 +1,7 @@
 // Real-time instrument voices built from Web Audio nodes: the subtractive / virtual-analogue / wavetable / FM synthesiser,
 // the drawbar and pipe organ, bowed strings and wind / reed / brass / vocal instruments. These sustain for as long as a
 // note is held, so they are synthesised live rather than rendered to buffers.
+import { followCurve } from '../../engine/curve';
 import { CURVE_RATE } from '../../generate/gamaka';
 import type { ParamValue } from '../model';
 import type { SingReq } from './phones';
@@ -143,8 +144,7 @@ function pitchCurve(param: AudioParam, f: number, t: number, curve: Float32Array
   if (curve && curve.length >= 2) {
     const v = new Float32Array(curve.length);
     for (let i = 0; i < v.length; i++) v[i] = f * Math.pow(2, curve[i] / 1200);
-    param.setValueAtTime(v[0], t);
-    try { param.setValueCurveAtTime(v, t, Math.max(0.01, (curve.length - 1) / CURVE_RATE)); } catch { param.setValueAtTime(f, t); }
+    followCurve(param, v, t);
     return;
   }
   param.setValueAtTime(f, t);

@@ -1,5 +1,5 @@
 // Raga database: 72 melakartas (generated) + popular janya ragas used in South Indian film music.
-import { DEFAULT_LABELS, parseDefToken } from './swaras';
+import { DEFAULT_LABELS, parseDefToken, swaraText, type Script } from './swaras';
 import { SCALE_SPECS } from './scales';
 import { SONGS, type FilmSong } from './songs';
 
@@ -331,6 +331,12 @@ export function janyasOf(melaNum: number): Raga[] {
 export function labelFor(r: Raga | null, pc: number): string {
   const p = ((pc % 12) + 12) % 12;
   return (r && r.labels[p]) || DEFAULT_LABELS[p];
+}
+
+/** The letter of a swara in the user's script, with its number where the raga has more than one swara of that letter. */
+export function swaraName(raga: Raga | null, pitch: number, { script, showVariant }: { script: Script; showVariant: boolean }): string {
+  const label = labelFor(raga, pitch);
+  return swaraText(label, script, showVariant && raga ? Object.values(raga.labels).filter((l) => l[0] === label[0]).length > 1 || !raga.labels[((pitch % 12) + 12) % 12] : showVariant);
 }
 
 export function searchRagas(q: string): Raga[] {

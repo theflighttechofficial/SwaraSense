@@ -586,8 +586,8 @@ export function scheduleStudioEvent(g: StudioGraph, p: Project, ev: StudioEv, ti
       if (fo > 0) { env.gain.setValueAtTime(gain, Math.max(time, at(total - fo))); env.gain.linearRampToValueAtTime(0, at(total)); }
     } else {
       // 3.0 (Phase 9): shaped fades as gain curves, started part-way when playback starts inside a fade
-      env.gain.setValueAtTime(gain, time);
       if (fi > 0 && skipSec < fi - 1e-3) env.gain.setValueCurveAtTime(fadeCurve(shape, true, gain, 64, skipSec / fi, 1), time, fi - skipSec);
+      else env.gain.setValueAtTime(gain, time);
       if (fo > 0) {
         const from = Math.max(0, (skipSec - (total - fo)) / fo);
         if (from < 1 - 1e-3) env.gain.setValueCurveAtTime(fadeCurve(shape, false, gain, 64, from, 1), Math.max(time + Math.max(0, fi - skipSec) + 1e-4, at(total - fo)), fo * (1 - from));
@@ -626,6 +626,9 @@ export interface RecordResult {
 
 type Listener = () => void;
 
+/** Beats the song can go on for after its last region while something is being recorded. */
+const RUN_ON = 4000;
+
 export class StudioEngine {
   private ctx: AudioContext | null = null;
   private graph: StudioGraph | null = null;
@@ -653,6 +656,8 @@ export class StudioEngine {
   live: { sounds: Project; end: (beat: number) => void; busy: () => void } | null = null;
   /** where a track changes to something else while live loops play: what began before that beat ends there */
   private cuts: { track: string; beat: number }[] = [];
+  /** the play surface is recording (runOn) */
+  private byHand = false;
   /** instrument samples still rendering before playback can start: [done, total], or null */
   preparing: [number, number] | null = null;
   private prepSignal: { cancelled: boolean } | null = null;
@@ -699,7 +704,7 @@ export class StudioEngine {
     this.project = p;
     const retimed = !!prev && (prev.bpm !== p.bpm || prev.tempoMap !== p.tempoMap);
     const structural = !prev || retimed || prev.metronome.on !== p.metronome.on || prev.tracks !== p.tracks || prev.loop !== p.loop || prev.timeSig !== p.timeSig || prev.meterMap !== p.meterMap;
-    if (structural) this.events = compileEvents(p, { metronome: p.metronome.on, until: Math.max(projectEnd(p), p.loop.on ? p.loop.end : 0) + 64 });
+    if (structural) this.compile(p);
     // render instrument samples for new or changed notes in the background (notes fall back to neighbours meanwhile)
     if (this.playing && prev && prev.tracks !== p.tracks) void prepareProject(p);
     if (this.graph && this.playing && graphShape(p) !== this.graph.shape) {
@@ -717,11 +722,29 @@ export class StudioEngine {
       }
       if (this.playing && structural) {
         if (retimed) { void this.start(prev ? this.positionIn(prev) : this.beat); return; }
-        this.cursor = this.events.findIndex((e) => e.t >= this.scheduledBeat - 1e-6);
-        if (this.cursor < 0) this.cursor = this.events.length;
+        this.resume();
       }
     }
     this.emit();
+  }
+
+  /** Beats after the last region that are played: none, or as many as it takes while recording. */
+  private get extra(): number { return this.recording || this.byHand ? RUN_ON : 0; }
+
+  private compile(p: Project): void {
+    this.events = compileEvents(p, { metronome: p.metronome.on, until: Math.max(projectEnd(p), p.loop.on ? p.loop.end : 0) + 64 + this.extra });
+  }
+
+  /** Go on with the event list from what has not been scheduled yet. */
+  private resume(): void {
+    this.cursor = this.events.findIndex((e) => e.t >= this.scheduledBeat - 1e-6);
+    if (this.cursor < 0) this.cursor = this.events.length;
+  }
+
+  /** 3.0 (Phase 17): recording on the play surface starts or ends. Meanwhile the song goes on past its end, as it does for the microphone. */
+  runOn(on: boolean): void {
+    this.byHand = on;
+    if (this.project && this.playing) { this.compile(this.project); this.resume(); }
   }
 
   /** Mastering assistant listening: A (the unmastered mix at matched loudness) and the mono check. */
@@ -817,6 +840,7 @@ export class StudioEngine {
     if (this.project !== p && this.project) return this.start(fromBeat, countInBars);
     if (parseAssistant(p.master.assistant)?.on) await masterModuleReady(this.ctx);
     if (this.playing) this.halt();
+    if (this.extra) this.compile(p); // the click goes on after the last region
     const start = Math.max(0, fromBeat ?? this.pausedBeat);
     this.graph = buildGraph(this.ctx, p, this.ctx.destination, { meters: true, gate: !!live });
     this.applyMonitor();
@@ -849,7 +873,7 @@ export class StudioEngine {
     const p = this.project;
     const horizon = this.ctx.currentTime + 0.25;
     const loopEnd = this.loopEnd();
-    const end = loopEnd < Infinity ? loopEnd : projectEnd(p);
+    const end = loopEnd < Infinity ? loopEnd : projectEnd(p) + this.extra;
     if (this.cuts.length) this.cuts = this.cuts.filter((c) => {
       const at = this.beatToTime(c.beat);
       if (at > horizon) return true;
@@ -887,7 +911,7 @@ export class StudioEngine {
         }
         continue;
       }
-      if (!this.recording && this.ctx.currentTime > endTime + 2) this.stop();
+      if (!this.extra && this.ctx.currentTime > endTime + 2) this.stop();
       return;
     }
   }

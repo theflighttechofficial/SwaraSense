@@ -67,7 +67,7 @@ export function TemplateDialog({ onClose }: { onClose: () => void }) {
   );
 
   return (
-    <Modal title="New from a template" onClose={onClose}>
+    <Modal title="New from a template" look="studio st-dialogs" onClose={onClose}>
       <div className="st-tpl" onKeyDown={(e) => { if (e.key !== 'Escape') e.stopPropagation(); }}>
         <div className="st-tpl-list">
           {own.list.length > 0 && <section><h3>Your templates</h3><div className="st-tpl-cards">{own.list.map((x) => card(x.id, x.name, `${x.project.tracks.length} tracks${x.notes ? ', with notes' : ''} · kept ${new Date(x.savedAt).toLocaleDateString()}`))}</div></section>}

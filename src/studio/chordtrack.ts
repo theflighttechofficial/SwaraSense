@@ -1,10 +1,11 @@
 // The project's chord track (Phase 6b): stored in the musical context (project.compose.context.chordTrack), read and
 // written here so the Studio never edits the context by hand. Chord roots are semitones from Sa.
 import { contextFromProject, parseContext, type ChordEvent, type MusicalContext } from '../compose/context';
-import { blockVoicing, progressionIdeas, rankChords, suggestProgressions, type HarmonyMode } from '../compose/chords';
+import { blockVoicing, freshIdeas, progressionIdeas, rankChords, type HarmonyMode } from '../compose/chords';
 import { parsePlayer } from '../compose/part';
 import type { PersonalPrior } from '../compose/personal';
 import type { NoteEv } from '../generate/types';
+import { getRaga } from '../theory/ragas';
 import { isGuide, type Project, type StudioNote, type Track } from './model';
 
 /** The chord track, in time order (empty when the project has none). */
@@ -47,12 +48,16 @@ function harmonyContext(p: Project): MusicalContext {
 
 /** Five different progressions for the whole song ("Suggest progression"). */
 export function suggestFor(p: Project, mode: HarmonyMode, seed: number, count = 5): ChordEvent[][] {
-  return suggestProgressions(harmonyContext(p), { mode }, seed, count);
+  return [...suggestSteps(p, mode, seed, count)].filter((c) => c !== null);
 }
 
-/** The same progressions as suggestFor, one harmoniser run per step (see progressionIdeas), for the UI thread. */
+/**
+ * The same progressions as suggestFor, one harmoniser run per step (see progressionIdeas), for the UI thread. They fit
+ * the tune; a song without one gets loops of its own (progression.ts).
+ */
 export function suggestSteps(p: Project, mode: HarmonyMode, seed: number, count = 5, prior?: PersonalPrior): Generator<ChordEvent[] | null, void, void> {
-  return progressionIdeas(harmonyContext(p), { mode, ...(prior ? { prior } : {}) }, seed, count);
+  const ctx = harmonyContext(p);
+  return ctx.melodyGuide?.length || getRaga(ctx.raga).cents ? progressionIdeas(ctx, { mode, ...(prior ? { prior } : {}) }, seed, count) : freshIdeas(ctx, mode, seed, count, prior);
 }
 
 /** Raga-safe chords for a span, best fit to the melody first. */

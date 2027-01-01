@@ -27,9 +27,9 @@ const GAMELAN = PROFILES.filter((p) => p.group === 'World: Gamelan');
 /** The steps of a scale going one way, in cents from its first note. */
 const steps = (id: string, way: 'aro' | 'avaro') => { const r = getRaga(id), t = tuningTable(r); return r[way].map((s) => s * 100 + t[((s % 12) + 12) % 12]); };
 /** Every part of a song in a style, by player: the melody first, the others hearing it. */
-const songOf = (prof: StyleProfile, seed: number, raga?: string) => {
+const songOf = (prof: StyleProfile, seed: number, raga?: string, version?: number) => {
   const ctx = contextFromProfile(prof, { seed, ...(raga ? { raga } : {}) });
-  const parts = Object.fromEntries(runJobs(ctx, playersFor(prof, seed).map((settings) => ({ id: settings.composer, settings }))).map((r) => [r.id, r.part]));
+  const parts = Object.fromEntries(runJobs(ctx, playersFor(prof, seed, 'musical', version).map((settings) => ({ id: settings.composer, settings }))).map((r) => [r.id, r.part]));
   return { ctx, parts };
 };
 const partOf = (prof: StyleProfile, composer: string, seed: number, raga?: string) => { const s = songOf(prof, seed, raga); return { ctx: s.ctx, part: s.parts[composer] }; };
@@ -285,11 +285,12 @@ describe('the packs in a project', () => {
   });
 
   // tests/composers.test.ts and tests/styles.test.ts freeze the players on their own; here every player hears the tune,
-  // as in a real song (the gongs, the bonang and the second voices follow it). Shipped styles must keep these.
-  it('whole songs keep their fingerprints (2 seeds each)', () => {
+  // as in a real song (the gongs, the bonang and the second voices follow it). Shipped styles must keep these; what
+  // version 5 writes instead is in tests/composer5.test.ts.
+  it('whole songs of composer version 4 keep their fingerprints (2 seeds each)', () => {
     const out: Record<string, string> = {};
     for (const prof of [...MAQAM, ...GAMELAN]) for (const seed of [1, 2]) {
-      const { parts } = songOf(prof, seed);
+      const { parts } = songOf(prof, seed, undefined, 4);
       out[`${prof.id}/${seed}`] = hashParts(Object.fromEntries(Object.entries(parts).map(([id, p]) => [id, [...p.notes, ...p.hits.map((h) => ({ t: h.t, d: 0, p: 0, v: h.v, g: { s: h.s } }))]])));
     }
     expect(out).toMatchInlineSnapshot(`

@@ -5,12 +5,14 @@ import { STROKE_NAMES } from '../src/engine/drums';
 import { CURVE_RATE, gamakaCurve, splineAt } from '../src/generate/gamaka';
 import { Rng } from '../src/generate/rng';
 import { autoValue, compileEvents, projectEnd } from '../src/studio/compile';
+import { KITS } from '../src/studio/instruments/kits';
 import { getPreset, presetPatch } from '../src/studio/instruments/presets';
 import { blankProject, migrateProject, projectForFile, type AutoPoint, type Project, type StudioNote } from '../src/studio/model';
 import {
-  cutTouch, drumPads, follow, homeOctave, keyRows, lastTouches, nearestSpot, oneAtATime, onStrip, padAt, padRows, partsOf, pitchAt, placeTouches, slideTime, spotsBetween, steer, STROKE_SETS, strips, strokeSetOf,
-  type Follow, type Pass, type Touch,
+  cutTouch, drumPads, drumRows, follow, homeOctave, keyRows, lastTouches, layOut, nearestSpot, octaveFor, oneAtATime, onStrip, PAD, padAt, padRows, partsOf, pitchAt, placeTouches, slideTime, spotsBetween, steer, STROKE_SETS, strips, strokeSetOf,
+  type Follow, type Pass, type Row, type Touch,
 } from '../src/studio/surface';
+import { LETTER_KEYS, lettersOf } from '../src/studio/ui/hands';
 import { tempoOf } from '../src/studio/tempo';
 import { centsOf } from '../src/studio/tuning';
 import { getRaga, RAGAS, WORLD_SCALES } from '../src/theory/ragas';
@@ -97,6 +99,68 @@ describe('where the swaras are', () => {
     expect(drumPads(kit)[0]).toEqual({ id: 'kick', name: 'Kick', family: 'kick' });
     expect(strokeSetOf({ regions: [{ id: 'r', name: '', start: 0, length: 4, hits: [{ t: 0, s: 'dha', v: 1 }, { t: 1, s: 'na', v: 1 }] }] })).toBe('Tabla');
     expect(strokeSetOf({ regions: [] })).toBe('Drum kit');
+  });
+});
+
+describe('what fits on a screen', () => {
+  const spotsOf = (row: Row) => ('spots' in row ? row.spots : 'strip' in row ? row.strip.frets : []);
+
+  it('no pad is narrower than a finger, and the highest row is on top, on any screen and in any scale', () => {
+    for (const r of [...RAGAS, ...WORLD_SCALES]) for (const [w, h] of [[374, 477], [374, 300], [382, 720], [828, 311], [1043, 197], [1043, 90], [1900, 1000]]) {
+      const p = inScale(r.id, 60);
+      for (const layout of ['pads', 'keys', 'glide'] as const) {
+        const rows = layOut(p, layout, 0, w, h);
+        for (const row of rows) if ('spots' in row) expect(w / row.spots.length, `${r.id} ${layout} ${w}`).toBeGreaterThanOrEqual(PAD);
+        if (h >= 110) expect(h / rows.length, `${layout} ${h}`).toBeGreaterThanOrEqual(55);
+        const low = rows.map((row) => spotsOf(row)[0].p);
+        expect(low).toEqual([...low].sort((a, b) => b - a));
+        // without the upper Sa there is a row more than the eye needs, never a swara less
+        for (const row of rows) expect(new Set(spotsOf(row).map((s) => s.pc)).size).toBe(r.notes.length);
+      }
+    }
+    expect(layOut(inScale('kalyani'), 'pads', 0, 300, 300).map((row) => spotsOf(row).length)).toEqual([7, 7, 7]);
+    expect(layOut(inScale('kalyani'), 'keys', 0, 1000, 300).length).toBe(1);
+    expect(layOut(inScale('kalyani'), 'keys', 0, 380, 300).length).toBe(2);
+  });
+
+  it('goes up and down by octaves as far as MIDI notes go', () => {
+    for (const tonic of [55, 60, 66]) for (const layout of ['pads', 'keys', 'glide'] as const) for (let shift = -9; shift <= 9; shift++) {
+      const p = inScale('kharaharapriya', tonic), at = (n: number) => octaveFor(p, layout, [48, 84], n, 400);
+      const all = layOut(p, layout, at(shift), 900, 400).flatMap(spotsOf).map((s) => s.p);
+      expect(Math.min(...all)).toBeGreaterThanOrEqual(0);
+      expect(Math.max(...all)).toBeLessThanOrEqual(127);
+      expect(at(shift) - at(shift - 1)).toBeLessThanOrEqual(1);
+    }
+    expect(octaveFor(inScale('mohanam', 60), 'pads', [28, 55], 0, 400)).toBe(-2);
+    expect(octaveFor(inScale('mohanam', 60), 'pads', [28, 55], 1, 400)).toBe(-1);
+  });
+
+  it('puts every pad of a kit on the field, the first at the bottom left', () => {
+    for (const kit of KITS) for (const [w, h] of [[374, 477], [828, 311], [1043, 197]]) {
+      const pads = drumPads({ patch: { id: 'k', engine: 'drumkit', name: 'Kit', params: { kit: kit.id } } });
+      const rows = drumRows(pads, w, h).map((row) => ('pads' in row ? row.pads : []));
+      expect([...rows].reverse().flat().filter(Boolean)).toEqual(pads);
+      expect(rows[rows.length - 1][0]?.id).toBe(pads[0].id);
+      expect(new Set(rows.map((row) => row.length)).size).toBe(1);
+      expect(Math.min(w / rows[0].length, h / rows.length), `${kit.id} ${w}`).toBeGreaterThanOrEqual(60);
+    }
+    expect(drumRows([], 300, 300)).toEqual([]);
+  });
+
+  it('gives each letter one cell, an octave to a row of letters', () => {
+    const p = inScale('mohanam', 60);
+    for (const r of [...RAGAS, ...WORLD_SCALES]) for (const layout of ['pads', 'keys', 'glide'] as const) for (const w of [374, 1043]) {
+      const rows = layOut(inScale(r.id), layout, 0, w, 400), L = lettersOf(rows);
+      expect(new Set(L.map((x) => x.code)).size, r.id).toBe(L.length);
+      expect(new Set(L.map((x) => x.cell)).size, r.id).toBe(L.length);
+      for (const x of L) { const [row, c] = x.cell.split(':').map(Number); expect(spotsOf(rows[row])[c], `${r.id} ${x.cell}`).toBeDefined(); expect(LETTER_KEYS.has(x.code)).toBe(true); }
+      // Q, A and Z are each a Sa
+      for (const x of L.filter((y) => 'QAZ'.includes(y.letter))) { const [row, c] = x.cell.split(':').map(Number); expect(spotsOf(rows[row])[c].pc, `${r.id} ${layout}`).toBe(0); }
+    }
+    expect(lettersOf(layOut(p, 'keys', 0, 1043, 200)).map((x) => x.letter).join('')).toBe('QWERTYASDFG');
+    const kit = drumRows(drumPads({ patch: { id: 'k', engine: 'drumkit', name: 'Kit', params: { kit: 'studio' } } }), 374, 477), L = lettersOf(kit);
+    expect(L.length).toBe(14);
+    expect(new Set(L.map((x) => x.cell)).size).toBe(14);
   });
 });
 
@@ -237,13 +301,24 @@ describe('what is written', () => {
     const mono = placeTouches(p, p.tracks[0].id, [a, b, c], straight)!;
     const notes = notesOf(mono.project, mono.region);
     expect(notes.length).toBe(5);
-    for (let i = 1; i < notes.length; i++) expect(notes[i - 1].t + notes[i - 1].d).toBeLessThanOrEqual(notes[i].t + 1e-6);
+    // each goes on into the next by a hair, as the fingers did, so that it glides there again
+    for (let i = 1; i < notes.length; i++) expect(notes[i - 1].t + notes[i - 1].d - notes[i].t).toBeCloseTo(1 / 64, 5);
     const many = lead();
     expect(placeTouches(many, many.tracks[0].id, [a, b, c], straight)!.count).toBe(3);
-    // moved to the grid, they still do not overlap
-    const snapped = notesOf(...Object.values(placeTouches(p, p.tracks[0].id, [a, b, c], straight, { grid: 0.5 })!).slice(0, 2) as [Project, string]);
-    for (let i = 1; i < snapped.length; i++) if (snapped[i].t > snapped[i - 1].t) expect(snapped[i - 1].t + snapped[i - 1].d).toBeLessThanOrEqual(snapped[i].t + 1e-6);
+    // a finger that had gone before the next came, and a slide in the next note: no glide from one into the other
+    const apart = placeTouches(p, p.tracks[0].id, [played(p, 0, 0.9, [[0, 0]]), played(p, 1, 2, [[0, 2], [0.5, 4]]), played(p, 1.9, 3, [[0, 7], [0.5, 9]])], straight)!;
+    const [x, y, z] = notesOf(apart.project, apart.region), T = tempoOf(p);
+    expect(x.d).toBeCloseTo(T.beatAt(0.9), 5);
+    expect(y.t + y.d).toBeCloseTo(z.t, 5);
+    // on the grid they stay joined, and two that land on one place of it do not sound together
+    const on = (g: number, ...t: Touch[]) => { const r = placeTouches(p, p.tracks[0].id, t, straight, { grid: g })!; return notesOf(r.project, r.region); };
+    const snapped = on(0.5, a, b, c);
+    for (let i = 1; i < snapped.length; i++) expect(snapped[i - 1].t + snapped[i - 1].d - snapped[i].t).toBeCloseTo(1 / 64, 5);
     expect(snapped.every((n) => Math.abs(n.t * 2 - Math.round(n.t * 2)) < 1e-6)).toBe(true);
+    const grace = on(1, played(p, 0, 0.06, [[0, 2]]), played(p, 0.06, 1, [[0, 0]]));
+    expect(grace.map((n) => n.p - 61)).toEqual([2, 0]);
+    expect(grace[0].t).toBe(0);
+    expect(grace[1].t).toBeCloseTo(T.beatAt(0.06), 5);
   });
 
   it('writes vibrato into the mod lane, only when it was used', () => {

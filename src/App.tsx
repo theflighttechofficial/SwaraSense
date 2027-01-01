@@ -118,9 +118,9 @@ export default function App() {
       desktop?.setTheme?.(dark);
     };
     const run = () => {
-      // cross-fade the whole window when the theme changes (not on first paint)
+      // cross-fade the whole window when the theme changes (not on first paint, nor while the window is hidden)
       const doc = document as Document & { startViewTransition?: (cb: () => void) => unknown };
-      if (!firstTheme.current && motion && doc.startViewTransition) doc.startViewTransition(apply);
+      if (!firstTheme.current && motion && !document.hidden && doc.startViewTransition) doc.startViewTransition(apply);
       else apply();
       firstTheme.current = false;
     };

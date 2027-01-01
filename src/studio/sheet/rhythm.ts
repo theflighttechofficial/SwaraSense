@@ -94,7 +94,7 @@ interface Cell { at: number; len: number; xs: number[]; /** index of its first n
  * The notes on their written places. `nadai` is the division the song is in: 3, 5 and 7 make that one as easy as the
  * others; otherwise a beat is divided in 5 or 7 only when nearly every part of it has a note.
  */
-export function writeNotes(played: Played[], bars: readonly Bar[], bpmAt: (beat: number) => number, nadai = 4): { notes: Note[]; cells: { at: number; len: number; div: number }[] } {
+export function writeNotes(played: Played[], bars: readonly Bar[], bpmAt: (beat: number) => number, nadai = 4): { notes: Note[]; cells: Beat[] } {
   const cells: Cell[] = [];
   let ni = 0;
   for (const b of bars) {
@@ -120,6 +120,8 @@ export function writeNotes(played: Played[], bars: readonly Bar[], bpmAt: (beat:
         let from = carried ? 1 : 0, cost = price(D, c.xs.length + from, l);
         const spots: number[] = [];
         for (const x of c.xs) { const k = Math.max(from, Math.round(x * D)); spots.push(k); from = k + 1; cost += ((k / D - x) / sigma) ** 2 / 2; }
+        // a 32nd goes with the one before or after it; one on its own is a triplet that was not played evenly
+        if (D === 8) cost += 2 * spots.filter((k, i) => k % 2 && spots[i - 1] !== k - 1 && (spots[i + 1] ?? 8) !== k + 1).length;
         const top = spots[spots.length - 1] ?? 0;
         if (cost < best && (top < D || (top === D && free))) { best = cost; c.div = D; c.spots = spots; }
       }
@@ -152,21 +154,32 @@ export function writeNotes(played: Played[], bars: readonly Bar[], bpmAt: (beat:
     if (e <= n.s) { const own = cellAt(n.s)!; e = [1, 2, 4, 8, 16].includes(own.div) ? (Math.floor(n.s / (Q / 2)) + 1) * Q / 2 : n.s + own.len / own.div; }
     n.e = Math.min(e, next?.s ?? songEnd);
   });
-  // the division each beat needs in the end
-  const inner = new Map<Cell, Set<number>>();
-  for (const n of notes) for (const x of [n.s, n.e]) { const c = cellAt(x); if (c && x > c.at && x < c.at + c.len) inner.set(c, (inner.get(c) ?? new Set()).add(x - c.at)); }
-  const done = cells.map((c) => ({ at: c.at, len: c.len, div: inner.has(c) ? [2, 4, 3, 8, 6, 5, 7, 16].find((D) => [...inner.get(c)!].every((x) => x * D % c.len === 0)) ?? 16 : 1 }));
-  return { notes, cells: done };
+  return { notes, cells: divide(cells, notes) };
+}
+
+/** A beat and the division that all its notes fall on. */
+export interface Beat { at: number; len: number; div: number }
+
+/** The division each beat needs for these notes. */
+export function divide(beats: readonly { at: number; len: number }[], notes: readonly Note[]): Beat[] {
+  const edges = notes.flatMap((n) => [n.s, n.e]).sort((a, b) => a - b);
+  let i = 0;
+  return beats.map(({ at, len }) => {
+    const inner: number[] = [];
+    while (i < edges.length && edges[i] <= at) i++;
+    for (; i < edges.length && edges[i] < at + len; i++) inner.push(edges[i] - at);
+    return { at, len, div: [1, 2, 4, 3, 8, 6, 5, 7].find((d) => inner.every((x) => x * d % len === 0)) ?? 16 };
+  });
 }
 
 /** Lengths in ticks as [value, dots]. */
 const VALUES = new Map<number, [number, number]>([1, 2, 4, 8, 16, 32, 64].flatMap((v) => [[4 * Q / v, [v, 0]], [6 * Q / v, [v, 1]]] as [number, [number, number]][]));
 
 /** Cuts the notes into printed pieces, bar by bar. Fills `pieces` of every bar. */
-export function writeBars(bars: Bar[], notes: readonly Note[], cells: readonly { at: number; len: number; div: number }[]): void {
+export function writeBars(bars: Bar[], notes: readonly Note[], cells: readonly Beat[]): void {
   let ni = 0, ci = 0;
   for (const bar of bars) {
-    const end = bar.at + bar.len, own: { at: number; len: number; div: number }[] = [];
+    const end = bar.at + bar.len, own: Beat[] = [];
     for (; ci < cells.length && cells[ci].at < end; ci++) own.push(cells[ci]);
     while (ni < notes.length && notes[ni].e <= bar.at) ni++;
     const inBar: Note[] = [];
@@ -198,7 +211,7 @@ export function writeBars(bars: Bar[], notes: readonly Note[], cells: readonly {
   }
 }
 
-function tupletsIn(bar: Bar, cells: readonly { at: number; len: number; div: number }[], notes: readonly Note[]): Tuplet[] {
+function tupletsIn(bar: Bar, cells: readonly Beat[], notes: readonly Note[]): Tuplet[] {
   const edges = notes.flatMap((n) => [n.s, n.e]), crossed = (x: number): boolean => notes.some((n) => n.s < x && n.e > x);
   const out: Tuplet[] = [];
   for (let i = 0; i < cells.length; i++) {

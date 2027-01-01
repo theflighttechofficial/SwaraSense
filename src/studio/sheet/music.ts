@@ -7,7 +7,7 @@ import type { Script } from '../../theory/swaras';
 import { syllableOf } from '../lyrics';
 import { isGuide, type Project, type Track } from '../model';
 import { meterOf, tempoOf } from '../tempo';
-import { meterFor, playedNotes, Q, writeBars, writeNotes, type Bar, type Note } from './rhythm';
+import { meterFor, playedNotes, Q, writeBars, writeNotes, type Bar, type Beat, type Note } from './rhythm';
 import { spellingFor, type Spelling } from './spelling';
 
 export type SheetKind = 'staff' | 'swara';
@@ -38,14 +38,18 @@ export interface Music {
   track: Track;
   bars: Bar[];
   notes: Note[];
+  beats: Beat[];
   sa: number;
+  /** the key of the Sa that is printed without octave dots: the one in the middle of what the track plays */
+  middle: number;
   raga: Raga;
   tala: Tala | undefined;
   spelling: Spelling;
   /** in ticks, on bar lines */
   sections: { at: number; name: string }[];
   chords: { at: number; ch: ChordEvent }[];
-  tempos: { at: number; bpm: number; /** the tempo moves evenly to the next one */ ramp: boolean }[];
+  /** what is written where the tempo changes */
+  tempos: { at: number; bpm: number; text: string }[];
   words: Map<Note, Syllable>;
 }
 
@@ -86,11 +90,15 @@ export function musicOf(p: Project, tr: Track): Music {
     else if (s && open) (open as Syllable).to = n;
     else open = null;
   }
-  const pts = T.points;
+  const pts = T.points.map((t) => ({ ...t, bpm: Math.round(t.bpm) })), keys = notes.flatMap((n) => n.keys), dots = (sa: number): number => keys.reduce((a, k) => a + Math.abs(Math.floor((Math.round(k) - sa) / 12)), 0);
+  const middle = [0, -1, 1, -2, 2, -3, 3].map((o) => p.tonicMidi + 12 * o).reduce((a, b) => (dots(b) < dots(a) ? b : a));
   return {
-    track: tr, bars, notes, sa: ctx.sa, raga, tala, spelling: spellingFor(ctx.sa, raga), sections, words,
+    track: tr, bars, notes, beats: cells, sa: ctx.sa, middle, raga, tala, spelling: spellingFor(ctx.sa, raga), sections, words,
     chords: ctx.chordTrack.map((ch) => ({ at: ticks(ch.t), ch })).filter((c) => c.at < close).sort((a, b) => a.at - b.at),
-    tempos: pts.map((t, i) => ({ at: ticks(t.beat), bpm: Math.round(t.bpm), ramp: !!pts[i + 1]?.ramp })).filter((t) => t.at < close),
+    tempos: pts.map((t, i) => {
+      const next = pts[i + 1], turn = next?.ramp && next.bpm !== t.bpm ? (next.bpm > t.bpm ? 'getting faster' : 'getting slower') : '', same = i > 0 && pts[i - 1].bpm === t.bpm;
+      return { at: ticks(t.beat), bpm: t.bpm, text: [same ? '' : `♩ = ${t.bpm}`, turn].filter(Boolean).join(', ') };
+    }).filter((t) => t.text && t.at < close),
   };
 }
 

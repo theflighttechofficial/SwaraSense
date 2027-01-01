@@ -1,6 +1,7 @@
 // The guide voice (Phase 16, FEATURES.md F16.1): one sung note as Web Audio nodes. A sawtooth and a noise go through the
 // five formant bands of phones.ts; the timeline from planNote() moves the bands, the loudness of the voice and the
 // noises of the consonants. It is a synthetic guide for learning a tune, not a singer.
+import { followCurve } from '../../engine/curve';
 import { CURVE_RATE } from '../../generate/gamaka';
 import { bankFor, planNote, type SingReq } from './phones';
 import { killVoice, num, str, velCurve, type NoteReq, type Params, type Voice, type VoiceHost } from './realtime';
@@ -58,25 +59,26 @@ export function guideVoice(h: VoiceHost, P: Params, n: NoteReq): Voice {
     const o = ctx.createOscillator(); o.type = 'sawtooth';
     o.detune.value = voices === 1 ? 0 : (v / (voices - 1) - 0.5) * 2 * num(P, 'detune', 8);
     const p = o.frequency;
+    const late = v * 0.009, from = start + late; // in an ensemble each singer follows the line a little after the one before
     const slide = Math.max(0.01, num(P, 'portamento', 0.06));
-    const arrive = curve ? at(0) : at(plan.start < -0.02 ? 0.025 : Math.min(slide, n.dur * 0.4));
+    const arrive = (curve ? at(0) : at(plan.start < -0.02 ? 0.025 : Math.min(slide, n.dur * 0.4))) + late;
     const scoop = curve ? 0 : num(P, 'scoop', 0);
-    if (sing.from && arrive - start > 0.004) {
-      p.setValueAtTime(hz(sing.from.midi), start);
-      p.setValueAtTime(hz(sing.from.midi), Math.max(start, arrive - slide - 0.02));
+    if (sing.from && arrive - from > 0.004) {
+      p.setValueAtTime(hz(sing.from.midi), from);
+      p.setValueAtTime(hz(sing.from.midi), Math.max(from, arrive - slide - 0.02));
       p.exponentialRampToValueAtTime(f0, arrive);
     } else if (scoop && !sing.from) {
-      p.setValueAtTime(f0 * Math.pow(2, scoop / 1200), start);
-      p.exponentialRampToValueAtTime(f0, Math.max(start + 0.01, at(plan.vowelAt[0] + 0.05)));
-    } else p.setValueAtTime(f0, start);
+      p.setValueAtTime(f0 * Math.pow(2, scoop / 1200), from);
+      p.exponentialRampToValueAtTime(f0, Math.max(from + 0.01, at(plan.vowelAt[0] + 0.05) + late));
+    } else if (!curve || arrive > from) p.setValueAtTime(f0, from);
     if (curve) {
       const c = new Float32Array(curve.length);
       for (let i = 0; i < c.length; i++) c[i] = f * Math.pow(2, curve[i] / 1200);
-      try { p.setValueCurveAtTime(c, Math.max(arrive, at(0)), Math.max(0.01, (c.length - 1) / CURVE_RATE)); } catch { p.setValueAtTime(f, at(0)); }
+      followCurve(p, c, arrive);
     }
     h.bend.connect(o.detune);
     o.connect(voiced);
-    o.start(start + v * 0.009); o.stop(end + 0.05);
+    o.start(from); o.stop(end + 0.05);
     sources.push(o); oscs.push(o);
   }
   {

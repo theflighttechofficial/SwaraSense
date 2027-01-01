@@ -1,9 +1,10 @@
 // Small shared UI pieces.
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { Search, X } from 'lucide-react';
 import { useStore } from '../state/store';
-import { swaraText, kattai, noteName, NOTE_NAMES } from '../theory/swaras';
-import { getRaga, labelFor, searchRagas, type Raga } from '../theory/ragas';
+import { kattai, noteName, NOTE_NAMES } from '../theory/swaras';
+import { getRaga, searchRagas, swaraName, type Raga } from '../theory/ragas';
 import { KolamMini } from './Kolam';
 import { ragaFeel } from '../theory/feel';
 import { Term } from './Help';
@@ -60,13 +61,11 @@ export function Select<T extends string>({ label, value, options, onChange }: { 
 
 /** A swara rendered in the user's script with octave dots. pitch = semitones from madhya Sa. */
 export function Swara({ raga, pitch, size }: { raga: Raga | null; pitch: number; size?: number }) {
-  const { script, showVariant } = useStore((s) => s.settings);
-  const label = labelFor(raga, pitch);
+  const settings = useStore((s) => s.settings);
   const oct = Math.floor(pitch / 12);
-  const variant = showVariant && raga ? Object.values(raga.labels).filter((l) => l[0] === label[0]).length > 1 || !raga.labels[((pitch % 12) + 12) % 12] : showVariant;
   return (
     <span className="swara" style={size ? { fontSize: size } : undefined}>
-      {swaraText(label, script, variant)}
+      {swaraName(raga, pitch, settings)}
       {oct > 0 && <span className="oct-up">{'•'.repeat(oct)}</span>}
       {oct < 0 && <span className="oct-dn">{'•'.repeat(-oct)}</span>}
     </span>
@@ -171,13 +170,14 @@ export function RagaSearch({ onPick, onClose }: { onPick: (id: string) => void; 
   );
 }
 
-export function Modal({ children, onClose, title }: { children: ReactNode; onClose: () => void; title: string }) {
+/** `look`: classes around the dialog, for one with colours of its own (the Studio's). */
+export function Modal({ children, onClose, title, look }: { children: ReactNode; onClose: () => void; title: string; look?: string }) {
   useEffect(() => {
     const k = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
     window.addEventListener('keydown', k);
     return () => window.removeEventListener('keydown', k);
   }, [onClose]);
-  return (
+  const dialog = (
     <div className="modal-back" onClick={(e) => e.target === e.currentTarget && onClose()}>
       <div className="modal" role="dialog" aria-modal="true" aria-label={title}>
         <div className="modal-head">
@@ -188,6 +188,8 @@ export function Modal({ children, onClose, title }: { children: ReactNode; onClo
       </div>
     </div>
   );
+  // in the body: inside a page, whose entrance is animated, "fixed" means fixed to that page, below the app's own bars
+  return createPortal(look ? <div className={look}>{dialog}</div> : dialog, document.body);
 }
 
 export function Toasts() {

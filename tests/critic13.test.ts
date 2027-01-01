@@ -49,7 +49,10 @@ describe('each rule finds its problem and its fix raises the scorer', () => {
     fixes(p, 'rests', (x) => ragaFit(melodyOf(x), contextFromProject(x)).score);
   });
   it('no room to breathe, and a melody out of reach (singability)', () => {
-    fixes(base, 'breath', (x) => singability(melodyOf(x), contextFromProject(x)).score);
+    // the tune as composer version 4 left it: every phrase held until the next one begins
+    const held = edit(base, lead.id, (t) => ({ ...t, regions: t.regions.map((r) => ({ ...r, notes: r.notes!.map((n, i, a) => ({ ...n, d: (a[i + 1]?.t ?? r.length) - n.t })) })) }));
+    fixes(held, 'breath', (x) => singability(melodyOf(x), contextFromProject(x)).score);
+    expect(critique(base).some((x) => x.rule === 'breath')).toBe(false);
     const s = sectionsOf(base)[4];
     const high = edit(base, lead.id, (t) => ({ ...t, regions: t.regions.map((r) => (r.start >= s.start && r.start < s.end ? { ...r, notes: r.notes!.map((n) => ({ ...n, p: n.p + 24 })) } : r)) }));
     const q = fixes(high, 'range', (x) => singability(melodyOf(x), contextFromProject(x)).score);
